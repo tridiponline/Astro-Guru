@@ -5,9 +5,13 @@ import { CivilDateSchema, LANGUAGES, PlaceSchema } from '@astro-guru/domain';
 /**
  * What a client may send to the companion. Everything about the sky is
  * either recomputed on the server (the Panchang, from place and date) or
- * arrives as engine keys and numbers (a chart the person chose to share), so
- * no free text other than the conversation itself reaches the prompt.
+ * arrives as engine keys and numbers (a chart the person chose to share).
+ * The only free text that reaches the prompt is the conversation itself; the
+ * place's name is replaced by a catalog name or coordinates (grounding.ts).
  */
+
+/** Version of the notice shown before the first question to an AI model; raise it when what is shared changes. */
+export const COMPANION_CONSENT_VERSION = 1;
 
 export const COMPANION_LIMITS = {
   /** Messages per request (user and assistant turns together). */
@@ -18,9 +22,24 @@ export const COMPANION_LIMITS = {
   maxTotalChars: 40_000,
 } as const;
 
+/**
+ * Conversation text cannot open or close the prompt's data block: anything
+ * shaped like an `<app_data>` tag is defused before it reaches a model.
+ */
+export const defuseTags = (s: string) => s.replace(/<\s*(\/?)\s*app_data\b/gi, '‹$1app_data');
+
 export const CompanionMessageSchema = z.discriminatedUnion('role', [
-  z.object({ role: z.literal('user'), content: z.string().trim().min(1).max(COMPANION_LIMITS.maxUserChars) }),
-  z.object({ role: z.literal('assistant'), content: z.string().min(1).max(COMPANION_LIMITS.maxAssistantChars) }),
+  z.object({ role: z.literal('user'), content: z.string().trim().min(1).max(COMPANION_LIMITS.maxUserChars).transform(defuseTags) }),
+  z.object({
+    role: z.literal('assistant'),
+    content: z.string().min(1).max(COMPANION_LIMITS.maxAssistantChars),
+    /**
+     * The server's signature of a reply it streamed (see the `done` event).
+     * The server only accepts earlier replies it wrote itself, so a client
+     * cannot put words in the companion's mouth.
+     */
+    signature: z.string().min(1).max(128),
+  }),
 ]);
 export type CompanionMessage = z.infer<typeof CompanionMessageSchema>;
 
@@ -80,8 +99,8 @@ export const CompanionRequestSchema = z
     chart: ChartContextSchema.nullable().default(null),
     messages: z.array(CompanionMessageSchema).min(1).max(COMPANION_LIMITS.maxMessages),
   })
-  .refine((r) => r.messages[0]?.role === 'user' && r.messages[r.messages.length - 1]?.role === 'user', {
-    message: 'The conversation must start and end with a user message',
+  .refine((r) => r.messages.every((m, i) => m.role === (i % 2 === 0 ? 'user' : 'assistant')) && r.messages.length % 2 === 1, {
+    message: 'The conversation must alternate, starting and ending with a user message',
     path: ['messages'],
   })
   .refine((r) => r.messages.reduce((n, m) => n + m.content.length, 0) <= COMPANION_LIMITS.maxTotalChars, {
@@ -90,3 +109,24 @@ export const CompanionRequestSchema = z
   });
 export type CompanionRequest = z.infer<typeof CompanionRequestSchema>;
 export type CompanionRequestInput = z.input<typeof CompanionRequestSchema>;
+
+/** Why someone reports a reply (Google Play requires in-app reporting of AI-generated content). */
+export const REPORT_REASONS = ['frightening', 'harmful', 'inaccurate', 'offensive', 'other'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+/**
+ * A report about one reply. It carries the question and the reply (so the
+ * operator can review them) and the reply's signature, so only replies this
+ * server actually wrote can be reported.
+ */
+export const CompanionReportSchema = z.object({
+  reason: z.enum(REPORT_REASONS),
+  note: z.string().trim().max(500).default(''),
+  question: z.string().trim().min(1).max(COMPANION_LIMITS.maxUserChars).transform(defuseTags),
+  reply: z.string().min(1).max(COMPANION_LIMITS.maxAssistantChars),
+  signature: z.string().min(1).max(128),
+  model: z.string().trim().max(100).default(''),
+  locale: z.enum(LANGUAGES),
+});
+export type CompanionReport = z.infer<typeof CompanionReportSchema>;
+export type CompanionReportInput = z.input<typeof CompanionReportSchema>;

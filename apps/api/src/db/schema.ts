@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, boolean } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 
 /**
  * Database schema. The first four tables are Better Auth's (JS property names
@@ -80,5 +80,55 @@ export const userData = pgTable('user_data', {
   updatedAt: ts('updated_at').defaultNow().$onUpdate(() => new Date()).notNull(),
 });
 
+/**
+ * AI companion usage counters: token counts and cost per subject and period,
+ * never content. Subjects are `app`, `user:<id>` or `addr:<keyed hash>`;
+ * periods are `d:YYYY-MM-DD` or `m:YYYY-MM` (UTC). See companion/usage-store.ts.
+ * No foreign key to `user`: account deletion removes the rows explicitly.
+ */
+export const companionUsage = pgTable(
+  'companion_usage',
+  {
+    subject: text('subject').notNull(),
+    period: text('period').notNull(),
+    requests: integer('requests').notNull().default(0),
+    inputTokens: bigint('input_tokens', { mode: 'number' }).notNull().default(0),
+    outputTokens: bigint('output_tokens', { mode: 'number' }).notNull().default(0),
+    cacheWriteTokens: bigint('cache_write_tokens', { mode: 'number' }).notNull().default(0),
+    cacheReadTokens: bigint('cache_read_tokens', { mode: 'number' }).notNull().default(0),
+    costMicroUsd: bigint('cost_micro_usd', { mode: 'number' }).notNull().default(0),
+    updatedAt: ts('updated_at').defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.subject, t.period] }), index('companion_usage_period_idx').on(t.period)],
+);
+
+/** Runtime switches an operator can flip without a deploy (the companion's emergency stop). */
+export const appSetting = pgTable('app_setting', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: ts('updated_at').defaultNow().notNull(),
+});
+
+/**
+ * Replies someone reported from the app (reason, optional note, the question
+ * and reply they chose to send). Kept for review for 90 days; `subject` is the
+ * keyed hash used for usage counters, not an account id or address.
+ */
+export const companionReport = pgTable(
+  'companion_report',
+  {
+    id: text('id').primaryKey(),
+    subject: text('subject').notNull(),
+    reason: text('reason').notNull(),
+    note: text('note').notNull().default(''),
+    question: text('question').notNull(),
+    reply: text('reply').notNull(),
+    model: text('model').notNull().default(''),
+    locale: text('locale').notNull(),
+    createdAt: ts('created_at').defaultNow().notNull(),
+  },
+  (t) => [index('companion_report_created_idx').on(t.createdAt), index('companion_report_subject_idx').on(t.subject)],
+);
+
 export const authSchema = { user, session, account, verification };
-export const schema = { ...authSchema, userData };
+export const schema = { ...authSchema, userData, companionUsage, appSetting, companionReport };

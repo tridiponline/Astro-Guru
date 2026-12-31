@@ -6,13 +6,17 @@ import { kundliInputFor, type Place, type Profile } from '@astro-guru/domain';
 import {
   buildCompanionContext,
   chartContextFromKundli,
+  COMPANION_CONSENT_VERSION,
   COMPANION_LIMITS,
   CompanionRequestError,
   conversationFor,
+  REPORT_REASONS,
+  reportCompanionReply,
   streamCompanion,
   type ChartContext,
   type CompanionExchange,
   type CompanionRequestInput,
+  type ReportReason,
 } from '@astro-guru/ai';
 import { Disclosure } from '@/components/fields';
 import { PlacePicker } from '@/components/PlacePicker';
@@ -23,7 +27,10 @@ import { useActions, useAppStore } from '@/lib/store';
 import { font, minTouchTarget, radius, space, useColors } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 
-type Status = { kind: 'checking' } | { kind: 'failed' } | { kind: 'ready'; available: boolean; signInRequired: boolean };
+type Status =
+  | { kind: 'checking' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; available: boolean; signInRequired: boolean; provider: string | null };
 type TurnState = 'streaming' | 'done' | 'length' | 'stopped' | 'refused' | 'error';
 interface Turn {
   id: number;
@@ -32,13 +39,17 @@ interface Turn {
   state: TurnState;
   error?: { key: string; params?: Record<string, string | number> };
   model?: string;
+  /** The server's signature: only signed replies can be sent back as context or reported. */
+  signature?: string | null;
 }
 
 /** The browser build sends the session cookie; native apps would send a bearer token once sign-in exists. */
 const CREDENTIALS: RequestCredentials | undefined = Platform.OS === 'web' ? 'include' : undefined;
 const placeText = (p: Place) => [p.name, p.region].filter(Boolean).join(', ');
 const exchangesOf = (turns: Turn[]): CompanionExchange[] =>
-  turns.filter((t) => t.state === 'done' || t.state === 'length').map((t) => ({ question: t.question, answer: t.answer }));
+  turns
+    .filter((t) => (t.state === 'done' || t.state === 'length') && t.signature)
+    .map((t) => ({ question: t.question, answer: t.answer, signature: t.signature! }));
 
 function isSupportedDate(s: string | undefined): s is string {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s) || s < '1900-01-01' || s > '2100-12-31') return false;
@@ -55,7 +66,9 @@ export default function CompanionScreen() {
   const params = useLocalSearchParams<{ date?: string; profile?: string }>();
   const hydrated = useAppStore((s) => s.hydrated);
   const place = useAppStore((s) => s.preferences.place);
+  const consent = useAppStore((s) => s.preferences.companionConsent);
   const actions = useActions();
+  const [declined, setDeclined] = useState(false);
   const nowMs = useNow();
   const [status, setStatus] = useState<Status>({ kind: 'checking' });
   const [attempt, setAttempt] = useState(0);
@@ -63,8 +76,12 @@ export default function CompanionScreen() {
   useEffect(() => {
     const ac = new AbortController();
     fetch(`${API_URL}/v1/companion`, { signal: ac.signal, credentials: CREDENTIALS })
-      .then((r) => (r.ok ? (r.json() as Promise<{ available: boolean; signInRequired: boolean }>) : Promise.reject(new Error(String(r.status)))))
-      .then((s) => setStatus({ kind: 'ready', available: s.available, signInRequired: s.signInRequired }))
+      .then((r) =>
+        r.ok
+          ? (r.json() as Promise<{ available: boolean; signInRequired: boolean; provider?: string | null }>)
+          : Promise.reject(new Error(String(r.status))),
+      )
+      .then((s) => setStatus({ kind: 'ready', available: s.available, signInRequired: s.signInRequired, provider: s.provider ?? null }))
       .catch(() => !ac.signal.aborted && setStatus({ kind: 'failed' }));
     return () => ac.abort();
   }, [attempt]);
@@ -120,8 +137,34 @@ export default function CompanionScreen() {
         <Notice>
           {t(status.available ? 'companion.error.sign-in' : 'companion.error.unavailable')} {t('companion.unavailableLede')}
         </Notice>
+      ) : status.provider === 'anthropic' && consent !== COMPANION_CONSENT_VERSION ? (
+        // Questions go to a third-party AI model only after the person has read what is shared.
+        <Card title={t('companion.consent.heading')}>
+          <Body>{t('companion.consent.text')}</Body>
+          <Body>{t('companion.consent.retention')}</Body>
+          <View style={styles.row}>
+            <Button
+              label={t('companion.consent.accept')}
+              variant="primary"
+              onPress={() => actions.setPreferences({ companionConsent: COMPANION_CONSENT_VERSION })}
+            />
+            <Button label={t('companion.consent.later')} onPress={() => setDeclined(true)} />
+          </View>
+          {declined ? (
+            <Body muted accessibilityLiveRegion="polite">
+              {t('companion.consent.declined')}
+            </Body>
+          ) : null}
+        </Card>
       ) : (
-        <Conversation key={`${date}|${place.timeZone}|${place.latitude},${place.longitude}`} place={place} date={date} nowMs={nowMs} initialProfile={params.profile} />
+        <Conversation
+          key={`${date}|${place.timeZone}|${place.latitude},${place.longitude}`}
+          place={place}
+          date={date}
+          nowMs={nowMs}
+          initialProfile={params.profile}
+          aiProvider={status.provider === 'anthropic'}
+        />
       )}
     </Screen>
   );
@@ -136,7 +179,19 @@ function ErrorText({ children }: { children: string }) {
   );
 }
 
-function Conversation({ place, date, nowMs, initialProfile }: { place: Place; date: string; nowMs: number; initialProfile?: string }) {
+function Conversation({
+  place,
+  date,
+  nowMs,
+  initialProfile,
+  aiProvider,
+}: {
+  place: Place;
+  date: string;
+  nowMs: number;
+  initialProfile?: string;
+  aiProvider: boolean;
+}) {
   const t = useT();
   const c = useColors();
   const locale = useLocale();
@@ -190,7 +245,7 @@ function Conversation({ place, date, nowMs, initialProfile }: { place: Place; da
           ended = true;
           // A refusal can arrive after some text; that partial text is discarded.
           if (event.stop === 'refusal') update(id, { answer: '', state: 'refused' });
-          else update(id, { state: event.stop === 'length' ? 'length' : 'done', model: event.model });
+          else update(id, { state: event.stop === 'length' ? 'length' : 'done', model: event.model, signature: event.signature });
         } else {
           ended = true;
           update(id, { answer: '', state: 'error', error: { key: `companion.error.${event.error}` } });
@@ -253,6 +308,7 @@ function Conversation({ place, date, nowMs, initialProfile }: { place: Place; da
                       {t('companion.answeredBy', { model: turn.model === 'offline' ? t('companion.offlineModel') : turn.model })}
                     </Text>
                   ) : null}
+                  {turn.signature && !streaming ? <ReportReply turn={turn} /> : null}
                 </View>
               </View>
             ))}
@@ -284,7 +340,7 @@ function Conversation({ place, date, nowMs, initialProfile }: { place: Place; da
           {turns.length > 0 && !streaming ? <Button label={t('companion.newConversation')} onPress={() => setTurns([])} /> : null}
         </View>
         <Body muted>{t('companion.aiNote')}</Body>
-        <Body muted>{t('companion.privacyNote')}</Body>
+        <Body muted>{t(aiProvider ? 'companion.privacyNoteAi' : 'companion.privacyNote')}</Body>
       </Card>
 
       <Card>
@@ -302,8 +358,15 @@ function Conversation({ place, date, nowMs, initialProfile }: { place: Place; da
 function SeenData(props: { date: string; place: Place; settings: CompanionRequestInput['settings']; chart: ChartContext | null; nowMs: number }) {
   const c = useColors();
   const { date, place, settings, chart, nowMs } = props;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const text = useMemo(() => buildCompanionContext({ date, place, settings, chart }, nowMs).text, [date, place, settings, chart]);
+  const text = useMemo(
+    () => {
+      const grounding = buildCompanionContext({ date, place, settings, chart }, nowMs);
+      return `${grounding.text}\n\n${grounding.turnNote}`;
+    },
+    // The 30-second clock does not recompute the 15-day summary.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [date, place, settings, chart],
+  );
   return (
     <Text selectable style={[styles.context, { color: c.text, borderColor: c.border, backgroundColor: c.background }]}>
       {text}
@@ -311,7 +374,81 @@ function SeenData(props: { date: string; place: Place; settings: CompanionReques
   );
 }
 
+/** In-app reporting of a reply (required by Google Play for AI-generated content). */
+function ReportReply({ turn }: { turn: Turn }) {
+  const t = useT();
+  const c = useColors();
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<ReportReason>('frightening');
+  const [note, setNote] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+
+  if (state === 'sent') {
+    return (
+      <Body muted accessibilityLiveRegion="polite">
+        {t('companion.report.sent')}
+      </Body>
+    );
+  }
+  if (!open) {
+    return (
+      <View style={styles.row}>
+        <Button label={t('companion.report.open')} onPress={() => setOpen(true)} />
+      </View>
+    );
+  }
+  const send = async () => {
+    setState('sending');
+    try {
+      await reportCompanionReply(
+        { reason, note, question: turn.question, reply: turn.answer, signature: turn.signature!, model: turn.model ?? '', locale },
+        { baseUrl: API_URL, credentials: CREDENTIALS },
+      );
+      setState('sent');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <View style={[styles.report, { borderColor: c.border, backgroundColor: c.background }]}>
+      <Heading level={3}>{t('companion.report.heading')}</Heading>
+      <Body muted>{t('companion.report.lede')}</Body>
+      <Choice
+        label={t('companion.report.reasonLabel')}
+        value={reason}
+        options={REPORT_REASONS.map((r) => ({ value: r, label: t(`companion.report.reason.${r}`) }))}
+        onChange={setReason}
+      />
+      <View style={{ gap: space[1] }}>
+        <Text style={{ color: c.text, fontWeight: '600' }}>{t('companion.report.noteLabel')}</Text>
+        <TextInput
+          accessibilityLabel={t('companion.report.noteLabel')}
+          value={note}
+          onChangeText={setNote}
+          multiline
+          maxLength={500}
+          style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]}
+        />
+      </View>
+      <Body muted>{t('companion.report.privacy')}</Body>
+      {state === 'failed' ? <ErrorText>{t('companion.report.failed')}</ErrorText> : null}
+      <View style={styles.row}>
+        <Button label={t('companion.report.send')} variant="primary" disabled={state === 'sending'} onPress={() => void send()} />
+        <Button
+          label={t('companion.report.cancel')}
+          onPress={() => {
+            setOpen(false);
+            setState('idle');
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  report: { gap: space[2], borderWidth: 1, borderRadius: radius.md, padding: space[3], marginTop: space[2] },
   message: { borderLeftWidth: 3, paddingLeft: space[3], gap: 2 },
   speaker: { fontSize: font.size.sm, fontWeight: '600' },
   input: { minHeight: minTouchTarget * 2, borderWidth: 1, borderRadius: radius.md, padding: space[3], fontSize: font.size.md, textAlignVertical: 'top' },

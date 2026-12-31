@@ -2,6 +2,33 @@
 
 _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation-v1` @ 712ed3d)._
 
+## Phase 2 (in progress): audit, hardening, cross-platform
+
+- **Independent audit done.** Nine specialist reviews were each checked by an
+  adversarial verifier: 24 high, 56 medium, 69 low and 6 future findings, none
+  refuted. The backlog with the status of each finding is in
+  [docs/AUDIT_PHASE2.md](docs/AUDIT_PHASE2.md); the evidence is in
+  [docs/audit/phase2-findings.md](docs/audit/phase2-findings.md).
+- **Baseline reproduced:** 168 unit tests and 120 of 121 E2E tests passed. One
+  Expo-web E2E test was flaky because of lazy route chunks; it is fixed with
+  `asyncRoutes: false`.
+- **Fixed so far:**
+  - The API trusts forwarding headers only from `TRUSTED_PROXIES`, for its
+    own limits and for Better Auth's.
+  - Multi-day calculations no longer block the server.
+  - Logs carry no personal data.
+  - AI companion spending controls: dollar caps, token quotas, concurrency
+    caps, abuse blocks, an emergency stop and admin usage endpoints.
+  - Companion replies are signed, and only catalog place names reach the
+    model.
+  - A consent notice and privacy texts name Anthropic and its retention.
+  - Replies can be reported.
+  - ICS escaping is fixed.
+  - The two high npm advisories are removed.
+- **Not yet done:** CI has not run on GitHub. Still to do: auth UI and email
+  verification, calculation fixes (CALC-1), the navigation redesign,
+  notification and Muhurat upgrades, and native readiness. See the backlog.
+
 ## Where things stand
 
 - **Monorepo scaffold** (from 712ed3d): npm workspaces install cleanly
@@ -55,7 +82,7 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 121 Playwright tests against production builds of the
+- **E2E** (`tests/e2e`): 124 Playwright tests against production builds of the
   web app and the Expo web export, plus the real API (in memory, offline
   companion): axe WCAG 2.2 AA scans of every route in light/dark and
   English/Hindi on desktop and Pixel 7 viewports, live companion round trips,
@@ -103,7 +130,8 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
   dasha year (Julian 365.25 days) is not yet a user setting.
 - Muhurat applies generic filters only; ceremony-specific rules (marriage,
   griha pravesh…) are not implemented (MUH-02) and the screens say so.
-- API rate limiting is in-process memory; replace before scaling out.
+- API request-rate limiting is in-process memory (bounded, constant work per
+  request); add an edge limit before scaling out.
 - Better Auth email verification and password reset need an email provider;
   not configured.
 - Web reminders use the Notification API while a tab is open; not covered by
@@ -119,18 +147,20 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
   - The default model, `claude-opus-5-6`, needs 30-day data retention on the
     Anthropic account. Under zero data retention, set
     `COMPANION_MODEL=claude-opus-5-5`.
-  - Production defaults to `COMPANION_ACCESS=signed-in`, but neither app has
-    a sign-in screen yet (WEB-06). Until then the apps show "sign-in
-    required" unless the operator sets `COMPANION_ACCESS=open`.
-  - The limits (6 a minute, 60 a day) are in process memory, like the other
-    API limits (API-06). With `COMPANION_ACCESS=open` they are per address
-    and trust `X-Forwarded-For`, which a client can forge unless a proxy in
-    front of the API overwrites it. There is no global spending cap yet.
+  - Production requires `COMPANION_ACCESS=signed-in` with a paid model and a
+    verified email, but neither app has a sign-in screen and no email sender
+    is configured yet (task 13). Until then a production companion is
+    unusable, which is the safe failure.
+  - Spending caps (API-09) are shared through Postgres. Request-count limits
+    (6 a minute, 60 a day) and reservations are per process; with P
+    processes the caps can be exceeded by at most P × concurrent worst-case
+    replies. Forwarding headers are believed only from `TRUSTED_PROXIES`.
   - The data block is written in English. Hindi replies depend on the model
     following the language instruction; this has not yet been reviewed.
 - Visual baselines depend on the capture environment's fonts (Linux,
-  Playwright 1.63.0 Chromium, `system-ui` = Inter). There is no CI yet
-  (QA-03): bundling web fonts would make the baselines portable.
+  Playwright 1.63.0 Chromium, `system-ui` = Inter). The CI workflow (QA-03)
+  runs them in the pinned Playwright container via `scripts/visual-docker.sh`;
+  bundling the web fonts (task 12) would make them portable.
 - At phone width the web navigation (six items) wraps onto two rows; a
   compact menu may read better.
 - Mobile app identifiers `com.astroguru.app` (iOS bundle ID, Android package)

@@ -1,8 +1,10 @@
-import { Hono } from 'hono';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
-import { errorResponse, rateLimit } from './http';
+import { limitKeyFor, parseTrustedProxies, resolveClientAddress, type TrustedProxies } from './client-address';
+import { concurrencyGate, errorResponse, rateLimit, type ClientVars } from './http';
 import { companionRoutes, type CompanionRouteOptions } from './routes/companion';
 import { publicRoutes } from './routes/public';
 
@@ -14,15 +16,37 @@ export interface AppOptions {
   /** AI companion at /v1/companion; reported as unavailable when omitted. */
   companion?: CompanionRouteOptions;
   /** Mounted under /api/auth/* and /v1/me when provided. */
-  extraRoutes?: (app: Hono) => void;
+  extraRoutes?: (app: Hono<{ Variables: ClientVars }>) => void;
+  /**
+   * The operator's reverse proxies (TRUSTED_PROXIES). X-Forwarded-For is
+   * believed only when the connection comes from one of them.
+   */
+  trustedProxies?: TrustedProxies;
+  /** The TCP peer's address; from the Node server by default (tests inject one). */
+  peerAddress?: (c: Context) => string | null;
+  /** Days of multi-day calculation per client per minute (a year-long calendar is 366). */
+  computeDaysPerMinute?: number;
+  /** CPU-heavy calculations (ranges, calendars, Muhurat searches) allowed at once. */
+  maxHeavyConcurrent?: number;
+}
+
+function nodePeerAddress(c: Context): string | null {
+  try {
+    return getConnInfo(c).remote.address ?? null;
+  } catch {
+    // In-process requests (app.request in tests) have no socket.
+    return null;
+  }
 }
 
 /**
  * Builds the HTTP application. Logging is deliberately minimal: method, path
  * (no query string — it can contain coordinates), status and duration.
  */
-export function createApp(opts: AppOptions): Hono {
-  const app = new Hono();
+export function createApp(opts: AppOptions): Hono<{ Variables: ClientVars }> {
+  const app = new Hono<{ Variables: ClientVars }>();
+  const trusted = opts.trustedProxies ?? parseTrustedProxies('');
+  const peerAddress = opts.peerAddress ?? nodePeerAddress;
 
   app.use(async (c, next) => {
     const started = Date.now();
@@ -30,6 +54,13 @@ export function createApp(opts: AppOptions): Hono {
     if (process.env.NODE_ENV !== 'test') {
       console.info(`[api] ${c.req.method} ${new URL(c.req.url).pathname} ${c.res.status} ${Date.now() - started}ms`);
     }
+  });
+  // Who is calling, decided once: rate limits, abuse blocks and Better Auth use this.
+  app.use(async (c, next) => {
+    const address = resolveClientAddress(peerAddress(c), c.req.header('x-forwarded-for'), trusted);
+    c.set('clientAddress', address);
+    c.set('clientKey', limitKeyFor(address));
+    await next();
   });
   app.use(secureHeaders());
   app.use(
@@ -43,10 +74,17 @@ export function createApp(opts: AppOptions): Hono {
   app.use(bodyLimit({ maxSize: 256 * 1024 }));
 
   app.get('/health', (c) => c.json({ ok: true }));
-  app.use('/v1/panchang/*', rateLimit({ windowMs: 60_000, max: opts.computeRateLimitPerMinute ?? 120 }));
-  // A Muhurat search computes up to 62 days, so it shares the ICS export's tighter budget.
-  app.use('/v1/muhurat', rateLimit({ windowMs: 60_000, max: Math.ceil((opts.computeRateLimitPerMinute ?? 120) / 10) }));
-  app.use('/v1/calendar.ics', rateLimit({ windowMs: 60_000, max: Math.ceil((opts.computeRateLimitPerMinute ?? 120) / 10) }));
+  const perMinute = opts.computeRateLimitPerMinute ?? 120;
+  app.use('/v1/panchang', rateLimit({ windowMs: 60_000, max: perMinute }));
+  app.use('/v1/cities', rateLimit({ windowMs: 60_000, max: perMinute }));
+  // Multi-day work is charged per computed day against a separate budget
+  // (one request may cost up to 366 days), and only a few run at once so a
+  // burst cannot starve the event loop. See routes/public.ts for the chunking.
+  const heavy = concurrencyGate({ max: opts.maxHeavyConcurrent ?? 2 });
+  const dayBudget = rateLimit({ windowMs: 60_000, max: opts.computeDaysPerMinute ?? 400, key: (c) => `days:${c.get('clientKey')}`, cost: requestedDays });
+  for (const path of ['/v1/panchang/range', '/v1/muhurat', '/v1/calendar.ics']) {
+    app.use(path, rateLimit({ windowMs: 60_000, max: Math.ceil(perMinute / 10) }), dayBudget, heavy);
+  }
   app.route('/v1/companion', companionRoutes(opts.companion ?? { provider: null, access: 'open' }));
   app.route('/v1', publicRoutes);
   opts.extraRoutes?.(app);
@@ -54,4 +92,14 @@ export function createApp(opts: AppOptions): Hono {
   app.notFound((c) => c.json({ error: 'not_found', message: 'Not found' }, 404));
   app.onError(errorResponse);
   return app;
+}
+
+/**
+ * Days a multi-day request asks for, read before validation (which rejects
+ * bad values later; Hono caches the parsed body for the validator).
+ */
+async function requestedDays(c: Context): Promise<number> {
+  const raw = c.req.method === 'GET' ? c.req.query('days') : ((await c.req.json().catch(() => null)) as { days?: unknown } | null)?.days;
+  const days = Number(raw);
+  return Number.isFinite(days) ? Math.min(Math.max(1, Math.ceil(days)), 366) : 1;
 }

@@ -1,0 +1,12 @@
+name: Set up Node and dependencies
+description: Installs the Node version from .nvmrc and the workspace dependencies from package-lock.json.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+    - name: Install dependencies (lockfile only)
+      shell: bash
+      run: npm ci --no-audit --no-fund

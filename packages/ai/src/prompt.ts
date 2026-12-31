@@ -23,19 +23,32 @@ const LANGUAGE_INSTRUCTION: Record<Locale, string> = {
   hi: 'Reply in Hindi, in Devanagari script. Keep the Sanskrit names of tithis, nakshatras, grahas and rashis.',
 };
 
-/** What any provider receives: two system blocks and the conversation. */
+/** What any provider receives: two system blocks, the conversation and a note for the current turn. */
 export interface ModelInput {
   /** Stable instructions (cacheable). */
   system: string;
-  /** Per-request data and language. */
+  /** The app data and reply language: stable for a conversation (cacheable after the first turn). */
   context: string;
-  messages: CompanionMessage[];
+  /** Earlier turns as plain text, ending with the new question. */
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  /** Changes every minute (the current time), so it goes after the conversation, outside the cached prefix. */
+  turnNote: string;
+  /** An opaque, non-identifying reference to the person asking, for the provider's abuse detection. */
+  userRef?: string;
 }
 
-export function buildModelInput(locale: Locale, contextText: string, messages: readonly CompanionMessage[]): ModelInput {
+export function buildModelInput(
+  locale: Locale,
+  contextText: string,
+  messages: readonly CompanionMessage[],
+  turnNote = '',
+  userRef?: string,
+): ModelInput {
   return {
     system: COMPANION_SYSTEM_PROMPT,
     context: `<app_data>\n${contextText}\n</app_data>\n\n${LANGUAGE_INSTRUCTION[locale]}`,
-    messages: [...messages],
+    messages: messages.map((m) => ({ role: m.role, content: m.content })),
+    turnNote,
+    ...(userRef ? { userRef } : {}),
   };
 }

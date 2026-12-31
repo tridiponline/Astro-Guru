@@ -667,3 +667,11 @@ th .badge {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.companion__report {
+  margin-top: var(--ag-space-2);
+  background: var(--ag-color-background);
+}
+.companion__report h3 {
+  margin: 0;
+  font-size: var(--ag-font-size-md);
+}

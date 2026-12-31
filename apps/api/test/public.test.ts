@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import ICAL from 'ical.js';
-import { findMuhurat, type MuhuratResult, type Panchang } from '@astro-guru/astrology-engine';
+import { computePanchangRange, findMuhurat, type MuhuratResult, type Panchang } from '@astro-guru/astrology-engine';
 import { createApp } from '../src/app';
+import { findMuhuratInChunks, panchangRangeInChunks } from '../src/routes/public';
 
-const app = createApp({ corsOrigins: ['http://localhost:3000'], computeRateLimitPerMinute: 1000 });
+const app = createApp({ corsOrigins: ['http://localhost:3000'], computeRateLimitPerMinute: 1000, computeDaysPerMinute: 100_000 });
 const DELHI = 'lat=28.6139&lon=77.209&tz=Asia/Kolkata';
 
 describe('public calculation API', () => {
@@ -75,6 +76,54 @@ describe('public calculation API', () => {
     const third = await limited.request(url);
     expect(third.status).toBe(429);
     expect(third.headers.get('retry-after')).toBeTruthy();
+  });
+
+  it('rate-limits every lookup endpoint, including city search', async () => {
+    const limited = createApp({ corsOrigins: [], computeRateLimitPerMinute: 1 });
+    expect((await limited.request('/v1/cities?q=pune')).status).toBe(200);
+    expect((await limited.request('/v1/cities?q=pune')).status).toBe(429);
+  });
+
+  it('charges multi-day requests per computed day', async () => {
+    const limited = createApp({ corsOrigins: [], computeDaysPerMinute: 62 });
+    expect((await limited.request(`/v1/calendar.ics?start=2026-01-01&days=40&${DELHI}`)).status).toBe(200);
+    const res = await limited.request(`/v1/calendar.ics?start=2026-02-10&days=30&${DELHI}`);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+
+  it('runs only a few CPU-heavy requests at once and yields between chunks', async () => {
+    const gated = createApp({ corsOrigins: [], computeRateLimitPerMinute: 1000, computeDaysPerMinute: 100_000, maxHeavyConcurrent: 1 });
+    const year = gated.request(`/v1/calendar.ics?start=2026-01-01&days=120&${DELHI}`);
+    // While the long export runs, a cheap request is still answered (the event loop is not blocked)…
+    const started = Date.now();
+    const health = await gated.request('/health');
+    expect(health.status).toBe(200);
+    expect(Date.now() - started).toBeLessThan(500);
+    // …and a second heavy request is turned away instead of queueing.
+    const second = await gated.request(`/v1/panchang/range?start=2026-01-01&days=3&${DELHI}`);
+    expect(second.status).toBe(503);
+    expect(second.headers.get('retry-after')).toBeTruthy();
+    expect((await year).status).toBe(200);
+    expect((await gated.request(`/v1/panchang/range?start=2026-01-01&days=3&${DELHI}`)).status).toBe(200);
+  });
+
+  it('computes ranges and Muhurat searches in chunks with results identical to one pass', async () => {
+    const place = { location: { latitude: 28.6139, longitude: 77.209 }, timeZone: 'Asia/Kolkata' };
+    const range = { ...place, startDate: '2026-03-25', days: 17 };
+    expect(await panchangRangeInChunks(range)).toEqual(computePanchangRange(range));
+    const search = { ...place, startDate: '2026-03-25', days: 17, criteria: { excludeWeekdays: ['tuesday' as const], preferPeriods: ['abhijit-muhurta' as const] } };
+    expect(await findMuhuratInChunks(search)).toEqual(findMuhurat(search));
+    await expect(findMuhuratInChunks({ ...search, days: 63 })).rejects.toThrow(RangeError);
+  });
+
+  it('strips control characters from the calendar name', async () => {
+    const res = await app.request(`/v1/calendar.ics?start=2026-01-12&days=1&${DELHI}&place=${encodeURIComponent('Delhi\r\nX-INJECTED:1\rBEGIN:VEVENT')}`);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toMatch(/^X-INJECTED/m);
+    expect(text).not.toMatch(/\r(?!\n)/);
+    expect(text).toContain('X-WR-CALNAME:Astro Guru — Delhi X-INJECTED:1 BEGIN:VEVENT');
   });
 
   it('returns JSON 404 for unknown routes', async () => {

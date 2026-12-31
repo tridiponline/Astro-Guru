@@ -22,6 +22,7 @@ type Prefs = Partial<{
   timeFormat: '12h' | '24h';
   place: typeof VARANASI | null;
   chartStyle: 'north' | 'south';
+  companionConsent: number | null;
 }>;
 
 type Birth = { date: string; time: string | null; timeAccuracy: 'exact' | 'approximate' | 'unknown'; place: typeof VARANASI };
@@ -53,6 +54,8 @@ export function appData(prefs: Prefs = {}, profiles: SeedProfile[] = []) {
       theme: 'light',
       quietHours: { start: '22:00', end: '06:00' },
       chartStyle: 'north',
+      // Accepted the AI companion's data notice; companion.spec.ts tests the notice itself.
+      companionConsent: 1,
       ...prefs,
     },
     notificationRules: [],

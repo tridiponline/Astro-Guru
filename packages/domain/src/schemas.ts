@@ -80,6 +80,12 @@ export const PreferencesSchema = z.object({
   quietHours: z.object({ start: TimeOfDaySchema, end: TimeOfDaySchema }).nullable(),
   /** Kundli drawing style. Added after version 1 shipped, so it has a default. */
   chartStyle: z.enum(['north', 'south']).default('north'),
+  /**
+   * The version of the AI companion's data notice the person accepted (null:
+   * not yet). Sending questions to a third-party AI model needs this consent;
+   * a later notice version asks again.
+   */
+  companionConsent: z.number().int().min(1).nullable().default(null),
 });
 export type Preferences = z.infer<typeof PreferencesSchema>;
 
@@ -151,6 +157,7 @@ export function defaultPreferences(): Preferences {
     theme: 'system',
     quietHours: { start: '22:00', end: '06:00' },
     chartStyle: 'north',
+    companionConsent: null,
   };
 }
 

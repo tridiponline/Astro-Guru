@@ -1,0 +1,151 @@
+# Phase 2 independent audit and remediation backlog
+
+Audit date: 2026-12-31, against `3f70897` on `claude/eloquent-einstein-evj85i`.
+Full findings, evidence and verifier notes: [audit/phase2-findings.md](audit/phase2-findings.md).
+
+## Scope and method
+
+Nine specialist reviewers each examined one area and wrote findings with
+evidence (file and line, reproduction script or command output):
+
+| Code | Area |
+| --- | --- |
+| CALC | Astrology calculation accuracy |
+| PROD | Product and user journeys |
+| ARCH | Architecture and runtime |
+| MOBILE | Mobile and responsive layout |
+| SEC | Security and privacy |
+| AI | AI companion safety and integration |
+| NOTIF | Notifications |
+| TEST | Testing and infrastructure |
+| LIC | Dependencies, licensing and store policy |
+
+An independent verifier then tried to refute each reviewer's findings and
+could confirm, partially confirm, downgrade or upgrade them. None were
+refuted. One severity changed: CALC-1 went from critical to high. The
+verifiers also added findings the reviewers had missed; these are the `*-M*`,
+`MISS-*` and `MISSED-*` items.
+
+All work stayed inside `tridiponline/astro-guru`. No other repository was read.
+
+## Baseline reproduced (before any Phase 2 change)
+
+| Check | Claimed | Reproduced |
+| --- | --- | --- |
+| Unit tests | 168 | 168 pass |
+| Typecheck (8 workspaces) | clean | clean |
+| Web lint | clean | clean |
+| E2E | 121 | 120 pass, 1 flaky (fixed, see below) |
+| Visual baselines | 19 | match on the capture machine only; other machines differ (fonts) |
+| `npm audit` | not stated | 11 advisories (2 high, 9 moderate) |
+| CI | not stated | none |
+
+The flaky test, expo-web "Kundli: unknown birth time and deleting a profile
+(dark)", failed 1 in 12 and 2 in 24 runs. Cause: Expo Router's lazy route
+chunks on web (`asyncRoutes` defaults to `{ web: true }`) race with an early tab
+press. Fix: `asyncRoutes: false` in `apps/mobile/app.json`. After the fix it
+passed 40 of 40 runs. Native builds use one bundle and were never affected.
+
+## Counts (final severity)
+
+| Severity | Count |
+| --- | --- |
+| Critical | 0 |
+| High | 24 |
+| Medium | 56 |
+| Low | 69 |
+| Future | 6 |
+
+## Status key
+
+- **Fixed:** changed and covered by tests in this phase. The test file is named.
+- **Partly fixed:** the most important part is fixed; the rest is stated.
+- **Open:** not started. The task that will cover it is named.
+
+## High
+
+| ID | Finding | Status | Evidence / remaining work |
+| --- | --- | --- | --- |
+| SEC-01, ARCH-04 | Rate limits trusted the leftmost X-Forwarded-For | Fixed | `client-address.ts`: XFF is used only from `TRUSTED_PROXIES`, walked right to left; IPv6 is keyed per /64. Tests: `apps/api/test/client-address.test.ts`, `companion.test.ts` "believes X-Forwarded-For only from a trusted proxy". Limiter state is still per process; a multi-instance deployment also needs an edge limit (documented in `http.ts`). |
+| SEC-02 | Better Auth limits could be bypassed with a spoofed XFF | Fixed | Better Auth reads only `x-astro-client-ip`, which the server sets from the verified address and overwrites if a client sends it (`auth.ts`, `withVerifiedClientAddress`). Test: `http.test.ts`. |
+| SEC-03, ARCH-03 | Synchronous multi-day computation blocked the event loop | Fixed | Range, ICS and Muhurat requests compute 7 days at a time and yield between chunks. At most 2 run at once (others get 503 with Retry-After). Each client has a budget of computed days per minute. Chunked results are identical to a single pass. Tests: `public.test.ts`. |
+| SEC-04 | Database errors logged the synced document | Fixed | `describeError` logs only error names and SQLSTATE codes. U+0000 in a document is now rejected with 400 instead of causing a 500. Tests: `http.test.ts`, `sync.test.ts`. |
+| SEC-05, AI-01 | No spending control on the AI companion | Partly fixed | `companion/guard.ts`: app-wide USD caps per UTC day and month, per-person token budgets, concurrency caps, worst-case reservation, a block after repeated rejected requests, an emergency stop (env and admin endpoint), and usage metered from provider token counts. Production refuses `COMPANION_ACCESS=open` with a paid model and requires a verified email by default. Tests: `guard.test.ts`, `companion.test.ts`, `admin.test.ts`. **Remaining:** sending verification emails and the sign-up UI (task 13). Until then a production companion cannot be used by anyone, which is the safe failure. |
+| AI-02, LIC-3, SEC-07 | Privacy text hid Anthropic and its retention | Fixed | New texts (en, hi) name Anthropic and state 30-day deletion, up to 2 years for content flagged under its usage policy, and legal holds. Source: Anthropic privacy centre and API data-retention docs, read 2026-12-31. Shown in the companion, the consent notice and About. |
+| LIC-M1 | No explicit consent before data goes to a third-party AI | Fixed | Consent notice before the first question when the provider is Anthropic. The accepted version is stored in `preferences.companionConsent`, and a new version asks again. E2E: `companion.spec.ts`, `expo/companion.spec.ts`. |
+| LIC-M2 | No in-app report for AI replies (Google Play) | Fixed | "Report reply" on web and mobile, `POST /v1/companion/reports`. Only server-signed replies can be reported. Reports are limited per day, kept 90 days and listed at `/v1/admin/companion/reports`. Tests: API, client and E2E. |
+| AI-04 | Tone safeguards never checked against a real model | Open | Needs a paid API run, which was not authorized in this phase. An evaluation harness is planned; it will be documented as the outstanding real test. |
+| CALC-1 | Purnimanta month wrong in the Krishna paksha of adhika months | Open (task 15) | Fix and pinned dates for 2023 and 2026 are in the findings file. |
+| PROD-1 | No sign-in or sync UI | Open (task 13) | |
+| PROD-3 | No festivals or named vrat days | Open (task 17) | |
+| NOTIF-02 | Mobile reminders stop after about 7 days | Open (task 17) | |
+| MOBILE-01 | No keyboard avoidance in the native app | Open (task 18) | |
+| TEST-1 | No CI | Partly fixed | `.github/workflows/ci.yml` has separate jobs: install, unit, integration, typecheck, web lint, mobile lint, web build plus a client-bundle secret scan, Expo exports (web, Android, iOS), E2E, visual in a pinned Playwright container, and a vulnerability gate. Not yet run on GitHub. |
+| TEST-2, SEC-08, ARCH-06 | Delete-all leaves corrupt-data backups | Open (task 15 follow-up) | |
+| TEST-7 | Native code and web reminders untested | Open (task 18) | |
+| ARCH-01 | Web tabs overwrite each other's data | Open | |
+| ARCH-02 | Stored-document versioning breaks across app versions | Open | New fields are optional with defaults (for example `companionConsent`), which avoids the problem for this phase's change only. |
+| ARCH-05 | The store never saves again after one failed save | Open | |
+
+## Medium and low items fixed in this phase
+
+| ID | Finding | Fix and test |
+| --- | --- | --- |
+| AI-03, ARCH-M1 | Rate limiter did O(n) work per new key after 10,000 keys | Expired entries are swept at most once per window, and the oldest are evicted above `maxKeys`. Test: `http.test.ts`. |
+| AI-05 | Client could forge assistant turns and fake `<app_data>` | Each reply is signed with HMAC-SHA256, bound to the question it answers. Unsigned or altered turns get 400. `<app_data>` tags in user text are defused. Tests: `companion.test.ts`, `packages/ai/test/companion.test.ts`. |
+| AI-06 | Free-text place names reached the system-level data block | The server names a place only if it is a catalog city within 100 km of the coordinates. Otherwise it uses coordinates rounded to 0.1°. Test: "names a place only when the server finds it in the city catalog". |
+| AI-07, ARCH-10 | Usage, served model and refusals were discarded | The provider reports per-model usage, including server-side fallback iterations. Usage is recorded per subject, per day and per month. |
+| AI-08 | Open access when not in production | Production refuses it with a paid model; other environments log a warning. Test: `sync.test.ts` (environment). |
+| AI-09 | Prompt cache missed every follow-up | The per-minute time moved out of the cached data block into a turn note, sent as a mid-conversation system message, with a fallback for models that do not support it. |
+| AI-10 | No keep-alive; SDK retry and timeout settings left at defaults | SSE keep-alive comments every 15 s. 1 SDK retry, an SDK timeout, and a route timeout of 120 s. |
+| AI-M4 | 120 s abort against `max_tokens` 16,000 | Output allowance is now 6,000 tokens (`COMPANION_MAX_OUTPUT_TOKENS`). |
+| AI-12 | "What the companion sees" differed from the model input | The preview now includes the turn note. |
+| SEC-M2, AI-M3 | Without a proxy, all clients shared one bucket | The TCP peer address is used. |
+| SEC-M3 | Better Auth's logger wrote personal data | A custom logger drops emails and reduces errors to names and codes. Test: `http.test.ts`. |
+| SEC-M4 | `/v1/cities` and `/v1/me` writes had no limit | Both are now rate-limited. |
+| SEC-13, TEST-14 | ICS let a bare CR through | Any line break becomes `\n`; other control characters are removed. Calendar names from the query are cleaned. Tests: domain `notifications-ics.test.ts`, `public.test.ts`. |
+| SEC-14, LIC-4 | 2 high npm advisories | npm override `css-select@^7` (only used by `react-native-svg/css`, which the app never imports). `npm audit --omit=dev --audit-level=high` now passes. 7 moderate advisories remain in development tools (drizzle-kit's esbuild, Expo's minimatch); they have no fix without a major downgrade. |
+| ARCH-11 (part) | — | The migration for usage, settings and reports is generated by drizzle-kit and runs at startup, as before. |
+
+## Remaining backlog (open)
+
+These are grouped by the task that will cover them. Severity is shown in brackets.
+
+- **Task 13, auth and accounts:** PROD-1 [high], SEC-06 [medium], SEC-12 [low], ARCH-08 [medium], PROD-2 [medium], SEC-11 [low], SEC-15 [future].
+- **Task 15, calculation:**
+  - CALC-1 [high]
+  - CALC-3, CALC-5 [medium]
+  - CALC-2, CALC-4, CALC-6 to CALC-13 [low]
+  - MISS-1 to MISS-4 (accuracy and vriddhi)
+  - TEST-4, TEST-5 [medium]
+  - TEST-6, TEST-13 [low]
+- **Task 16, UI/UX:** MOBILE-05, MOBILE-06, PROD-11 [medium]; MOBILE-08, MOBILE-09, MOBILE-10, MOBILE-11 [low]; LIC-2 [medium]; MISSED-01 [low].
+- **Task 17, notifications and Muhurat:**
+  - NOTIF-01 to NOTIF-10 [medium]
+  - NOTIF-11 to NOTIF-14 [low]
+  - NOTIF-15 [future]
+  - PROD-3 [high]
+  - PROD-4, PROD-5, PROD-7 [medium]
+  - CALC-14 [future]
+- **Task 18, native readiness:**
+  - MOBILE-01 [high]
+  - MOBILE-02, MOBILE-03, MOBILE-04 [medium]
+  - MOBILE-07, MOBILE-12 to MOBILE-15 [low]
+  - TEST-7 [high]
+  - SEC-09 [low]
+  - MISSED-02 to MISSED-04 [low]
+- **Data layer:**
+  - ARCH-01, ARCH-02, ARCH-05 [high]
+  - TEST-2, SEC-08 [high/medium]
+  - ARCH-06, ARCH-07 [medium]
+  - ARCH-12, ARCH-M3 [low]
+  - PROD-12 [medium]
+  - MISS-3 [medium]
+- **Licensing and policy:** LIC-1 [medium]; LIC-5 to LIC-8 [low]; LIC-9 [future]; LIC-M3 [low].
+- **Security headers:** SEC-10 [medium].
+- **Testing infrastructure:** TEST-3, TEST-9 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future].
+- **Product:** PROD-6, PROD-13 [low], PROD-8 to PROD-10 [medium], PROD-14 [future].
+- **AI:**
+  - AI-04 [high], which needs an authorized paid run.
+  - AI-11 [low]
+  - AI-M1, AI-M2, SEC-M1 [medium]: exact device coordinates still reach the server, which uses them for the Panchang. The model sees them rounded to 0.1°.

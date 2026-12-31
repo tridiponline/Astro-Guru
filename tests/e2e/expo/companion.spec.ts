@@ -1,4 +1,4 @@
-import { done, mockCompanion, sse } from '../companion-mock';
+import { done, mockCompanion, SIGNATURE, sse } from '../companion-mock';
 import { ASHA, expect, expectNoAxeViolations, seed, test } from '../fixtures';
 
 /** The mobile companion screen through react-native-web, against the mocked API. */
@@ -48,4 +48,27 @@ test('Companion: ask about a day from Today', async ({ page, consoleErrors }) =>
   await expect(page.getByText('Answered by the offline demo (no AI model)')).toBeVisible();
   expect(sent[0]).toMatchObject({ date: '2026-01-20', chart: null, messages: [{ role: 'user', content: 'When is the next Ekadashi?' }] });
   await expectNoAxeViolations(page);
+});
+
+test('Companion: consent before the first question, then report a reply', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  const sent = await mockCompanion(page, [{ body: sse(['text', { text: 'An alarming reply.' }], done()) }]);
+  await seed(page, { companionConsent: null });
+  await page.goto('/companion');
+  await expect(page.getByText('Before you ask')).toBeVisible();
+  await expect(page.getByText(/Anthropic deletes them within 30 days/)).toBeVisible();
+  await expect(page.getByLabel('Your question')).toHaveCount(0);
+  await page.getByRole('button', { name: 'I understand, continue' }).click();
+
+  await page.getByLabel('Your question').fill('Is today good?');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByText('An alarming reply.')).toBeVisible();
+  await page.getByRole('button', { name: 'Report reply' }).click();
+  await page.getByRole('radio', { name: 'It contradicts the calculated data' }).click();
+  await expectNoAxeViolations(page);
+  await page.getByRole('button', { name: 'Send report' }).click();
+  await expect(page.getByText('Thank you. The reply was reported.')).toBeVisible();
+  expect(sent.reports).toEqual([
+    { reason: 'inaccurate', note: '', question: 'Is today good?', reply: 'An alarming reply.', signature: SIGNATURE, model: 'claude-test', locale: 'en' },
+  ]);
 });

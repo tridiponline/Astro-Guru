@@ -8,13 +8,17 @@ import { kundliInputFor, type Place, type Profile } from '@astro-guru/domain';
 import {
   buildCompanionContext,
   chartContextFromKundli,
+  COMPANION_CONSENT_VERSION,
   COMPANION_LIMITS,
   CompanionRequestError,
   conversationFor,
+  REPORT_REASONS,
+  reportCompanionReply,
   streamCompanion,
   type ChartContext,
   type CompanionExchange,
   type CompanionRequestInput,
+  type ReportReason,
 } from '@astro-guru/ai';
 import { API_URL } from '@/lib/api';
 import { isSupportedDate } from '@/lib/dates';
@@ -23,7 +27,10 @@ import { useDateFormatter, useLocale, useT } from '@/lib/i18n';
 import { useNow } from '@/lib/useNow';
 import { PlacePicker } from './PlacePicker';
 
-type Status = { kind: 'checking' } | { kind: 'failed' } | { kind: 'ready'; available: boolean; signInRequired: boolean };
+type Status =
+  | { kind: 'checking' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; available: boolean; signInRequired: boolean; provider: string | null };
 
 type TurnState = 'streaming' | 'done' | 'length' | 'stopped' | 'refused' | 'error';
 interface Turn {
@@ -34,20 +41,26 @@ interface Turn {
   /** i18n key and params for an error. */
   error?: { key: string; params?: Record<string, string | number> };
   model?: string;
+  /** The server's signature: only signed replies can be sent back as context or reported. */
+  signature?: string | null;
 }
 
 const placeText = (p: Place) => [p.name, p.region].filter(Boolean).join(', ');
 
 /** Completed answers are sent back as context; refused, failed and stopped ones are not. */
 const exchangesOf = (turns: Turn[]): CompanionExchange[] =>
-  turns.filter((t) => t.state === 'done' || t.state === 'length').map((t) => ({ question: t.question, answer: t.answer }));
+  turns
+    .filter((t) => (t.state === 'done' || t.state === 'length') && t.signature)
+    .map((t) => ({ question: t.question, answer: t.answer, signature: t.signature! }));
 
 export function CompanionView() {
   const t = useT();
   const params = useSearchParams();
   const hydrated = useAppStore((s) => s.hydrated);
   const place = useAppStore((s) => s.preferences.place);
+  const consent = useAppStore((s) => s.preferences.companionConsent);
   const actions = useActions();
+  const [declined, setDeclined] = useState(false);
   const nowMs = useNow();
   const [status, setStatus] = useState<Status>({ kind: 'checking' });
   const [attempt, setAttempt] = useState(0);
@@ -55,8 +68,12 @@ export function CompanionView() {
   useEffect(() => {
     const ac = new AbortController();
     fetch(`${API_URL}/v1/companion`, { signal: ac.signal, credentials: 'include' })
-      .then((r) => (r.ok ? (r.json() as Promise<{ available: boolean; signInRequired: boolean }>) : Promise.reject(new Error(String(r.status)))))
-      .then((s) => setStatus({ kind: 'ready', available: s.available, signInRequired: s.signInRequired }))
+      .then((r) =>
+        r.ok
+          ? (r.json() as Promise<{ available: boolean; signInRequired: boolean; provider?: string | null }>)
+          : Promise.reject(new Error(String(r.status))),
+      )
+      .then((s) => setStatus({ kind: 'ready', available: s.available, signInRequired: s.signInRequired, provider: s.provider ?? null }))
       .catch(() => !ac.signal.aborted && setStatus({ kind: 'failed' }));
     return () => ac.abort();
   }, [attempt]);
@@ -120,8 +137,38 @@ export function CompanionView() {
         <p>{t('companion.unavailableLede')}</p>
       </div>
     );
+  } else if (status.provider === 'anthropic' && consent !== COMPANION_CONSENT_VERSION) {
+    // Questions go to a third-party AI model only after the person has read what is shared.
+    body = (
+      <section className="card stack" aria-labelledby="companion-consent">
+        <h2 id="companion-consent">{t('companion.consent.heading')}</h2>
+        <p>{t('companion.consent.text')}</p>
+        <p>{t('companion.consent.retention')}</p>
+        <div className="row">
+          <button type="button" className="button button--primary" onClick={() => actions.setPreferences({ companionConsent: COMPANION_CONSENT_VERSION })}>
+            {t('companion.consent.accept')}
+          </button>
+          <button type="button" className="button" onClick={() => setDeclined(true)}>
+            {t('companion.consent.later')}
+          </button>
+        </div>
+        {declined && (
+          <p role="status" className="muted">
+            {t('companion.consent.declined')}
+          </p>
+        )}
+      </section>
+    );
   } else {
-    body = <Conversation key={`${date}|${place.timeZone}|${place.latitude},${place.longitude}`} place={place} date={date} nowMs={nowMs} />;
+    body = (
+      <Conversation
+        key={`${date}|${place.timeZone}|${place.latitude},${place.longitude}`}
+        place={place}
+        date={date}
+        nowMs={nowMs}
+        aiProvider={status.provider === 'anthropic'}
+      />
+    );
   }
 
   return (
@@ -132,7 +179,7 @@ export function CompanionView() {
   );
 }
 
-function Conversation({ place, date, nowMs }: { place: Place; date: string; nowMs: number }) {
+function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: string; nowMs: number; aiProvider: boolean }) {
   const t = useT();
   const locale = useLocale();
   const formatDate = useDateFormatter();
@@ -162,8 +209,11 @@ function Conversation({ place, date, nowMs }: { place: Place; date: string; nowM
     [profile, nodeType, date],
   );
   const settings = useMemo(() => ({ lunarMonthSystem, riseSet }), [lunarMonthSystem, riseSet]);
-  const contextText = useMemo(
-    () => (showContext ? buildCompanionContext({ date, place, settings, chart }, nowMs).text : ''),
+  const contextText = useMemo(() => {
+    if (!showContext) return '';
+    const grounding = buildCompanionContext({ date, place, settings, chart }, nowMs);
+    return `${grounding.text}\n\n${grounding.turnNote}`;
+  },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showContext, date, place, settings, chart],
   );
@@ -195,7 +245,7 @@ function Conversation({ place, date, nowMs }: { place: Place; date: string; nowM
           ended = true;
           // A refusal can arrive after some text; that partial text is discarded.
           if (event.stop === 'refusal') update(id, { answer: '', state: 'refused' });
-          else update(id, { state: event.stop === 'length' ? 'length' : 'done', model: event.model });
+          else update(id, { state: event.stop === 'length' ? 'length' : 'done', model: event.model, signature: event.signature });
         } else {
           ended = true;
           update(id, { answer: '', state: 'error', error: { key: `companion.error.${event.error}` } });
@@ -285,6 +335,7 @@ function Conversation({ place, date, nowMs }: { place: Place; date: string; nowM
                       {t('companion.answeredBy', { model: turn.model === 'offline' ? t('companion.offlineModel') : turn.model })}
                     </p>
                   )}
+                  {turn.signature && !streaming && <ReportReply turn={turn} />}
                 </div>
               </li>
             ))}
@@ -331,7 +382,7 @@ function Conversation({ place, date, nowMs }: { place: Place; date: string; nowM
           </div>
         </form>
         <p className="muted">{t('companion.aiNote')}</p>
-        <p className="muted">{t('companion.privacyNote')}</p>
+        <p className="muted">{t(aiProvider ? 'companion.privacyNoteAi' : 'companion.privacyNote')}</p>
       </section>
 
       <details className="card disclosure" onToggle={(e) => setShowContext(e.currentTarget.open)}>
@@ -350,5 +401,87 @@ function Conversation({ place, date, nowMs }: { place: Place; date: string; nowM
         </div>
       </details>
     </>
+  );
+}
+
+/** In-app reporting of a reply (required by Google Play for AI-generated content). */
+function ReportReply({ turn }: { turn: Turn }) {
+  const t = useT();
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<ReportReason>('frightening');
+  const [note, setNote] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const ids = { heading: useId(), note: useId() };
+  const opener = useRef<HTMLButtonElement>(null);
+
+  if (state === 'sent') {
+    return (
+      <p role="status" className="muted">
+        {t('companion.report.sent')}
+      </p>
+    );
+  }
+  if (!open) {
+    return (
+      <div className="row">
+        <button type="button" ref={opener} className="button" onClick={() => setOpen(true)}>
+          {t('companion.report.open')}
+        </button>
+      </div>
+    );
+  }
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    setState('sending');
+    try {
+      await reportCompanionReply(
+        { reason, note, question: turn.question, reply: turn.answer, signature: turn.signature!, model: turn.model ?? '', locale },
+        { baseUrl: API_URL, credentials: 'include' },
+      );
+      setState('sent');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <form className="card stack companion__report" aria-labelledby={ids.heading} onSubmit={send}>
+      <h3 id={ids.heading}>{t('companion.report.heading')}</h3>
+      <p className="muted">{t('companion.report.lede')}</p>
+      <fieldset className="stack">
+        <legend>{t('companion.report.reasonLabel')}</legend>
+        {REPORT_REASONS.map((r) => (
+          <label key={r} className="check">
+            <input type="radio" name={`reason-${turn.id}`} value={r} checked={reason === r} onChange={() => setReason(r)} />
+            {t(`companion.report.reason.${r}`)}
+          </label>
+        ))}
+      </fieldset>
+      <div className="field">
+        <label htmlFor={ids.note}>{t('companion.report.noteLabel')}</label>
+        <textarea id={ids.note} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
+      <p className="muted">{t('companion.report.privacy')}</p>
+      {state === 'failed' && (
+        <p role="alert" className="error-text">
+          {t('companion.report.failed')}
+        </p>
+      )}
+      <div className="row">
+        <button type="submit" className="button button--primary" disabled={state === 'sending'}>
+          {t('companion.report.send')}
+        </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            setOpen(false);
+            setState('idle');
+          }}
+        >
+          {t('companion.report.cancel')}
+        </button>
+      </div>
+    </form>
   );
 }

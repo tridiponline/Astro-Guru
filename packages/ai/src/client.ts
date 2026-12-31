@@ -1,4 +1,4 @@
-import { COMPANION_LIMITS, type CompanionMessage, type CompanionRequestInput } from './schemas';
+import { COMPANION_LIMITS, type CompanionMessage, type CompanionReportInput, type CompanionRequestInput } from './schemas';
 import type { CompanionStop } from './provider';
 
 /**
@@ -10,24 +10,28 @@ import type { CompanionStop } from './provider';
 export interface CompanionExchange {
   question: string;
   answer: string;
+  /** The server's signature of `answer` (from the `done` event); replies without one are not sent back. */
+  signature?: string;
 }
 
 /**
  * The messages for a new question: as many of the most recent completed
  * exchanges as fit the request limits, then the question. Unanswered,
- * refused or stopped questions are not part of `history`.
+ * refused or stopped questions are not part of `history`; an exchange whose
+ * reply has no signature or is too long to send back unchanged is skipped
+ * (the server only accepts replies exactly as it signed them).
  */
 export function conversationFor(history: readonly CompanionExchange[], question: string): CompanionMessage[] {
   const q = question.trim();
   const out: CompanionMessage[] = [{ role: 'user', content: q }];
   let chars = q.length;
   for (let i = history.length - 1; i >= 0; i--) {
-    const { question: hq, answer: ha } = history[i]!;
-    const a = ha.slice(0, COMPANION_LIMITS.maxAssistantChars);
-    if (!hq.trim() || !a.trim() || hq.length > COMPANION_LIMITS.maxUserChars) break;
-    if (out.length + 2 > COMPANION_LIMITS.maxMessages || chars + hq.length + a.length > COMPANION_LIMITS.maxTotalChars) break;
-    out.unshift({ role: 'user', content: hq.trim() }, { role: 'assistant', content: a });
-    chars += hq.length + a.length;
+    const { question: hq, answer: ha, signature } = history[i]!;
+    const hqt = hq.trim();
+    if (!signature || !hqt || !ha.trim() || hqt.length > COMPANION_LIMITS.maxUserChars || ha.length > COMPANION_LIMITS.maxAssistantChars) continue;
+    if (out.length + 2 > COMPANION_LIMITS.maxMessages || chars + hqt.length + ha.length > COMPANION_LIMITS.maxTotalChars) break;
+    out.unshift({ role: 'user', content: hqt }, { role: 'assistant', content: ha, signature });
+    chars += hqt.length + ha.length;
   }
   return out;
 }
@@ -36,11 +40,36 @@ export type CompanionErrorCode = 'busy' | 'timeout' | 'upstream';
 
 export type CompanionStreamEvent =
   | { type: 'text'; text: string }
-  | { type: 'done'; stop: CompanionStop; model: string }
+  | { type: 'done'; stop: CompanionStop; model: string; signature: string | null }
   | { type: 'error'; error: CompanionErrorCode };
 
-/** Why a request failed before any reply started. */
-export type CompanionFailure = 'unavailable' | 'sign-in' | 'rate-limited' | 'invalid' | 'network';
+/**
+ * Why a request failed before any reply started. `paused`: the operator
+ * stopped the companion; `budget`: the server's spending limit for the
+ * day or month is used up; `quota`: this person's daily or monthly
+ * allowance is used up; `busy`: too many replies at once.
+ */
+export type CompanionFailure =
+  | 'unavailable'
+  | 'sign-in'
+  | 'verify-email'
+  | 'rate-limited'
+  | 'invalid'
+  | 'network'
+  | 'paused'
+  | 'budget'
+  | 'quota'
+  | 'busy';
+
+/** Error codes in the JSON body of a refused request (see apps/api routes/companion.ts). */
+const FAILURE_BY_CODE: Record<string, CompanionFailure> = {
+  companion_paused: 'paused',
+  companion_budget: 'budget',
+  companion_quota: 'quota',
+  companion_busy: 'busy',
+  companion_blocked: 'rate-limited',
+  email_unverified: 'verify-email',
+};
 
 export class CompanionRequestError extends Error {
   constructor(
@@ -85,6 +114,21 @@ export async function* parseServerSentEvents(chunks: AsyncIterable<string>): Asy
   }
   buffer += '\n\n';
   yield* flush(true);
+}
+
+/** Reads a refused response into a CompanionRequestError. */
+async function requestError(res: Response): Promise<CompanionRequestError> {
+  const retry = Number(res.headers.get('Retry-After'));
+  let code: string | undefined;
+  if (!res.ok) {
+    try {
+      code = ((await res.json()) as { error?: unknown }).error as string | undefined;
+    } catch {
+      // Not JSON (a proxy's error page, say): the status decides.
+    }
+  }
+  const failure: CompanionFailure = res.ok ? 'network' : ((code ? FAILURE_BY_CODE[code] : undefined) ?? failureFor(res.status));
+  return new CompanionRequestError(failure, res.status, Number.isFinite(retry) && retry > 0 ? retry : null);
 }
 
 async function* decode(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -137,10 +181,7 @@ export async function* streamCompanion(request: CompanionRequestInput, opts: Str
     if (opts.signal?.aborted) return;
     throw new CompanionRequestError('network', null, null, { cause: err });
   }
-  if (!res.ok || !res.body) {
-    const retry = Number(res.headers.get('Retry-After'));
-    throw new CompanionRequestError(res.ok ? 'network' : failureFor(res.status), res.status, Number.isFinite(retry) && retry > 0 ? retry : null);
-  }
+  if (!res.ok || !res.body) throw await requestError(res);
   let ended = false;
   try {
     for await (const { event, data } of parseServerSentEvents(decode(res.body))) {
@@ -148,7 +189,12 @@ export async function* streamCompanion(request: CompanionRequestInput, opts: Str
       if (event === 'text' && typeof payload.text === 'string') yield { type: 'text', text: payload.text };
       else if (event === 'done') {
         ended = true;
-        yield { type: 'done', stop: payload.stop as CompanionStop, model: String(payload.model ?? '') };
+        yield {
+          type: 'done',
+          stop: payload.stop as CompanionStop,
+          model: String(payload.model ?? ''),
+          signature: typeof payload.signature === 'string' ? payload.signature : null,
+        };
       } else if (event === 'error') {
         ended = true;
         yield { type: 'error', error: (payload.error as CompanionErrorCode) ?? 'upstream' };
@@ -160,4 +206,22 @@ export async function* streamCompanion(request: CompanionRequestInput, opts: Str
     return;
   }
   if (!ended && !opts.signal?.aborted) yield { type: 'error', error: 'upstream' };
+}
+
+/** Sends a report about a reply to the operator. Throws CompanionRequestError when refused. */
+export async function reportCompanionReply(report: CompanionReportInput, opts: Omit<StreamCompanionOptions, 'signal'> & { signal?: AbortSignal }): Promise<void> {
+  const doFetch: FetchLike = opts.fetch ?? ((url, init) => fetch(url, init));
+  let res: Response;
+  try {
+    res = await doFetch(`${opts.baseUrl.replace(/\/$/, '')}/v1/companion/reports`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...opts.headers },
+      body: JSON.stringify(report),
+      signal: opts.signal,
+      credentials: opts.credentials,
+    });
+  } catch (err) {
+    throw new CompanionRequestError('network', null, null, { cause: err });
+  }
+  if (!res.ok) throw await requestError(res);
 }

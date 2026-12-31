@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { API, done, mockCompanion, sse } from './companion-mock';
+import { API, done, mockCompanion, SIGNATURE, sse } from './companion-mock';
 import { ASHA, expect, expectNoAxeViolations, seed, test } from './fixtures';
 
 const conversation = (page: Page) => page.getByRole('region', { name: 'Conversation' });
@@ -55,7 +55,8 @@ test('sends earlier answers back, and a shared chart without name or birth detai
 
   expect(sent[1]?.messages).toEqual([
     { role: 'user', content: 'What is my Moon nakshatra?' },
-    { role: 'assistant', content: 'First answer.' },
+    // Earlier replies go back with the signature the server gave them.
+    { role: 'assistant', content: 'First answer.', signature: SIGNATURE },
     { role: 'user', content: 'And what does it mean?' },
   ]);
   const chart = sent[1]!.chart!;
@@ -135,6 +136,50 @@ test('explains limits, outages and unavailable servers', async ({ page }) => {
   await mockCompanion(page, []);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByLabel('Your question')).toBeVisible();
+});
+
+test('asks for consent before the first question to an AI model, and remembers it', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  const sent = await mockCompanion(page, [{ body: sse(['text', { text: 'Fine.' }], done()) }]);
+  await seed(page, { companionConsent: null });
+  await page.goto('/companion');
+  const notice = page.getByRole('region', { name: 'Before you ask' });
+  await expect(notice).toContainText('sent to Anthropic through the Astro Guru server');
+  await expect(notice).toContainText('Anthropic deletes them within 30 days');
+  await expect(page.getByLabel('Your question')).toHaveCount(0);
+  await expectNoAxeViolations(page);
+
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'The companion stays off until you agree.' })).toBeVisible();
+  expect(sent).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'I understand, continue' }).click();
+  await expect(page.getByLabel('Your question')).toBeVisible();
+  await expect(page.getByText(/from there to Anthropic, the company that provides the AI model/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Your question')).toBeVisible();
+});
+
+test('reports a reply with a reason, sending only that exchange', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  const sent = await mockCompanion(page, [{ body: sse(['text', { text: 'An alarming reply.' }], done()) }]);
+  await seed(page);
+  await page.goto('/companion');
+  await page.getByLabel('Your question').fill('Is today good?');
+  await page.getByLabel('Your question').press('Enter');
+  await expect(conversation(page).getByText('An alarming reply.')).toBeVisible();
+
+  await conversation(page).getByRole('button', { name: 'Report reply' }).click();
+  const form = page.getByRole('form', { name: 'Report this reply' });
+  await expect(form).toContainText('kept for review for up to 90 days');
+  await form.getByRole('radio', { name: 'It is frightening or alarming' }).check();
+  await form.getByLabel('Anything else (optional)').fill('Too scary');
+  await expectNoAxeViolations(page);
+  await form.getByRole('button', { name: 'Send report' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Thank you. The reply was reported.' })).toBeVisible();
+  expect(sent.reports).toEqual([
+    { reason: 'frightening', note: 'Too scary', question: 'Is today good?', reply: 'An alarming reply.', signature: SIGNATURE, model: 'claude-test', locale: 'en' },
+  ]);
 });
 
 test('shows what the companion sees, and links from Today', async ({ page, consoleErrors }) => {

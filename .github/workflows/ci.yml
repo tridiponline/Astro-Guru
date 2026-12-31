@@ -1,0 +1,170 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'claude/**', 'feature/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Tests never need a real model or paid API: the companion runs on the offline provider.
+  COMPANION_PROVIDER: offline
+  NEXT_TELEMETRY_DISABLED: '1'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  install:
+    name: Install (lockfile)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Lockfile and installed tree agree
+        run: npm ls --all > /dev/null
+
+  unit:
+    name: Unit tests (engine, domain, i18n, tokens, AI)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: >-
+          npm test
+          -w @astro-guru/astrology-engine -w @astro-guru/domain -w @astro-guru/i18n
+          -w @astro-guru/design-tokens -w @astro-guru/ai
+
+  integration:
+    name: Integration tests (API on PGlite)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: npm test -w @astro-guru/api
+
+  typecheck:
+    name: Typecheck (all workspaces)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: npm run typecheck
+
+  lint-web:
+    name: Lint (web)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: npm run lint -w @astro-guru/web
+
+  lint-mobile:
+    name: Lint (mobile)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: npm run lint -w @astro-guru/mobile
+
+  build-web:
+    name: Build (web)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: npm run build
+      - name: No server-only code or secrets in browser bundles
+        run: node scripts/check-client-bundle.mjs apps/web/.next/static
+
+  bundle-expo:
+    name: Bundle (Expo ${{ matrix.platform }})
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [web, android, ios]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Export the JavaScript bundle
+        working-directory: apps/mobile
+        run: npx expo export --platform ${{ matrix.platform }} --output-dir dist-${{ matrix.platform }}
+      - name: No server-only code or secrets in the app bundle
+        run: node scripts/check-client-bundle.mjs apps/mobile/dist-${{ matrix.platform }}
+
+  e2e:
+    name: End-to-end (non-visual)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Visual baselines are checked in the pinned container below; fonts differ on the bare runner.
+      SKIP_VISUAL: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Install the pinned Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: test-results/
+          retention-days: 7
+
+  visual:
+    name: Visual regression (pinned Playwright container)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Same image (Playwright 1.63.0, Chromium build 1243) as scripts/visual-docker.sh,
+    # where the baselines in tests/e2e/__screenshots__ are produced.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+    env:
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright test -c tests/e2e/playwright.config.ts visual
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diffs
+          path: test-results/
+          retention-days: 7
+
+  audit:
+    name: Vulnerability scan (production dependencies)
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: npm audit (shipped dependencies, high and critical fail)
+        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit (everything, report only)
+        run: npm audit || true

@@ -10,10 +10,19 @@ export const API = `${API_ORIGIN}/v1/companion`;
 
 export type Status = { available: boolean; signInRequired: boolean; provider: string | null };
 export type Reply = { status?: number; headers?: Record<string, string>; body: string; delayMs?: number };
-export type SentRequest = { locale: string; date: string; place: { name: string }; settings: unknown; chart: Record<string, unknown> | null; messages: Array<{ role: string; content: string }> };
+export type SentRequest = {
+  locale: string;
+  date: string;
+  place: { name: string };
+  settings: unknown;
+  chart: Record<string, unknown> | null;
+  messages: Array<{ role: string; content: string; signature?: string }>;
+};
 
 export const sse = (...events: Array<[string, unknown]>) => events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join('');
-export const done = (model = 'claude-test') => ['done', { stop: 'end', model }] as [string, unknown];
+/** The real server signs each reply (see apps/api routes/companion.ts); the mock signs with a fixed marker. */
+export const SIGNATURE = 'v1.mock-signature';
+export const done = (model = 'claude-test') => ['done', { stop: 'end', model, signature: SIGNATURE }] as [string, unknown];
 
 function cors(route: Route) {
   return {
@@ -25,10 +34,17 @@ function cors(route: Route) {
   };
 }
 
-/** Mocks GET (status) and POST (replies, used in order; the last repeats). Returns the POST bodies. */
+/** Mocks GET (status) and POST (replies, used in order; the last repeats). Returns the POST bodies; reports go to `sent.reports`. */
 export async function mockCompanion(page: Page, replies: Reply[], status: Status = { available: true, signInRequired: false, provider: 'anthropic' }) {
-  const sent: SentRequest[] = [];
+  const sent: SentRequest[] & { reports?: Array<Record<string, unknown>> } = [];
+  const reports: Array<Record<string, unknown>> = [];
+  sent.reports = reports;
   let n = 0;
+  await page.route(`${API}/reports`, async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors(route) });
+    reports.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, contentType: 'application/json', headers: cors(route), body: '{"id":"r1"}' });
+  });
   await page.route(API, async (route) => {
     const req = route.request();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors(route) });

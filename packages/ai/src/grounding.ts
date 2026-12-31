@@ -21,10 +21,53 @@ import type { ChartContext, CompanionRequest } from './schemas';
 export const COMING_DAYS = 15;
 
 export interface CompanionContext {
+  /** The data block: stable for a conversation about one date and place. */
   text: string;
+  /** The current local time at the place, sent next to each question rather than in the cached data block. */
+  turnNote: string;
   panchang: Panchang;
   comingDays: DaySummary[];
 }
+
+/**
+ * How the place is named in the prompt. Place names are free text from the
+ * device, so a model only ever sees a name the server has checked against
+ * the city catalog (see `catalogPlaceLabel`); otherwise the place is
+ * described by rounded coordinates alone.
+ */
+export type PlaceLabel = (place: Place) => string | null;
+
+interface CatalogCity {
+  name: string;
+  region: string;
+  latitude: number;
+  longitude: number;
+}
+
+/**
+ * Names a place only when it is a catalog city (by GeoNames id) whose name
+ * and region match and which lies within 100 km of the given coordinates
+ * ("use my location" places carry the nearest city's id).
+ */
+export function catalogPlaceLabel(
+  getCity: (id: number) => CatalogCity | undefined,
+  distanceKm: (lat1: number, lon1: number, lat2: number, lon2: number) => number,
+): PlaceLabel {
+  return (place) => {
+    const city = place.geonameId ? getCity(place.geonameId) : undefined;
+    if (!city || city.name !== place.name || (city.region || '') !== (place.region || '')) return null;
+    if (distanceKm(city.latitude, city.longitude, place.latitude, place.longitude) > 100) return null;
+    return [city.name, city.region].filter(Boolean).join(', ');
+  };
+}
+
+/**
+ * The device's view of the same rule (it has no catalog loaded): a place
+ * picked from the catalog is named, anything else is not. For an honest
+ * client this produces the same text as the server.
+ */
+export const devicePlaceLabel: PlaceLabel = (place) =>
+  place.geonameId ? [place.name, place.region].filter(Boolean).map((s) => clean(s!)).join(', ') : null;
 
 export type ContextInput = Pick<CompanionRequest, 'date' | 'place' | 'settings' | 'chart'>;
 
@@ -50,8 +93,9 @@ function dm(deg: number): string {
   return `${Math.floor(totalMinutes / 60)}°${String(totalMinutes % 60).padStart(2, '0')}′`;
 }
 
+/** Rounded to 0.1° (about 11 km): enough to describe the place, without sending a device's precise location to a model. */
 function coord(lat: number, lon: number): string {
-  return `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? 'E' : 'W'}`;
+  return `${Math.abs(lat).toFixed(1)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}° ${lon >= 0 ? 'E' : 'W'}`;
 }
 
 function longDate(date: string): string {
@@ -71,11 +115,12 @@ function spans<T extends { start: string; end: string }>(list: readonly T[], lab
     .join('; then ');
 }
 
-function panchangSection(p: Panchang, place: Place, settings: ContextInput['settings']): string[] {
+function panchangSection(p: Panchang, place: Place, settings: ContextInput['settings'], label: PlaceLabel): string[] {
   const ref = p.date;
   const lines: string[] = [];
-  const where = [place.name, place.region].filter(Boolean).map((s) => clean(s!)).join(', ');
-  lines.push(`PANCHANG for ${longDate(p.date)} at ${where} (${coord(place.latitude, place.longitude)})`);
+  const where = label(place);
+  const at = coord(place.latitude, place.longitude);
+  lines.push(`PANCHANG for ${longDate(p.date)} at ${where ? `${where} (${at})` : `the place at ${at}`}`);
   lines.push('The Hindu day runs from sunrise to the next sunrise; each element lists every value in force during that day.');
   if (p.warnings.length) lines.push(`- Note: ${p.warnings.includes('no-sunrise') ? 'the Sun does not rise' : 'the Sun does not set'} on this date here, so time-of-day periods are not given.`);
   lines.push(`- Sunrise ${clock(p.sun.sunrise, ref)}; sunset ${clock(p.sun.sunset, ref)}; next sunrise ${clock(p.sun.nextSunrise, ref)}`);
@@ -173,7 +218,11 @@ function chartSection(c: ChartContext): string[] {
 }
 
 /** Computes the Panchang and the coming days on the engine and writes the grounding text. */
-export function buildCompanionContext(input: ContextInput, nowMs: number, opts: { comingDays?: number } = {}): CompanionContext {
+export function buildCompanionContext(
+  input: ContextInput,
+  nowMs: number,
+  opts: { comingDays?: number; placeLabel?: PlaceLabel } = {},
+): CompanionContext {
   const { place, date, settings } = input;
   const location = { latitude: place.latitude, longitude: place.longitude };
   const panchang = computePanchang({ date, location, timeZone: place.timeZone, options: { riseSet: settings.riseSet } });
@@ -183,9 +232,13 @@ export function buildCompanionContext(input: ContextInput, nowMs: number, opts: 
   const header = [
     'Calculated by the Astro Guru engine. All times are 24-hour local times at the place below' +
       ` (${place.timeZone}, ${offsetText(nowLocal)} now; offsets can differ on other dates).`,
-    `Current local time at the place: ${localDateOf(nowMs, place.timeZone)} ${nowLocal.slice(11, 16)}.`,
   ];
-  const sections = [header, panchangSection(panchang, place, settings), comingDaysSection(comingDays)];
+  const sections = [header, panchangSection(panchang, place, settings, opts.placeLabel ?? devicePlaceLabel), comingDaysSection(comingDays)];
   if (input.chart) sections.push(chartSection(input.chart));
-  return { text: sections.map((s) => s.join('\n')).join('\n\n'), panchang, comingDays };
+  return {
+    text: sections.map((s) => s.join('\n')).join('\n\n'),
+    turnNote: `Current local time at the place: ${localDateOf(nowMs, place.timeZone)} ${nowLocal.slice(11, 16)}.`,
+    panchang,
+    comingDays,
+  };
 }

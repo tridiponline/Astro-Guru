@@ -1,9 +1,9 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
-import type { Hono } from 'hono';
 import { defaultAppData } from '@astro-guru/domain';
 import { createApp } from '../src/app';
 import { createAuth } from '../src/auth';
+import { withVerifiedClientAddress } from '../src/client-address';
 import { openPglite, type DatabaseHandle } from '../src/db/client';
 import { loadEnv } from '../src/env';
 import { meRoutes } from '../src/routes/me';
@@ -11,7 +11,8 @@ import { meRoutes } from '../src/routes/me';
 const BASE = 'http://localhost:8787';
 let template: PGlite;
 let handle: DatabaseHandle;
-let app: Hono;
+let app: ReturnType<typeof createApp>;
+let deleted: string[] = [];
 
 beforeAll(async () => {
   template = new PGlite();
@@ -22,6 +23,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  deleted = [];
   // clone() is typed as the interface but returns a PGlite instance.
   const client = (await template.clone()) as PGlite;
   handle = await openPglite(undefined, client);
@@ -29,8 +31,8 @@ beforeEach(async () => {
   app = createApp({
     corsOrigins: ['http://localhost:3000'],
     extraRoutes: (a) => {
-      a.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
-      a.route('/v1/me', meRoutes(handle.db, auth));
+      a.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(withVerifiedClientAddress(c.req.raw, c.get('clientAddress'))));
+      a.route('/v1/me', meRoutes(handle.db, auth, { onDelete: async (id) => void deleted.push(id) }));
     },
   });
 });
@@ -99,6 +101,17 @@ describe('accounts and opt-in sync', () => {
     expect(((await res.json()) as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
   });
 
+  it('rejects text Postgres cannot store, without logging the document', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const res = await put(bearer, { ...doc, profiles: [{ id: 'p1', name: 'Bad\u0000Name', relation: 'self', birth: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }] });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ message: 'Text must not contain NUL characters' });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('Bad');
+    log.mockRestore();
+  });
+
   it('keeps users isolated', async () => {
     const a = await signUp('a@example.com');
     const b = await signUp('b@example.com');
@@ -116,6 +129,8 @@ describe('accounts and opt-in sync', () => {
     await put(bearer, defaultAppData());
     const del = await app.request(`${BASE}/v1/me`, { method: 'DELETE', headers: bearer });
     expect(del.status).toBe(204);
+    // Usage counters live outside the cascade and are removed through the hook.
+    expect(deleted).toHaveLength(1);
     expect((await app.request(`${BASE}/v1/me/data`, { headers: bearer })).status).toBe(401);
   });
 
@@ -135,5 +150,15 @@ describe('environment', () => {
     expect(() => loadEnv({ NODE_ENV: 'production', BETTER_AUTH_SECRET: 'x'.repeat(40) })).toThrow(/DATABASE_URL/);
     expect(() => loadEnv({ BETTER_AUTH_SECRET: 'too-short' })).toThrow(/at least 32/);
     expect(loadEnv({ CORS_ORIGINS: 'http://a.test, http://b.test', BETTER_AUTH_SECRET: 'y'.repeat(32) }).corsOrigins).toEqual(['http://a.test', 'http://b.test']);
+  });
+
+  it('refuses a paid companion open to everyone in production, and defaults to verified, signed-in access', () => {
+    const prod = { NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@h/db', BETTER_AUTH_SECRET: 'x'.repeat(40), COMPANION_PROVIDER: 'anthropic' };
+    expect(() => loadEnv({ ...prod, COMPANION_ACCESS: 'open' })).toThrow(/not allowed/);
+    const env = loadEnv(prod);
+    expect(env).toMatchObject({ COMPANION_ACCESS: 'signed-in', COMPANION_REQUIRE_VERIFIED_EMAIL: true, COMPANION_DISABLED: false, COMPANION_DAILY_USD: 5 });
+    expect(loadEnv({ ...prod, COMPANION_DISABLED: 'true', COMPANION_DAILY_USD: '0' })).toMatchObject({ COMPANION_DISABLED: true, COMPANION_DAILY_USD: 0 });
+    expect(() => loadEnv({ ...prod, COMPANION_DISABLED: 'maybe' })).toThrow();
+    expect(() => loadEnv({ ...prod, ADMIN_TOKEN: 'short' })).toThrow(/ADMIN_TOKEN/);
   });
 });

@@ -116,6 +116,8 @@ describe('ICS export (validated with ical.js)', () => {
 
   it('escapes text and folds long multi-byte lines without breaking characters', () => {
     expect(escapeText('a,b;c\\d\ne')).toBe('a\\,b\\;c\\\\d\\ne');
+    // A bare CR or other control character cannot start a new property line (SEC-13).
+    expect(escapeText('x\rDTSTART:1\r\nEND\u0000\u001b')).toBe('x\\nDTSTART:1\\nEND');
     const long = `SUMMARY:${'राहु काल, शुभ; '.repeat(10)}`;
     const folded = foldLine(long);
     const physical = folded.split('\r\n');

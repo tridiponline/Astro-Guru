@@ -5,9 +5,16 @@ import { AppDataSchema } from '@astro-guru/domain';
 import type { Auth } from '../auth';
 import type { Database } from '../db/client';
 import { user, userData } from '../db/schema';
-import { zv } from '../http';
+import { describeError, rateLimit, zv, type ClientVars } from '../http';
 
-type Vars = { userId: string };
+type Vars = ClientVars & { userId: string };
+
+export interface MeRouteOptions {
+  /** Removes data kept outside the cascade (usage counters) when an account is deleted. */
+  onDelete?: (userId: string) => Promise<void>;
+  /** Writes (uploads, deletion) per account per minute. */
+  writesPerMinute?: number;
+}
 
 /**
  * Opt-in sync of the local-first app document.
@@ -17,8 +24,9 @@ type Vars = { userId: string };
  *        wrote first; the client merges and retries.
  * - DELETE /v1/me → deletes the account and every stored row (cascade).
  */
-export function meRoutes(db: Database, auth: Auth) {
+export function meRoutes(db: Database, auth: Auth, opts: MeRouteOptions = {}) {
   const r = new Hono<{ Variables: Vars }>();
+  const writes = rateLimit({ windowMs: 60_000, max: opts.writesPerMinute ?? 30, key: (c) => `me:${c.get('userId') as string}` });
 
   r.use(async (c, next) => {
     const s = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -36,9 +44,11 @@ export function meRoutes(db: Database, auth: Auth) {
     return c.json({ data: row.data, revision: row.revision, updatedAt: row.updatedAt.toISOString() });
   });
 
-  r.put('/data', zv('json', AppDataSchema), async (c) => {
+  r.put('/data', writes, zv('json', AppDataSchema), async (c) => {
     const userId = c.get('userId');
     const data = c.req.valid('json');
+    // Postgres cannot store U+0000 in JSON; reject it as bad input rather than failing with 500.
+    if (JSON.stringify(data).includes('\\u0000')) throw new HTTPException(400, { message: 'Text must not contain NUL characters' });
     const ifMatch = c.req.header('If-Match')?.replace(/"/g, '');
     const expected = ifMatch === undefined ? null : Number(ifMatch);
     if (expected !== null && !Number.isInteger(expected)) throw new HTTPException(400, { message: 'If-Match must be a revision number' });
@@ -64,8 +74,15 @@ export function meRoutes(db: Database, auth: Auth) {
     return c.json({ error: 'conflict', message: 'The data changed on another device', data: current?.data ?? null, revision: current?.revision ?? 0 }, 409);
   });
 
-  r.delete('/', async (c) => {
-    await db.delete(user).where(eq(user.id, c.get('userId')));
+  r.delete('/', writes, async (c) => {
+    const userId = c.get('userId');
+    await db.delete(user).where(eq(user.id, userId));
+    try {
+      await opts.onDelete?.(userId);
+    } catch (err) {
+      // The account is gone; leftover counters hold no personal data and are pruned later.
+      console.error('[api] account cleanup incomplete', describeError(err));
+    }
     return c.body(null, 204);
   });
 
