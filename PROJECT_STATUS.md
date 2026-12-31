@@ -30,22 +30,26 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   ICS export), Settings (preferences, reminders, export/import/delete) and
   About (method, accuracy, privacy, glossary). Muhurat, Kundli and Companion
   are hidden from the navigation until built.
-- **E2E** (`tests/e2e`): 46 Playwright tests against a production build,
-  including axe WCAG 2.2 AA scans of every route in light/dark and
-  English/Hindi, on desktop and a Pixel 7 viewport.
+- **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Settings and
+  About tabs on the same engine, domain store and strings as web; on-device
+  storage (expo-sqlite `localStorage` polyfill), local reminders
+  (expo-notifications) and "use my location" (expo-location). Android and iOS
+  bundles build with Hermes; the screens are exercised on web through
+  react-native-web. **Not yet run on a device or emulator.**
+- **E2E** (`tests/e2e`): 50 Playwright tests against production builds of the
+  web app and the Expo web export, including axe WCAG 2.2 AA scans of every
+  route in light/dark and English/Hindi, on desktop and Pixel 7 viewports.
 
 ## Verification commands (last run green)
 
 ```bash
 npm test                      # every workspace
-npm run typecheck -w @astro-guru/astrology-engine -w @astro-guru/domain -w @astro-guru/i18n -w @astro-guru/design-tokens -w @astro-guru/api -w @astro-guru/web
-npm run test:e2e              # builds the web app, then Playwright + axe
-npx eslint src                # in apps/web
+npm run typecheck             # every workspace
+npm run test:e2e              # builds web + Expo web export, then Playwright + axe
+(cd apps/web && npx eslint src)
+(cd apps/mobile && npx @expo/agent-cli typecheck && npx @expo/agent-cli lint)
+(cd apps/mobile && npx expo export --platform android --platform ios)   # Hermes bundles
 ```
-
-Root `npm run typecheck` still fails in `apps/mobile`: the untouched Expo
-template (`components/Themed.tsx`) does not typecheck. It is replaced in the
-mobile step.
 
 ## Next steps (planned order)
 
@@ -53,8 +57,8 @@ mobile step.
 2. ~~Domain~~
 3. ~~API~~ (Kundli/Muhurat endpoints come with those phases)
 4. ~~Design tokens and i18n~~
-5. ~~Web Calendar, Settings, About~~; web sign-in/sync UI; then mobile
-   (Expo) screens
+5. ~~Web Calendar, Settings, About~~; ~~mobile screens~~; web and mobile
+   sign-in/sync UI; device verification of the mobile app (MOB-06)
 6. Muhurat planner
 7. Kundli
 8. AI companion
@@ -74,3 +78,9 @@ mobile step.
   not configured.
 - Web reminders use the Notification API while a tab is open; not covered by
   automated tests.
+- Mobile has not run on a device: Hermes `Intl` support for IANA time zones
+  and `hi-IN` (used by Luxon and the formatters) is unverified, as are SQLite
+  storage and notifications. Android 12+ exact alarms are not requested.
+- Mobile app identifiers `com.astroguru.app` (iOS bundle ID, Android package)
+  and the `astroguru` URL scheme are placeholders: the owner must confirm them
+  before any store build. EAS is not configured.

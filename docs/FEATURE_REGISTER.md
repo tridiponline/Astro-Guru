@@ -71,7 +71,7 @@ commit as the feature.
 | ID | Feature | Status | Evidence / notes |
 | --- | --- | --- | --- |
 | UI-01 | Design tokens shared by web (CSS variables) and mobile; light and dark | done | `packages/design-tokens`; every text/background pair ≥ WCAG AA, tested |
-| UI-02 | i18n (en, hi) for every engine key, glossary and method notes | done | `packages/i18n`; parity, placeholder and engine-key coverage tests. Hindi needs a native-speaker review |
+| UI-02 | i18n (en, hi) for every engine key, glossary and method notes; shared day-relative time formatting ("(next day)" once per range) | done | `packages/i18n`; parity, placeholder, engine-key coverage and range-marker tests. Hindi needs a native-speaker review |
 
 ## Apps
 
@@ -84,9 +84,14 @@ commit as the feature.
 | WEB-05 | Web reminders while a tab is open (Notification API, planned by DOM-04) | partial | `ReminderRunner.tsx`; not covered by automated tests (headless Chromium denies notifications) |
 | WEB-06 | Web sign-in and opt-in sync UI (API-02/03) | planned | |
 | WEB-07 | Web Muhurat, Kundli, Companion screens | planned | hidden from navigation until built |
-| MOB-01 | Mobile (Expo): same screens, AsyncStorage adapter, local notifications | planned | |
+| MOB-01 | Mobile (Expo Router tabs): Today, Calendar (grid + observance list), Settings, About; English/Hindi; light/dark | done — not yet run on a device | `apps/mobile/src/app`; `tests/e2e/expo/` runs the screens through react-native-web with axe; `expo export` builds Android and iOS Hermes bundles |
+| MOB-02 | On-device storage via the expo-sqlite `localStorage` polyfill (same domain store as web), flushed when the app backgrounds | done — not yet run on a device | `apps/mobile/src/lib/storage.ts`, `store.tsx` |
+| MOB-03 | Local reminders: planner output scheduled with expo-notifications (DATE triggers, 7-day horizon, rescheduled on change and on foreground) | partial | `apps/mobile/src/lib/notifications.ts`. Untested on device; Android 12+ exact-alarm permission is not requested, so reminders may arrive late there |
+| MOB-04 | "Use my location" (one foreground fix → nearest catalog city, exact coordinates kept on device) | done — not yet run on a device | `apps/mobile/src/lib/location.ts` |
+| MOB-05 | Mobile ICS export and data import | planned | export currently shares the JSON through the system share sheet |
+| MOB-06 | Device verification: Hermes `Intl` with IANA `timeZone` and `hi-IN`, SQLite storage, notifications | planned | needs an emulator or device; this environment has no KVM |
 | MUH-01 | Muhurat planner (activity rules, transparent scoring) | planned | |
 | KUN-01 | Kundli: D1, D9, houses, Vimshottari dasha | planned | |
 | AI-01 | AI companion grounded only in engine output | planned | |
-| QA-01 | Playwright E2E + axe (WCAG 2.2 AA) on every web route, light/dark, English/Hindi, desktop and mobile viewport | done | `tests/e2e/` (46 tests; `npm run test:e2e`) |
+| QA-01 | Playwright E2E + axe (WCAG 2.2 AA) on every web route, light/dark, English/Hindi, desktop and mobile viewport; Expo screens via react-native-web | done | `tests/e2e/` (50 tests; `npm run test:e2e`) |
 | QA-02 | Visual regression snapshots | planned | |

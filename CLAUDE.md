@@ -39,8 +39,12 @@ npm test                    # all workspaces (Vitest 5)
 npm run test -w @astro-guru/astrology-engine
 npm run fixtures:refresh    # re-download USNO/JPL reference data (network)
 npm run build               # Next.js production build
-npm run test:e2e            # Playwright (pinned 1.63.0 = preinstalled Chromium)
+npm run test:e2e            # Playwright (pinned 1.63.0 = preinstalled Chromium): web app + Expo web export
+(cd apps/mobile && npx @expo/agent-cli typecheck && npx @expo/agent-cli lint)
 ```
+
+Mobile routes live in `apps/mobile/src/app` (Expo Router; `@/` → `src/`).
+Platform-only modules use `.web.ts` siblings (e.g. `src/lib/notifications.web.ts`).
 
 ## Rules for this codebase
 

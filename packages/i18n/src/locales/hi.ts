@@ -13,6 +13,7 @@ export const hi: Messages = {
     kundli: 'कुंडली',
     companion: 'सहायक',
     settings: 'सेटिंग्स',
+    about: 'परिचय',
   },
   ui: {
     skipToContent: 'मुख्य सामग्री पर जाएँ',
@@ -100,6 +101,11 @@ export const hi: Messages = {
     importNotAstroGuru: 'यह एस्ट्रो गुरु की निर्यात फ़ाइल नहीं है',
     importInvalid: 'फ़ाइल में ऐसा डेटा है जिसे एस्ट्रो गुरु पढ़ नहीं सकता',
     deleteTitle: 'सारा डेटा हटाएँ?',
+    observanceDays: 'व्रत-पर्व के दिन',
+    remindersLedeMobile: 'अनुस्मारक इस उपकरण पर अगले 7 दिनों के लिए तय किए जाते हैं और हर बार एस्ट्रो गुरु खोलने पर ताज़ा होते हैं।',
+    shareData: 'मेरे डेटा की प्रति साझा करें',
+    notificationsBlockedApp: 'एस्ट्रो गुरु के लिए सूचनाएँ बन्द हैं। अनुस्मारक पाने के लिए उपकरण की सेटिंग में इन्हें चालू करें।',
+    openSettings: 'उपकरण की सेटिंग खोलें',
   },
   common: {
     loading: 'लोड हो रहा है…',

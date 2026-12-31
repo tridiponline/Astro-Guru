@@ -84,6 +84,35 @@ export function civilDateInZone(iso: string, timeZone: string): string {
   return `${v('year')}-${v('month')}-${v('day')}`;
 }
 
+function dayMarker(iso: string, timeZone: string, referenceDate: string, locale: Locale): string {
+  const d = civilDateInZone(iso, timeZone);
+  if (d > referenceDate) return lookup(locale, 'common.nextDay');
+  if (d < referenceDate) return lookup(locale, 'common.previousDay');
+  return '';
+}
+
+/** A time on a Panchang day, marked "(next day)" / "(previous day)" when it falls on another civil date. */
+export function formatTimeOnDay(iso: string, referenceDate: string, opts: TimeFormatOptions): string {
+  const text = formatTime(iso, opts);
+  const marker = dayMarker(iso, opts.timeZone, referenceDate, opts.locale);
+  return marker ? `${text} ${marker}` : text;
+}
+
+/**
+ * A start–end span on a Panchang day. The day marker is attached once: to
+ * the end when only the end crosses midnight, after the whole range when
+ * both ends fall on the same other day.
+ */
+export function formatRangeOnDay(startIso: string, endIso: string, referenceDate: string, opts: TimeFormatOptions): string {
+  const s = formatTime(startIso, opts);
+  const e = formatTime(endIso, opts);
+  const ms = dayMarker(startIso, opts.timeZone, referenceDate, opts.locale);
+  const me = dayMarker(endIso, opts.timeZone, referenceDate, opts.locale);
+  const range = (start: string, end: string) => interpolate(lookup(opts.locale, 'common.range'), { start, end });
+  if (ms && ms === me) return `${range(s, e)} ${me}`;
+  return range(ms ? `${s} ${ms}` : s, me ? `${e} ${me}` : e);
+}
+
 export interface NotificationLike {
   messageKey: string;
   params: Record<string, string | number>;

@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 3100;
+const EXPO_PORT = 3200;
 
 /**
  * End-to-end tests for the web app against a production build.
@@ -19,14 +20,26 @@ export default defineConfig({
     acceptDownloads: true,
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, grep: /@mobile/ },
+    { name: 'desktop', testIgnore: /expo\//, use: { ...devices['Desktop Chrome'] } },
+    { name: 'mobile', testIgnore: /expo\//, use: { ...devices['Pixel 7'] }, grep: /@mobile/ },
+    // The Expo app (apps/mobile) exported for web.
+    { name: 'expo-web', testMatch: /expo\/.*\.spec\.ts/, use: { ...devices['Pixel 7'], baseURL: `http://localhost:${EXPO_PORT}` } },
   ],
-  webServer: {
-    command: `npm run build && npx next start -p ${PORT}`,
-    cwd: '../../apps/web',
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 240_000,
-  },
+  webServer: [
+    {
+      command: `npm run build && npx next start -p ${PORT}`,
+      cwd: '../../apps/web',
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 240_000,
+    },
+    {
+      command: `npx expo export --platform web --output-dir dist && node ../../tests/e2e/serve-spa.cjs dist ${EXPO_PORT}`,
+      cwd: '../../apps/mobile',
+      url: `http://localhost:${EXPO_PORT}`,
+      env: { CI: '1' },
+      reuseExistingServer: !process.env.CI,
+      timeout: 300_000,
+    },
+  ],
 });

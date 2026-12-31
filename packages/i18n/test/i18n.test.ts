@@ -12,7 +12,7 @@ import {
   VARA_KEYS,
   YOGA_KEYS,
 } from '@astro-guru/astrology-engine';
-import { createI18n, en, formatNotification, formatTime, hi, interpolate, lookup, civilDateInZone } from '../src';
+import { createI18n, en, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
 
 function leaves(obj: unknown, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
@@ -107,4 +107,15 @@ describe('lookup and formatting', () => {
     );
     expect(hiText).toBe('कल एकादशी है (कृष्ण पक्ष)');
   });
+
+  it('marks times and ranges that cross midnight once', () => {
+    const opts = { locale: 'en' as const, timeZone: 'Asia/Kolkata', hour12: false };
+    expect(formatTimeOnDay('2026-01-15T23:10:00+05:30', '2026-01-15', opts)).toBe('23:10');
+    expect(formatTimeOnDay('2026-01-16T00:20:00+05:30', '2026-01-15', opts)).toBe('00:20 (next day)');
+    expect(formatRangeOnDay('2026-01-15T23:10:00+05:30', '2026-01-16T00:20:00+05:30', '2026-01-15', opts)).toBe('23:10 – 00:20 (next day)');
+    expect(formatRangeOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', opts)).toBe('00:20 – 01:30 (next day)');
+    expect(formatRangeOnDay('2026-01-14T23:50:00+05:30', '2026-01-15T00:40:00+05:30', '2026-01-15', opts)).toBe('23:50 (previous day) – 00:40');
+    expect(formatRangeOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', { ...opts, locale: 'hi' })).toBe('00:20 – 01:30 (अगले दिन)');
+  });
 });
+

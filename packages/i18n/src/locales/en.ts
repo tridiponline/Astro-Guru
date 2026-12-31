@@ -16,6 +16,7 @@ export const en = {
     kundli: 'Kundli',
     companion: 'Companion',
     settings: 'Settings',
+    about: 'About',
   },
   ui: {
     skipToContent: 'Skip to content',
@@ -103,6 +104,11 @@ export const en = {
     importNotAstroGuru: 'this is not an Astro Guru export',
     importInvalid: 'the file contains data Astro Guru cannot read',
     deleteTitle: 'Delete all data?',
+    observanceDays: 'Observance days',
+    remindersLedeMobile: 'Reminders are scheduled on this device for the next 7 days and refreshed each time you open Astro Guru.',
+    shareData: 'Share a copy of my data',
+    notificationsBlockedApp: 'Notifications are turned off for Astro Guru. Turn them on in your device settings to get reminders.',
+    openSettings: 'Open device settings',
   },
   common: {
     loading: 'Loading…',
