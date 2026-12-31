@@ -41,6 +41,8 @@ export function createApp(opts: AppOptions): Hono {
 
   app.get('/health', (c) => c.json({ ok: true }));
   app.use('/v1/panchang/*', rateLimit({ windowMs: 60_000, max: opts.computeRateLimitPerMinute ?? 120 }));
+  // A Muhurat search computes up to 62 days, so it shares the ICS export's tighter budget.
+  app.use('/v1/muhurat', rateLimit({ windowMs: 60_000, max: Math.ceil((opts.computeRateLimitPerMinute ?? 120) / 10) }));
   app.use('/v1/calendar.ics', rateLimit({ windowMs: 60_000, max: Math.ceil((opts.computeRateLimitPerMinute ?? 120) / 10) }));
   app.route('/v1', publicRoutes);
   opts.extraRoutes?.(app);

@@ -1,10 +1,21 @@
+import type { Page } from '@playwright/test';
 import { expectNoAxeViolations, seed, test, expect } from './fixtures';
 
-const ROUTES = [
+const ROUTES: Array<{ path: string; ready: string; act?: (page: Page) => Promise<void> }> = [
   { path: '/', ready: 'table' },
   { path: '/calendar', ready: 'table.month' },
   { path: '/settings', ready: '#data' },
   { path: '/about', ready: '#about-glossary' },
+  {
+    path: '/muhurat',
+    ready: 'form',
+    // Scan the results too, with the "more filters" disclosure open.
+    act: async (page) => {
+      await page.locator('details.disclosure > summary').click();
+      await page.locator('button[type="submit"]').click();
+      await page.locator('.muhurat-window').first().waitFor();
+    },
+  },
 ];
 
 for (const theme of ['light', 'dark'] as const) {
@@ -15,6 +26,7 @@ for (const theme of ['light', 'dark'] as const) {
         await seed(page, { theme, language });
         await page.goto(r.path);
         await page.locator(r.ready).first().waitFor();
+        await r.act?.(page);
         await expect(page.locator('html')).toHaveAttribute('lang', language);
         await expectNoAxeViolations(page);
       });

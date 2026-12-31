@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type TextProps } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type ScrollViewInstance, type TextProps } from 'react-native';
 import type { Quality } from '@astro-guru/astrology-engine';
 import { font, minTouchTarget, radius, space, useColors } from '@/lib/theme';
 import { useT } from '@/lib/i18n';
 
-export function Screen({ children }: { children: ReactNode }) {
+/** Scrollable screen body. Pass the same scrollRef on every render: react-native-web attaches it only on mount. */
+export function Screen({ children, scrollRef }: { children: ReactNode; scrollRef?: Ref<ScrollViewInstance> }) {
   const c = useColors();
   return (
     <ScrollView
+      ref={scrollRef}
       style={{ backgroundColor: c.background }}
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"

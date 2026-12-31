@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import type { LimbSpan, Panchang } from '@astro-guru/astrology-engine';
 import { useAppStore } from '@/lib/store';
 import { useRangeFormatter, useT, useTimeFormatter } from '@/lib/i18n';
 import { font, space, useColors } from '@/lib/theme';
+import { Disclosure } from './fields';
 import { Body, Card, Fact, Notice, NowBadge, QualityBadge } from './ui';
 
 function isNow(start: string, end: string, nowMs: number | null): boolean {
@@ -44,21 +45,6 @@ function PeriodRow({ name, note, time, right, now }: { name: string; note?: stri
         {right}
         {now ? <NowBadge /> : null}
       </View>
-    </View>
-  );
-}
-
-function Disclosure({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const c = useColors();
-  return (
-    <View>
-      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={styles.disclosure}>
-        <Text style={{ color: c.link, fontSize: font.size.md, fontWeight: '600' }}>
-          {open ? '▾' : '▸'} {title}
-        </Text>
-      </Pressable>
-      {open ? children : null}
     </View>
   );
 }
@@ -186,5 +172,4 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space[3], paddingVertical: space[2], paddingHorizontal: space[2], borderBottomWidth: StyleSheet.hairlineWidth },
-  disclosure: { minHeight: 44, justifyContent: 'center' },
 });

@@ -113,6 +113,16 @@ export function formatRangeOnDay(startIso: string, endIso: string, referenceDate
   return range(ms ? `${s} ${ms}` : s, me ? `${e} ${me}` : e);
 }
 
+/** A whole number of minutes as "1 h 19 min" / "45 min" in the locale. */
+export function formatDuration(minutes: number, locale: Locale): string {
+  const m = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(m / 60);
+  if (hours === 0) return interpolate(lookup(locale, 'muhurat.durationMinutes'), { minutes: m });
+  return m % 60 === 0
+    ? interpolate(lookup(locale, 'muhurat.durationHours'), { hours })
+    : interpolate(lookup(locale, 'muhurat.duration'), { hours, minutes: m % 60 });
+}
+
 export interface NotificationLike {
   messageKey: string;
   params: Record<string, string | number>;

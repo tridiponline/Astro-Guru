@@ -26,19 +26,20 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
 - **API** (`apps/api`): public Panchang/cities/ICS endpoints; Better Auth
   accounts; opt-in sync of the app document with ETag/If-Match conflict
   handling; PGlite locally and in tests, Postgres in production
-  (`DATABASE_URL`). Run with `npm run dev -w @astro-guru/api`.
+  (`DATABASE_URL`); `POST /v1/muhurat`. Run with `npm run dev -w @astro-guru/api`.
 - **Web** (`apps/web`): Today (date/place navigation, full Panchang, "now"
   highlight, method disclosure), Calendar (month grid, observance markers,
-  ICS export), Settings (preferences, reminders, export/import/delete) and
-  About (method, accuracy, privacy, glossary). Muhurat, Kundli and Companion
-  are hidden from the navigation until built.
-- **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Settings and
-  About tabs on the same engine, domain store and strings as web; on-device
+  ICS export), Settings (preferences, reminders, export/import/delete),
+  About (method, accuracy, privacy, glossary) and a Muhurat planner (filters,
+  results by date or score, each window explained part by part). Kundli and
+  Companion are hidden from the navigation until built.
+- **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Muhurat,
+  Settings and About tabs on the same engine, domain store and strings as web; on-device
   storage (expo-sqlite `localStorage` polyfill), local reminders
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 50 Playwright tests against production builds of the
+- **E2E** (`tests/e2e`): 63 Playwright tests against production builds of the
   web app and the Expo web export, including axe WCAG 2.2 AA scans of every
   route in light/dark and English/Hindi, on desktop and Pixel 7 viewports.
 
@@ -61,7 +62,7 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
 4. ~~Design tokens and i18n~~
 5. ~~Web Calendar, Settings, About~~; ~~mobile screens~~; web and mobile
    sign-in/sync UI; device verification of the mobile app (MOB-06)
-6. Muhurat planner (engine done; web and mobile screens next)
+6. ~~Muhurat planner~~ (engine, web, mobile, API)
 7. Kundli
 8. AI companion
 9. Visual regression snapshots; mobile E2E
@@ -75,6 +76,8 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
 - Hindi strings need review by a native speaker.
 - Only the Lahiri ayanamsa is implemented.
 - Festival rules (Ekadashi etc.) not yet implemented.
+- Muhurat applies generic filters only; ceremony-specific rules (marriage,
+  griha pravesh…) are not implemented (MUH-02) and the screens say so.
 - API rate limiting is in-process memory; replace before scaling out.
 - Better Auth email verification and password reset need an email provider;
   not configured.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import ICAL from 'ical.js';
-import type { Panchang } from '@astro-guru/astrology-engine';
+import { findMuhurat, type MuhuratResult, type Panchang } from '@astro-guru/astrology-engine';
 import { createApp } from '../src/app';
 
 const app = createApp({ corsOrigins: ['http://localhost:3000'], computeRateLimitPerMinute: 1000 });
@@ -81,5 +81,26 @@ describe('public calculation API', () => {
     const res = await app.request('/v1/nope');
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ error: 'not_found' });
+  });
+});
+
+describe('POST /v1/muhurat', () => {
+  const body = { startDate: '2026-01-15', days: 2, latitude: 28.6139, longitude: 77.209, timeZone: 'Asia/Kolkata' };
+  const post = (b: unknown) => app.request('/v1/muhurat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+
+  it('returns the engine result with criteria and method', async () => {
+    const res = await post({ ...body, criteria: { excludeTithis: [] } });
+    expect(res.status).toBe(200);
+    const r = (await res.json()) as MuhuratResult;
+    expect(r).toEqual(findMuhurat({ startDate: body.startDate, days: 2, location: { latitude: body.latitude, longitude: body.longitude }, timeZone: body.timeZone, criteria: { excludeTithis: [] } }));
+    expect(r.windows.length).toBeGreaterThan(0);
+    expect(r.method.rules).toContain('abhijit-wednesday');
+  });
+
+  it('rejects invalid criteria with structured issues', async () => {
+    const res = await post({ ...body, days: 63, criteria: { avoidPeriods: ['bad-luck'] } });
+    expect(res.status).toBe(400);
+    const b = (await res.json()) as { issues: Array<{ path: string }> };
+    expect(b.issues.map((i) => i.path).sort()).toEqual(['criteria.avoidPeriods.0', 'days']);
   });
 });

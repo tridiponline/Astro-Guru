@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { computePanchang, computePanchangRange, PERIOD_KEYS, TITHI_KEYS } from '@astro-guru/astrology-engine';
-import { buildIcs, IanaTimeZoneSchema, CivilDateSchema, panchangToEvents } from '@astro-guru/domain';
+import { computePanchang, computePanchangRange, findMuhurat, PERIOD_KEYS, TITHI_KEYS } from '@astro-guru/astrology-engine';
+import { buildIcs, IanaTimeZoneSchema, CivilDateSchema, MuhuratRequestSchema, panchangToEvents } from '@astro-guru/domain';
 import { CITY_DATA_ATTRIBUTION, searchCities } from '@astro-guru/domain/cities';
 import { isLocale, lookup, type Locale } from '@astro-guru/i18n';
 import { zv } from '../http';
@@ -97,4 +97,16 @@ export const publicRoutes = new Hono()
       'Content-Disposition': `attachment; filename="astro-guru-${q.start}.ics"`,
       'Cache-Control': CACHE_DAY,
     });
+  })
+  .post('/muhurat', zv('json', MuhuratRequestSchema), (c) => {
+    const q = c.req.valid('json');
+    const result = findMuhurat({
+      startDate: q.startDate,
+      days: q.days,
+      location: { latitude: q.latitude, longitude: q.longitude },
+      timeZone: q.timeZone,
+      criteria: q.criteria,
+      options: q.riseSet ? { riseSet: q.riseSet } : undefined,
+    });
+    return c.json(result);
   });

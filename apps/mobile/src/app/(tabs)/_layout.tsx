@@ -31,6 +31,7 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" options={{ title: t('nav.today'), tabBarIcon: icon({ ios: 'sun.max', android: 'today', web: 'today' }) }} />
       <Tabs.Screen name="calendar" options={{ title: t('nav.calendar'), tabBarIcon: icon({ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }) }} />
+      <Tabs.Screen name="muhurat" options={{ title: t('nav.muhurat'), tabBarIcon: icon({ ios: 'clock', android: 'schedule', web: 'schedule' }) }} />
       <Tabs.Screen name="settings" options={{ title: t('nav.settings'), tabBarIcon: icon({ ios: 'gearshape', android: 'settings', web: 'settings' }) }} />
       <Tabs.Screen name="about" options={{ title: t('nav.about'), tabBarIcon: icon({ ios: 'info.circle', android: 'info', web: 'info' }) }} />
     </Tabs>

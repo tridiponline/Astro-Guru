@@ -1,63 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Share, StyleSheet, View } from 'react-native';
 import { exportAppData, type NotificationRule } from '@astro-guru/domain';
 import { LOCALE_NAMES, SUPPORTED_LOCALES } from '@astro-guru/i18n';
+import { SwitchRow, TimeField } from '@/components/fields';
 import { PlacePicker } from '@/components/PlacePicker';
 import { Body, Button, Card, Choice, Screen } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { getPermission, notificationsSupported, requestPermission, type PermissionState } from '@/lib/notifications';
 import { useActions, useAppStore } from '@/lib/store';
-import { font, minTouchTarget, radius, space, useColors } from '@/lib/theme';
+import { space, useColors } from '@/lib/theme';
 
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MINUTES = [0, 5, 10, 15, 30, 60] as const;
-
-/** HH:MM text field that commits only valid times. */
-function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  const c = useColors();
-  const [text, setText] = useState(value);
-  // Follow outside changes (e.g. data import) without an effect.
-  const [committed, setCommitted] = useState(value);
-  if (value !== committed) {
-    setCommitted(value);
-    setText(value);
-  }
-  return (
-    <View style={{ gap: space[1] }}>
-      <Text style={{ color: c.text, fontWeight: '600' }}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={text}
-        onChangeText={(v) => {
-          setText(v);
-          if (TIME_RE.test(v)) onChange(v);
-        }}
-        placeholder="HH:MM"
-        placeholderTextColor={c.textMuted}
-        keyboardType="numbers-and-punctuation"
-        maxLength={5}
-        style={[styles.input, { borderColor: TIME_RE.test(text) ? c.border : c.inauspicious, color: c.text, backgroundColor: c.surface }]}
-      />
-    </View>
-  );
-}
-
-function SwitchRow({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  const c = useColors();
-  return (
-    <View style={styles.switchRow}>
-      <Text style={{ color: c.text, fontSize: font.size.md, fontWeight: '600', flex: 1 }}>{label}</Text>
-      <Switch
-        accessibilityLabel={label}
-        value={value}
-        onValueChange={onChange}
-        disabled={disabled}
-        trackColor={{ true: c.accent, false: c.border }}
-        thumbColor={c.surface}
-      />
-    </View>
-  );
-}
 
 function Reminders() {
   const t = useT();
@@ -242,8 +195,6 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  input: { minHeight: minTouchTarget, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space[3], fontSize: font.size.md },
-  switchRow: { minHeight: minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: space[3] },
   rule: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space[2], gap: space[2] },
   pair: { flexDirection: 'row', gap: space[3] },
 });

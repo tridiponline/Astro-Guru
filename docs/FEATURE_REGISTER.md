@@ -54,6 +54,7 @@ commit as the feature.
 | DOM-03 | Local-first storage: versioned document, migrations hook, corrupt-data backup, export/import (with localizable error codes), delete-all | done | `src/storage.ts`, `src/store.ts`; `test/storage-store.test.ts`. Web flushes pending saves on `pagehide` (E2E reload test). Mobile adapter pending (MOB-01) |
 | DOM-04 | Notification planner (period reminders, tithi eve, daily summary; quiet hours; iOS 64-pending cap) | done | `src/notifications.ts`; DST and Abhijit-Wednesday tests. Delivery wiring pending in apps |
 | DOM-05 | Calendar export (RFC 5545, UTC instants, UTF-8-safe folding) | done | `src/ics.ts`; parsed back with ical.js in `test/notifications-ics.test.ts` |
+| DOM-06 | Muhurat support: planner form shared by web and mobile (defaults equal the engine's), request schema for the API, chunked search that yields to the UI and can be cancelled | done | `src/muhurat.ts`; `test/muhurat.test.ts` (chunked result identical to one engine call; form defaults equal `DEFAULT_CRITERIA`; schema rejects bad input) |
 
 ## API (`apps/api`)
 
@@ -63,7 +64,7 @@ commit as the feature.
 | API-02 | Accounts (Better Auth, email + password, cookie or bearer) | done | `src/auth.ts`; `test/sync.test.ts` |
 | API-03 | Opt-in sync of the app document with optimistic concurrency (ETag / If-Match, 409 returns server copy) | done | `src/routes/me.ts`; `test/sync.test.ts` (conflict, isolation, account deletion cascades) |
 | API-04 | Ops: env validation (secret + `DATABASE_URL` required in production), path-only request logs (no query strings, so no birth data), secure headers, body limit | done | `src/env.ts`, `src/app.ts` |
-| API-05 | Kundli / Muhurat endpoints | planned | come with KUN-01 / MUH-01 |
+| API-05 | Muhurat endpoint `POST /v1/muhurat` (JSON body validated by the domain schema; tighter rate limit); Kundli endpoint | partial — Muhurat done, Kundli with KUN-01 | `src/routes/public.ts`; `test/public.test.ts` (result equals the engine's, structured validation issues) |
 | API-06 | Distributed rate limiting (current limiter is per-process memory) | planned | needed before running more than one instance |
 
 ## Design system and language
@@ -83,16 +84,18 @@ commit as the feature.
 | WEB-04 | Web About: method, accuracy (test-enforced bounds), traditional-table notes, what is not shown, privacy, glossary | done | `AboutView.tsx` |
 | WEB-05 | Web reminders while a tab is open (Notification API, planned by DOM-04) | partial | `ReminderRunner.tsx`; not covered by automated tests (headless Chromium denies notifications) |
 | WEB-06 | Web sign-in and opt-in sync UI (API-02/03) | planned | |
-| WEB-07 | Web Muhurat, Kundli, Companion screens | planned | hidden from navigation until built |
+| WEB-07 | Web Muhurat planner: start date, 7–60 days, time of day, periods to avoid, Choghadiya, Rikta/Amavasya switch, more filters (preferred periods, minimum length, weekdays, nakshatras); results by date or score with per-part explanation and method disclosure | done | `apps/web/src/components/MuhuratView.tsx`; `tests/e2e/muhurat.spec.ts` (Varanasi 15–21 Jan 2026: 13 windows, exact times and scores, ranking, "(next day)" before sunrise, filters, empty state) and axe on the results in light/dark, English/Hindi |
+| WEB-08 | Web Kundli and Companion screens | planned | hidden from navigation until built |
 | MOB-01 | Mobile (Expo Router tabs): Today, Calendar (grid + observance list), Settings, About; English/Hindi; light/dark | done — not yet run on a device | `apps/mobile/src/app`; `tests/e2e/expo/` runs the screens through react-native-web with axe; `expo export` builds Android and iOS Hermes bundles |
 | MOB-02 | On-device storage via the expo-sqlite `localStorage` polyfill (same domain store as web), flushed when the app backgrounds | done — not yet run on a device | `apps/mobile/src/lib/storage.ts`, `store.tsx` |
 | MOB-03 | Local reminders: planner output scheduled with expo-notifications (DATE triggers, 7-day horizon, rescheduled on change and on foreground) | partial | `apps/mobile/src/lib/notifications.ts`. Untested on device; Android 12+ exact-alarm permission is not requested, so reminders may arrive late there |
 | MOB-04 | "Use my location" (one foreground fix → nearest catalog city, exact coordinates kept on device) | done — not yet run on a device | `apps/mobile/src/lib/location.ts` |
+| MOB-07 | Mobile Muhurat tab (same form and results as web; chips for weekdays and nakshatras; scrolls to the results) | done — not yet run on a device | `apps/mobile/src/app/(tabs)/muhurat.tsx`; `tests/e2e/expo/mobile-app.spec.ts` (weekday filter, 10 windows, axe) |
 | MOB-05 | Mobile ICS export and data import | planned | export currently shares the JSON through the system share sheet |
 | MOB-06 | Device verification: Hermes `Intl` with IANA `timeZone` and `hi-IN`, SQLite storage, notifications | planned | needs an emulator or device; this environment has no KVM |
-| MUH-01 | Muhurat planner: search up to 62 Hindu days for continuous windows that avoid chosen periods (Rahu Kaal, Yamaganda, Gulika, Dur Muhurtam…), keep allowed Choghadiya qualities, a local clock window, tithi/nakshatra/weekday filters; preferred periods (Abhijit, Vijaya, Brahma) only raise a transparent score | partial — engine done, screens pending | `src/muhurat/planner.ts`, `intervals.ts`, `tables.ts`; `test/muhurat.test.ts` (property test re-checks every window against an independent `computePanchang` at 9 probe instants, random places/dates/criteria; polar and weekday skips; Abhijit not credited on Wednesday) |
+| MUH-01 | Muhurat planner: search up to 62 Hindu days for continuous windows that avoid chosen periods (Rahu Kaal, Yamaganda, Gulika, Dur Muhurtam…), keep allowed Choghadiya qualities, a local clock window, tithi/nakshatra/weekday filters; preferred periods (Abhijit, Vijaya, Brahma) only raise a transparent score | done | engine `src/muhurat/planner.ts`, `intervals.ts`, `tables.ts`; `test/muhurat.test.ts` (property test re-checks every window against an independent `computePanchang` at 9 probe instants, random places/dates/criteria; polar and weekday skips; Abhijit not credited on Wednesday); screens WEB-07 and MOB-07; API-05 |
 | MUH-02 | Activity-specific rules (marriage, griha pravesh, vehicle…: nakshatra/lagna/tara-bala/chandra-bala tables) | won't guess | the rules differ between texts and regions and could not be confirmed from a verifiable source here; the planner exposes the generic filters instead. Default tithi exclusion (Rikta 4/9/14 and Amavasya) follows the Nanda/Bhadra/Jaya/Rikta/Purna grouping in `src/muhurat/tables.ts` |
 | KUN-01 | Kundli: D1, D9, houses, Vimshottari dasha | planned | |
 | AI-01 | AI companion grounded only in engine output | planned | |
-| QA-01 | Playwright E2E + axe (WCAG 2.2 AA) on every web route, light/dark, English/Hindi, desktop and mobile viewport; Expo screens via react-native-web | done | `tests/e2e/` (50 tests; `npm run test:e2e`) |
+| QA-01 | Playwright E2E + axe (WCAG 2.2 AA) on every web route, light/dark, English/Hindi, desktop and mobile viewport; Expo screens via react-native-web | done | `tests/e2e/` (63 tests; `npm run test:e2e`) |
 | QA-02 | Visual regression snapshots | planned | |

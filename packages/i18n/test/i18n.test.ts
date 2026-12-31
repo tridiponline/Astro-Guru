@@ -4,6 +4,7 @@ import {
   GRAHAS,
   KARANA_KEYS,
   LUNAR_MONTH_KEYS,
+  MUHURAT_RULES,
   NAKSHATRA_KEYS,
   PERIOD_KEYS,
   RASHI_KEYS,
@@ -12,7 +13,7 @@ import {
   VARA_KEYS,
   YOGA_KEYS,
 } from '@astro-guru/astrology-engine';
-import { createI18n, en, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
+import { createI18n, en, formatDuration, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
 
 function leaves(obj: unknown, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
@@ -51,6 +52,7 @@ describe('locale catalogs', () => {
       ['graha', GRAHAS],
       ['period', PERIOD_KEYS],
       ['choghadiya', CHOGHADIYA_KEYS],
+      ['muhurat.rule', MUHURAT_RULES],
       ['paksha', ['shukla', 'krishna']],
       ['quality', ['auspicious', 'neutral', 'inauspicious']],
       ['ayana', ['uttarayana', 'dakshinayana']],
@@ -119,3 +121,11 @@ describe('lookup and formatting', () => {
   });
 });
 
+describe('formatDuration', () => {
+  it('uses hours only when there is at least one', () => {
+    expect(formatDuration(45, 'en')).toBe('45 min');
+    expect(formatDuration(79, 'en')).toBe('1 h 19 min');
+    expect(formatDuration(120, 'hi')).toBe('2 घंटे');
+    expect(formatDuration(121, 'hi')).toBe('2 घंटे 1 मिनट');
+  });
+});

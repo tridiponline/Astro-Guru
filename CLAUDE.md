@@ -45,6 +45,8 @@ npm run test:e2e            # Playwright (pinned 1.63.0 = preinstalled Chromium)
 
 Mobile routes live in `apps/mobile/src/app` (Expo Router; `@/` → `src/`).
 Platform-only modules use `.web.ts` siblings (e.g. `src/lib/notifications.web.ts`).
+react-native-web attaches a `ScrollView` ref only when it mounts, so pass the
+same ref in every render branch (see `Screen` in `src/components/ui.tsx`).
 
 ## Rules for this codebase
 

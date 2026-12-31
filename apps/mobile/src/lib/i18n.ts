@@ -36,3 +36,13 @@ export function useDateFormatter() {
   const locale = useLocale();
   return useCallback((date: string, style: 'long' | 'medium' = 'long') => formatCivilDate(date, locale, style), [locale]);
 }
+
+/** Start–end formatter whose day markers are relative to a date given per call. */
+export function useDayRangeFormatter(timeZone: string) {
+  const locale = useLocale();
+  const hour12 = useAppStore((s) => s.preferences.timeFormat === '12h');
+  return useCallback(
+    (startIso: string, endIso: string, referenceDate: string) => formatRangeOnDay(startIso, endIso, referenceDate, { locale, timeZone, hour12 }),
+    [locale, timeZone, hour12],
+  );
+}

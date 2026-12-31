@@ -380,6 +380,7 @@ legend {
 .check input {
   width: 20px;
   height: 20px;
+  flex-shrink: 0;
 }
 
 /* Place picker (combobox) */
@@ -520,4 +521,41 @@ details > summary {
 }
 .glossary dd {
   margin: 0;
+}
+
+/* Forms with several short fields side by side */
+.fields {
+  display: grid;
+  gap: var(--ag-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  align-items: end;
+}
+.fields .field__hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ag-space-2);
+}
+.check-grid {
+  display: grid;
+  column-gap: var(--ag-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+}
+.disclosure > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+#muhurat-results-title:focus {
+  outline: none;
+}
+.muhurat-window h3 {
+  margin: 0;
+  font-size: var(--ag-font-size-lg);
+  font-variant-numeric: tabular-nums;
 }
