@@ -5,13 +5,11 @@ import { usePathname } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { useAppStore } from '@/lib/store';
 import { useT } from '@/lib/i18n';
+import { ReminderRunner } from './ReminderRunner';
 
 const NAV = [
   { href: '/', key: 'nav.today' },
   { href: '/calendar', key: 'nav.calendar' },
-  { href: '/muhurat', key: 'nav.muhurat' },
-  { href: '/kundli', key: 'nav.kundli' },
-  { href: '/companion', key: 'nav.companion' },
   { href: '/settings', key: 'nav.settings' },
 ] as const;
 
@@ -35,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <DocumentSync />
+      <ReminderRunner />
       <a className="skip-link" href="#main">
         {t('ui.skipToContent')}
       </a>
@@ -46,7 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
             {t('app.name')}
           </Link>
-          <nav aria-label="Main">
+          <nav aria-label={t('ui.mainNav')}>
             <ul className="nav">
               {NAV.map((item) => {
                 const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);

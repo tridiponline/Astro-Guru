@@ -467,8 +467,14 @@ details > summary {
   .month td {
     height: 4.5rem;
   }
+  /* Hidden visually on narrow screens but still read by screen readers. */
   .month__tithi {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -484,4 +490,34 @@ details > summary {
 }
 .skeleton {
   min-height: 12rem;
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dialog {
+  max-width: 28rem;
+  border: 1px solid var(--ag-color-border);
+  border-radius: var(--ag-radius-lg);
+  background: var(--ag-color-surface-raised);
+  color: var(--ag-color-text);
+  padding: var(--ag-space-5);
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.glossary {
+  display: grid;
+  gap: var(--ag-space-3);
+  margin: 0;
+}
+.glossary dt {
+  font-weight: 700;
+}
+.glossary dd {
+  margin: 0;
 }

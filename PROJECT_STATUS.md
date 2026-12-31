@@ -25,19 +25,27 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   accounts; opt-in sync of the app document with ETag/If-Match conflict
   handling; PGlite locally and in tests, Postgres in production
   (`DATABASE_URL`). Run with `npm run dev -w @astro-guru/api`.
-- **Web** (`apps/web`): Today screen (date/place navigation, full Panchang,
-  "now" marker, method disclosure). Other nav targets are not built yet.
+- **Web** (`apps/web`): Today (date/place navigation, full Panchang, "now"
+  highlight, method disclosure), Calendar (month grid, observance markers,
+  ICS export), Settings (preferences, reminders, export/import/delete) and
+  About (method, accuracy, privacy, glossary). Muhurat, Kundli and Companion
+  are hidden from the navigation until built.
+- **E2E** (`tests/e2e`): 46 Playwright tests against a production build,
+  including axe WCAG 2.2 AA scans of every route in light/dark and
+  English/Hindi, on desktop and a Pixel 7 viewport.
 
 ## Verification commands (last run green)
 
 ```bash
+npm test                      # every workspace
 npm run typecheck -w @astro-guru/astrology-engine -w @astro-guru/domain -w @astro-guru/i18n -w @astro-guru/design-tokens -w @astro-guru/api -w @astro-guru/web
-npm run test -w @astro-guru/astrology-engine -w @astro-guru/domain -w @astro-guru/i18n -w @astro-guru/design-tokens -w @astro-guru/api
-npm run build -w @astro-guru/web
+npm run test:e2e              # builds the web app, then Playwright + axe
+npx eslint src                # in apps/web
 ```
 
-Root `npm test` still fails on workspaces that have no tests yet
-(`packages/ai`, `apps/mobile`, `apps/web`); fix when those get tests.
+Root `npm run typecheck` still fails in `apps/mobile`: the untouched Expo
+template (`components/Themed.tsx`) does not typecheck. It is replaced in the
+mobile step.
 
 ## Next steps (planned order)
 
@@ -45,12 +53,12 @@ Root `npm test` still fails on workspaces that have no tests yet
 2. ~~Domain~~
 3. ~~API~~ (Kundli/Muhurat endpoints come with those phases)
 4. ~~Design tokens and i18n~~
-5. Web: Calendar, Settings (preferences, data export/delete, sync sign-in),
-   About/method pages; then mobile (Expo) screens
+5. ~~Web Calendar, Settings, About~~; web sign-in/sync UI; then mobile
+   (Expo) screens
 6. Muhurat planner
 7. Kundli
 8. AI companion
-9. End-to-end and visual QA (Playwright + axe)
+9. Visual regression snapshots; mobile E2E
 
 ## Known gaps and decisions to revisit
 
@@ -64,3 +72,5 @@ Root `npm test` still fails on workspaces that have no tests yet
 - API rate limiting is in-process memory; replace before scaling out.
 - Better Auth email verification and password reset need an email provider;
   not configured.
+- Web reminders use the Notification API while a tab is open; not covered by
+  automated tests.

@@ -15,6 +15,16 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() => createAppStore(browserLocalStorage() ?? new MemoryStorage()));
   useEffect(() => {
     if (!store.getState().hydrated) void store.getState().actions.hydrate();
+    // Saves are debounced; write any pending change before the page goes away
+    // (reload, tab close, app switch on mobile browsers).
+    const flush = () => void store.getState().actions.flush();
+    const onVisibility = () => document.visibilityState === 'hidden' && flush();
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [store]);
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

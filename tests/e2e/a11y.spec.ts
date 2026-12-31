@@ -1,0 +1,40 @@
+import { expectNoAxeViolations, seed, test, expect } from './fixtures';
+
+const ROUTES = [
+  { path: '/', ready: 'table' },
+  { path: '/calendar', ready: 'table.month' },
+  { path: '/settings', ready: '#data' },
+  { path: '/about', ready: '#about-glossary' },
+];
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const language of ['en', 'hi'] as const) {
+    for (const r of ROUTES) {
+      test(`axe: ${r.path} (${theme}, ${language}) @mobile`, async ({ page, consoleErrors }) => {
+        void consoleErrors;
+        await seed(page, { theme, language });
+        await page.goto(r.path);
+        await page.locator(r.ready).first().waitFor();
+        await expect(page.locator('html')).toHaveAttribute('lang', language);
+        await expectNoAxeViolations(page);
+      });
+    }
+  }
+}
+
+test('axe: place onboarding', async ({ page }) => {
+  await seed(page, { place: null });
+  await page.goto('/');
+  await page.getByRole('combobox').fill('Lon');
+  await page.getByRole('option').first().waitFor();
+  await expectNoAxeViolations(page);
+});
+
+test('keyboard: skip link moves focus to main content', async ({ page }) => {
+  await seed(page);
+  await page.goto('/about');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main')).toBeFocused();
+});

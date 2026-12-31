@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { addDays, computePanchang, localDateOf } from '@astro-guru/astrology-engine';
+import { addDays, computePanchang, localDateOf, parseCivilDate } from '@astro-guru/astrology-engine';
 import { useActions, useAppStore } from '@/lib/store';
 import { useDateFormatter, useT } from '@/lib/i18n';
 import { useNow } from '@/lib/useNow';
@@ -10,6 +11,17 @@ import { PanchangView } from './PanchangView';
 import { PlacePicker } from './PlacePicker';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar date inside the supported range (1900–2100). */
+function isSupportedDate(s: string | null): s is string {
+  if (!s || !DATE_RE.test(s) || s < '1900-01-01' || s > '2100-12-31') return false;
+  try {
+    parseCivilDate(s);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function TodayView() {
   const t = useT();
@@ -24,7 +36,7 @@ export function TodayView() {
 
   const requested = params.get('date');
   const today = place && nowMs !== null ? localDateOf(nowMs, place.timeZone) : null;
-  const date = requested && DATE_RE.test(requested) ? requested : today;
+  const date = isSupportedDate(requested) ? requested : today;
 
   const result = useMemo(() => {
     if (!place || !date) return null;
@@ -59,7 +71,7 @@ export function TodayView() {
           <p className="lede">
             {place.name}
             {place.region ? `, ${place.region}` : ''} ·{' '}
-            <a href="/settings#place">{t('ui.changePlace')}</a>
+            <Link href="/settings#place">{t('ui.changePlace')}</Link>
           </p>
         </div>
         {date && (
@@ -78,7 +90,7 @@ export function TodayView() {
             <label className="visually-hidden" htmlFor="date-input">
               {t('term.date')}
             </label>
-            <input id="date-input" type="date" value={date} min="1900-01-01" max="2100-12-31" onChange={(e) => DATE_RE.test(e.target.value) && go(e.target.value)} />
+            <input id="date-input" type="date" value={date} min="1900-01-01" max="2100-12-31" onChange={(e) => isSupportedDate(e.target.value) && go(e.target.value)} />
           </nav>
         )}
       </div>

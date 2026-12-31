@@ -113,8 +113,12 @@ export function exportAppData(data: AppData, now: Date = new Date()): string {
   return JSON.stringify(envelope, null, 2);
 }
 
+/** Stable reason codes so apps can show a localized message. */
+export type ImportErrorCode = 'not-json' | 'not-astro-guru' | 'invalid';
+
 export class ImportError extends Error {
   constructor(
+    readonly code: ImportErrorCode,
     message: string,
     readonly issues: string[] = [],
   ) {
@@ -128,15 +132,16 @@ export function importAppData(json: string): AppData {
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new ImportError('The file is not valid JSON');
+    throw new ImportError('not-json', 'The file is not valid JSON');
   }
   if (typeof parsed !== 'object' || parsed === null || (parsed as { app?: unknown }).app !== 'astro-guru') {
-    throw new ImportError('This is not an Astro Guru export');
+    throw new ImportError('not-astro-guru', 'This is not an Astro Guru export');
   }
   const { doc } = migrate({ ...((parsed as { data?: Record<string, unknown> }).data ?? {}) });
   const result = AppDataSchema.safeParse(doc);
   if (!result.success) {
     throw new ImportError(
+      'invalid',
       'The export contains invalid data',
       result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
     );

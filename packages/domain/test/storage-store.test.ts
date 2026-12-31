@@ -45,6 +45,7 @@ describe('local storage document', () => {
     expect(JSON.parse(json).exportedAt).toBe('2026-01-15T00:00:00.000Z');
     expect(importAppData(json)).toEqual(data);
     expect(() => importAppData('nope')).toThrow(ImportError);
+    expect(() => importAppData('{"app":"other"}')).toThrow(expect.objectContaining({ code: 'not-astro-guru' }));
     expect(() => importAppData(JSON.stringify({ app: 'other', data }))).toThrow(/not an Astro Guru export/);
     try {
       importAppData(JSON.stringify({ app: 'astro-guru', data: { ...data, profiles: [{ id: '' }] } }));
@@ -52,6 +53,7 @@ describe('local storage document', () => {
     } catch (e) {
       expect(e).toBeInstanceOf(ImportError);
       expect((e as ImportError).issues.length).toBeGreaterThan(0);
+      expect((e as ImportError).code).toBe('invalid');
     }
   });
 });

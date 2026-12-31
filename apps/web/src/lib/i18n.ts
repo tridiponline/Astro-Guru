@@ -36,6 +36,32 @@ export function useTimeFormatter(timeZone: string, referenceDate?: string) {
   );
 }
 
+/**
+ * Formats a start–end span. The day marker is attached once: to the end
+ * when only the end crosses midnight, after the whole range when both ends
+ * fall on the same other day.
+ */
+export function useRangeFormatter(timeZone: string, referenceDate: string) {
+  const locale = useLocale();
+  const hour12 = useAppStore((s) => s.preferences.timeFormat === '12h');
+  const t = useT();
+  return useCallback(
+    (startIso: string, endIso: string) => {
+      const marker = (iso: string) => {
+        const d = civilDateInZone(iso, timeZone);
+        return d > referenceDate ? t('common.nextDay') : d < referenceDate ? t('common.previousDay') : '';
+      };
+      const s = formatTime(startIso, { locale, timeZone, hour12 });
+      const e = formatTime(endIso, { locale, timeZone, hour12 });
+      const ms = marker(startIso);
+      const me = marker(endIso);
+      if (ms && ms === me) return `${t('common.range', { start: s, end: e })} ${me}`;
+      return t('common.range', { start: ms ? `${s} ${ms}` : s, end: me ? `${e} ${me}` : e });
+    },
+    [locale, timeZone, hour12, referenceDate, t],
+  );
+}
+
 export function useDateFormatter() {
   const locale = useLocale();
   return useCallback((date: string, style: 'long' | 'medium' = 'long') => formatCivilDate(date, locale, style), [locale]);

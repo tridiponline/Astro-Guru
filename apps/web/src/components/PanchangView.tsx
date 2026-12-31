@@ -2,7 +2,7 @@
 
 import type { Panchang, LimbSpan, Quality } from '@astro-guru/astrology-engine';
 import { useAppStore } from '@/lib/store';
-import { useT, useTimeFormatter } from '@/lib/i18n';
+import { useRangeFormatter, useT, useTimeFormatter } from '@/lib/i18n';
 
 const QUALITY_ICON: Record<Quality, string> = { auspicious: '✓', neutral: '•', inauspicious: '!' };
 
@@ -43,6 +43,7 @@ function SpanList({ spans, ns, fmt, extra }: { spans: LimbSpan<string>[]; ns: st
 export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }) {
   const t = useT();
   const fmt = useTimeFormatter(p.timeZone, p.date);
+  const fmtRange = useRangeFormatter(p.timeZone, p.date);
   const monthSystem = useAppStore((s) => s.preferences.lunarMonthSystem);
   const month = p.lunarMonth[monthSystem];
   const sunriseMs = p.sun.sunrise ? Date.parse(p.sun.sunrise) : null;
@@ -156,7 +157,7 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
                         {t(`period.${x.key}`)}
                         {x.note ? <div className="field__hint">{t(`periodNote.${x.note}`)}</div> : null}
                       </th>
-                      <td className="span-time">{t('common.range', { start: fmt(x.start), end: fmt(x.end) })}</td>
+                      <td className="span-time">{fmtRange(x.start, x.end)}</td>
                       <td>
                         <div className="row">
                           <QualityBadge quality={x.quality} />
@@ -188,7 +189,7 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
                         return (
                           <tr key={c.start} className={now ? 'is-now' : undefined}>
                             <th scope="row">{t(`choghadiya.${c.key}`)}</th>
-                            <td className="span-time">{t('common.range', { start: fmt(c.start), end: fmt(c.end) })}</td>
+                            <td className="span-time">{fmtRange(c.start, c.end)}</td>
                             <td>
                               <QualityBadge quality={c.quality} />
                             </td>
@@ -214,7 +215,7 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
                     <tr key={h.number} className={isNow(h.start, h.end, nowMs) ? 'is-now' : undefined}>
                       <td>{h.number}</td>
                       <th scope="row">{t(`graha.${h.lord}`)}</th>
-                      <td className="span-time">{t('common.range', { start: fmt(h.start), end: fmt(h.end) })}</td>
+                      <td className="span-time">{fmtRange(h.start, h.end)}</td>
                     </tr>
                   ))}
                 </tbody>

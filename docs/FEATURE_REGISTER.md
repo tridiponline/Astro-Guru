@@ -51,7 +51,7 @@ commit as the feature.
 | --- | --- | --- | --- |
 | DOM-01 | Zod schemas: place, birth details (unknown time allowed), profile, preferences, notification rules, versioned app document | done | `src/schemas.ts`; `test/schemas-cities.test.ts` (rejects abbreviations such as `IST` as zones) |
 | DOM-02 | City catalog (3,524 places, IANA zones, former names such as Bombay/Benares), search and nearest city | done | `scripts/build-city-catalog.ts` from GeoNames (CC BY 4.0); every row validated as a `Place` |
-| DOM-03 | Local-first storage: versioned document, migrations hook, corrupt-data backup, export/import, delete-all | done | `src/storage.ts`, `src/store.ts`; `test/storage-store.test.ts`. Mobile adapter pending (MOB-01) |
+| DOM-03 | Local-first storage: versioned document, migrations hook, corrupt-data backup, export/import (with localizable error codes), delete-all | done | `src/storage.ts`, `src/store.ts`; `test/storage-store.test.ts`. Web flushes pending saves on `pagehide` (E2E reload test). Mobile adapter pending (MOB-01) |
 | DOM-04 | Notification planner (period reminders, tithi eve, daily summary; quiet hours; iOS 64-pending cap) | done | `src/notifications.ts`; DST and Abhijit-Wednesday tests. Delivery wiring pending in apps |
 | DOM-05 | Calendar export (RFC 5545, UTC instants, UTF-8-safe folding) | done | `src/ics.ts`; parsed back with ical.js in `test/notifications-ics.test.ts` |
 
@@ -78,10 +78,15 @@ commit as the feature.
 | ID | Feature | Status | Evidence / notes |
 | --- | --- | --- | --- |
 | WEB-01 | Web Today: full Panchang for any date and place, period table with "now" marker, method disclosure | done | `apps/web/src/components/TodayView.tsx`, `PanchangView.tsx`; build + manual Playwright check |
-| WEB-02 | Web Calendar (month grid with udaya tithi, ICS download), Settings, About/method pages | planned | |
-| WEB-03 | Web Muhurat, Kundli, Companion screens | planned | |
+| WEB-02 | Web Calendar: month grid with udaya tithi and kshaya days, Ekadashi/Purnima/Amavasya marked, lunar month span, on-device ICS export | done | `apps/web/src/components/CalendarView.tsx`; `tests/e2e/calendar.spec.ts` (Jan 2026 Varanasi observance days, 35-event ICS) |
+| WEB-03 | Web Settings: place, language, theme, time format, month system, sunrise definition, reminder rules, quiet hours, export/import/delete data | done | `SettingsView.tsx`; `tests/e2e/settings.spec.ts` |
+| WEB-04 | Web About: method, accuracy (test-enforced bounds), traditional-table notes, what is not shown, privacy, glossary | done | `AboutView.tsx` |
+| WEB-05 | Web reminders while a tab is open (Notification API, planned by DOM-04) | partial | `ReminderRunner.tsx`; not covered by automated tests (headless Chromium denies notifications) |
+| WEB-06 | Web sign-in and opt-in sync UI (API-02/03) | planned | |
+| WEB-07 | Web Muhurat, Kundli, Companion screens | planned | hidden from navigation until built |
 | MOB-01 | Mobile (Expo): same screens, AsyncStorage adapter, local notifications | planned | |
 | MUH-01 | Muhurat planner (activity rules, transparent scoring) | planned | |
 | KUN-01 | Kundli: D1, D9, houses, Vimshottari dasha | planned | |
 | AI-01 | AI companion grounded only in engine output | planned | |
-| QA-01 | Playwright E2E + axe + visual snapshots | planned | |
+| QA-01 | Playwright E2E + axe (WCAG 2.2 AA) on every web route, light/dark, English/Hindi, desktop and mobile viewport | done | `tests/e2e/` (46 tests; `npm run test:e2e`) |
+| QA-02 | Visual regression snapshots | planned | |
