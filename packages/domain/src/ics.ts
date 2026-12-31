@@ -1,0 +1,135 @@
+import type { Panchang, PeriodKey, TithiKey } from '@astro-guru/astrology-engine';
+import { observedTithis } from './notifications';
+
+/**
+ * iCalendar (RFC 5545) export. Timed events are written in UTC ("Z" form)
+ * so every calendar app places them correctly without VTIMEZONE blocks;
+ * observance days are all-day events (VALUE=DATE). Lines are folded at
+ * 75 octets without splitting UTF-8 sequences, and text is escaped.
+ */
+
+export type CalendarEvent =
+  | { uid: string; title: string; description?: string; location?: string; allDay?: false; start: string; end: string }
+  | { uid: string; title: string; description?: string; location?: string; allDay: true; date: string };
+
+export interface IcsOptions {
+  calendarName: string;
+  now?: Date;
+  productId?: string;
+}
+
+export function escapeText(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
+
+const encoder = new TextEncoder();
+
+/** Fold a content line to ≤ 75 octets per physical line (RFC 5545 §3.1). */
+export function foldLine(line: string): string {
+  if (encoder.encode(line).length <= 75) return line;
+  const parts: string[] = [];
+  let current = '';
+  let currentBytes = 0;
+  let limit = 75;
+  for (const ch of line) {
+    const b = encoder.encode(ch).length;
+    if (currentBytes + b > limit) {
+      parts.push(current);
+      current = '';
+      currentBytes = 0;
+      limit = 74; // continuation lines start with a space
+    }
+    current += ch;
+    currentBytes += b;
+  }
+  parts.push(current);
+  return parts.join('\r\n ');
+}
+
+function utcStamp(ms: number): string {
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
+function dateValue(date: string): string {
+  return date.replace(/-/g, '');
+}
+
+function nextDate(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export function buildIcs(events: CalendarEvent[], opts: IcsOptions): string {
+  const stamp = utcStamp((opts.now ?? new Date()).getTime());
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    `PRODID:${opts.productId ?? '-//Astro Guru//Panchang Export//EN'}`,
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeText(opts.calendarName)}`,
+  ];
+  for (const e of events) {
+    lines.push('BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${stamp}`);
+    if (e.allDay) {
+      lines.push(`DTSTART;VALUE=DATE:${dateValue(e.date)}`, `DTEND;VALUE=DATE:${dateValue(nextDate(e.date))}`, 'TRANSP:TRANSPARENT');
+    } else {
+      lines.push(`DTSTART:${utcStamp(Date.parse(e.start))}`, `DTEND:${utcStamp(Date.parse(e.end))}`);
+    }
+    lines.push(`SUMMARY:${escapeText(e.title)}`);
+    if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
+    if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.map(foldLine).join('\r\n') + '\r\n';
+}
+
+export interface PanchangEventOptions {
+  /** Time periods to export as timed events, e.g. ['rahu-kaal', 'abhijit-muhurta']. */
+  periods?: PeriodKey[];
+  /** Tithis to export as all-day observance events, e.g. ['ekadashi', 'purnima']. */
+  tithis?: TithiKey[];
+  /** Localized label for an engine key (from @astro-guru/i18n). */
+  label: (key: string) => string;
+  /** Place name for LOCATION and a stable UID namespace. */
+  placeName: string;
+  /** Text appended to every description (e.g. method summary). */
+  footer?: string;
+}
+
+function slug(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+export function panchangToEvents(days: Panchang[], opts: PanchangEventOptions): CalendarEvent[] {
+  const events: CalendarEvent[] = [];
+  const ns = slug(opts.placeName) || 'place';
+  for (const day of days) {
+    for (const p of day.periods) {
+      if (!opts.periods?.includes(p.key)) continue;
+      if (p.note === 'not-observed-on-wednesday') continue;
+      events.push({
+        uid: `${p.key}-${p.start.replace(/[^0-9]/g, '')}-${ns}@astro-guru`,
+        title: opts.label(p.key),
+        description: [opts.label(`quality.${p.quality}`), opts.footer].filter(Boolean).join('\n'),
+        location: opts.placeName,
+        start: p.start,
+        end: p.end,
+      });
+    }
+    for (const t of observedTithis(day)) {
+      if (!opts.tithis?.includes(t.key)) continue;
+      events.push({
+        uid: `tithi-${t.number}-${day.date}-${ns}@astro-guru`,
+        title: `${opts.label(t.key)} (${opts.label(t.paksha)})`,
+        description: [`${opts.label('tithi')}: ${t.start} – ${t.end}`, opts.footer].filter(Boolean).join('\n'),
+        location: opts.placeName,
+        allDay: true,
+        date: day.date,
+      });
+    }
+  }
+  return events;
+}
