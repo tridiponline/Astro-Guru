@@ -86,3 +86,27 @@ export function weekdayOf(date: string): number {
 export function offsetMinutes(ms: number, timeZone: string): number {
   return DateTime.fromMillis(ms, { zone: timeZone }).offset;
 }
+
+/** An instant long before any tz database transition: the zone's first (local mean time) offset applies. */
+const BEFORE_TZDB_MS = Date.UTC(1000, 0, 1);
+/** Instants by which every geographic zone has left local mean time. */
+const MODERN_MS = [Date.UTC(2000, 0, 1), Date.UTC(2000, 6, 1)];
+
+/**
+ * Whether the tz database reads `ms` in `timeZone` as local mean time (LMT)
+ * or another mean solar time of a city, rather than a standard time. Two
+ * tests:
+ * - the offset is not a whole number of minutes: tzdb gives LMT and city
+ *   mean times to the second (Asia/Kolkata: LMT +05:53:28 before 1854,
+ *   Madras time +05:21:10 until 1906), while standard times are whole minutes;
+ * - or the instant is still in the zone's first period (tzdb starts every
+ *   geographic zone with LMT) and the zone later changed its offset. This
+ *   catches mean times that happen to be whole minutes (Indian/Maldives
+ *   +04:54 until 1960). Fixed-offset zones (UTC, Etc/GMT-5) never qualify.
+ */
+export function isLocalMeanTime(ms: number, timeZone: string): boolean {
+  const offset = offsetMinutes(ms, timeZone);
+  if (Math.abs(offset - Math.round(offset)) > 1e-6) return true;
+  const first = offsetMinutes(BEFORE_TZDB_MS, timeZone);
+  return offset === first && MODERN_MS.some((t) => offsetMinutes(t, timeZone) !== first);
+}

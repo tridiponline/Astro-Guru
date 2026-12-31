@@ -35,7 +35,7 @@ Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
 | Yoga ends vs DE441 | 23 | 6.5 s | 3.7 s | 20 s | Same. |
 | Moon osculating node vs DE441 | 30 | 10.4″ | — | 15″ | True (osculating) Rahu, compared on the J2000 ecliptic (Horizons' frame for elements); the of-date rotation is the same one the longitude checks above exercise. |
 | Mean node vs Meeus Ex. 22.a | 1 | 0.00001° | — | 0.0001° | Meeus gives four decimals. |
-| Ascendant / midheaven | 300 random | < 0.0001° altitude | — | 0.0001° | Property test: the computed ascendant lies on the eastern horizon and the midheaven on the meridian, by astronomy-engine's own horizon transform, at random instants 1900–2100 and latitudes ±60°. |
+| Ascendant / midheaven | 1,000 random + 500 polar | < 0.0001° altitude | — | 0.0001° | Property tests: the computed ascendant lies on the eastern horizon (azimuth between 0° and 180°) and the midheaven on the meridian, by astronomy-engine's own horizon transform, at random instants 1900–2100 and latitudes uniform in ±85° (about a fifth of them inside a polar circle), plus 500 instants at 67°–85° N and S where the polar-circle rule below is exercised. |
 
 For scale: 1″ of Moon longitude ≈ 2 s of time; an error of 1′ (60″) in the
 Moon would move a nakshatra boundary by about 2 minutes. Displayed times are
@@ -68,3 +68,76 @@ rounded to the minute in the UI.
   tables; see `packages/astrology-engine/src/panchang/tables.ts` for sources.
 - **Drik Panchang / timeanddate.com** block automated requests, so they are
   not used as test oracles.
+
+## Kundli edge cases
+
+### Ascendant inside the polar circles (CALC-4)
+
+The ecliptic meets the horizon in two opposite points. The textbook formula
+ASC = atan2(cos RAMC, −(sin RAMC · cos ε + tan φ · sin ε)) returns the
+eastern one exactly when cos ε + tan φ · sin ε · sin RAMC > 0, which always
+holds for |φ| < 90° − ε (≈ 66.56°). Inside the polar circles it can return
+the *setting* point on the western horizon instead: about 6% of random
+instants at 67°, 17% at Tromsø (69.65°) and 44% at 85°. The engine then uses
+the opposite point (+180°), so the ascendant is always the ecliptic point
+rising in the east.
+
+- **Why this is right.** The eastern intersection is the rising one at every
+  latitude: a fixed point's altitude changes at ω · cos φ · sin A, positive
+  for every azimuth A between 0° and 180°. The derivation is in
+  `packages/astrology-engine/src/ascendant.ts`.
+- **Source.** It is the Swiss Ephemeris convention (documentation §6.4, "House
+  cusps beyond the polar circle": "We make sure that the ascendant is always
+  in the eastern hemisphere"; retrieved 2026-12-31 from astro.com). As there,
+  the midheaven stays the upper meridian point and may be below the horizon.
+  Older software (Placalc and programs built on it) kept the MC above the
+  horizon and turned the ascendant instead, so polar charts can differ
+  between programs; the `high-latitude` warning (shown above 66°) says so.
+- **Checks.** The swap equals the test "ASC − MC, taken in (−180°, 180°], is
+  negative" at 40,000 random instants (67°–85° N and S). The property tests
+  now draw latitudes uniformly over ±85°. The earlier ±60° test drew them
+  with `fc.double`, which picks uniformly among representable doubles and so
+  mostly tested latitudes near 0°.
+
+### Historical local time (CALC-5)
+
+Birth times are converted with the IANA time-zone database (tzdb), which
+records railway time for British India and says why that may not match a
+birth record. Its `asia` file (India section, release 2026f, retrieved
+2026-12-31 from data.iana.org) notes that Calcutta, Bombay and Karachi kept
+local time for civil purposes, that "some municipalities retained their
+former time" after the 1906 switch to +05:30, that the "Battle of the
+Clocks" "lasted nearly half a century", and that its 1941–1945 Indian offsets
+rest on one source it calls dubious. The effect can be large: Mumbai
+1950-03-10 07:30 read as IST gives ascendant Meena 6°54′54″ and a dasha
+balance of 6.088 years; the same clock time on Bombay Time (about +04:51, 39
+minutes behind IST) gives Meena 19°24′21″ and 5.541 years.
+
+The engine does not guess which clock was used. For a known birth time it
+raises `historical-local-time`:
+
+- in Asia/Kolkata, Dhaka, Karachi, Colombo, Kathmandu, Thimphu and Yangon
+  (and their tzdb aliases) for local dates before 1956-01-01, the end of
+  tzdb's "half a century" from 1906 (a disclosure threshold, not a claim
+  about any one city);
+- anywhere, when tzdb reads the instant as local mean time: an offset that is
+  not a whole number of minutes (tzdb gives mean times to the second, e.g.
+  Madras time +05:21:10), or an instant in the zone's first period (e.g.
+  Indian/Maldives +04:54 until 1960). Fixed-offset zones never qualify.
+
+Entering a custom UTC offset or local mean time for a birth is not
+implemented yet.
+
+### Navamsa ascendant sensitivity (CALC-12)
+
+The navamsa (D9) lagna changes every 3°20′ of the ascendant: about every
+13 minutes on average (at Delhi about 9½ minutes with Meena rising, 15 with
+Kanya). The engine raises `navamsa-ascendant-sensitive` when the D9 lagna at
+any whole minute within ±5 minutes of the birth time differs from the one at
+the birth time. Up to 66° latitude the ascendant only moves forward, at most
+about 11° a minute (computed at 66°), far less than the 40° after which
+navamsa signs repeat, so minute sampling cannot miss a change. At Delhi on
+2000-01-01, 1,076 of the day's 1,440 minutes (75%) are flagged, in line with
+the audit's 71–76% for 1990-08-15. A test checks minute by minute over two
+hours that the warning appears exactly when a neighbouring minute's D9 lagna
+differs.
