@@ -10,3 +10,5 @@ export * from './panchang/tables';
 export * from './panchang/periods';
 export * from './panchang/panchang';
 export * from './panchang/daySummary';
+export * from './muhurat/tables';
+export * from './muhurat/planner';

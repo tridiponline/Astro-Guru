@@ -11,7 +11,9 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   Panchang (tithi, nakshatra, yoga, karana, vara, moon/sun sign, lunar month
   with adhika detection, samvat, ritu, ayana, Rahu Kaal/Yamaganda/Gulika,
   muhurtas, Dur Muhurtam, Choghadiya, Hora) plus a light day summary (udaya
-  tithi, kshaya tithi) for calendars. Every result carries a `method` block.
+  tithi, kshaya tithi) for calendars, and a Muhurat planner (window search
+  over exact period/Choghadiya/tithi/nakshatra boundaries with a transparent
+  score). Every result carries a `method` block.
 - **Reference verification**: USNO and JPL Horizons fixtures committed;
   measured agreement is in `docs/ACCURACY.md` (sunrise within USNO's own
   rounding; tithi/nakshatra boundaries within 10 s of DE441).
@@ -59,7 +61,7 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
 4. ~~Design tokens and i18n~~
 5. ~~Web Calendar, Settings, About~~; ~~mobile screens~~; web and mobile
    sign-in/sync UI; device verification of the mobile app (MOB-06)
-6. Muhurat planner
+6. Muhurat planner (engine done; web and mobile screens next)
 7. Kundli
 8. AI companion
 9. Visual regression snapshots; mobile E2E

@@ -1,0 +1,232 @@
+import { computePanchang, type Panchang, type PanchangOptions } from '../panchang/panchang';
+import type { PeriodKey } from '../panchang/periods';
+import type { ChoghadiyaKey, NakshatraKey, Quality, TithiKey, VaraKey } from '../panchang/tables';
+import type { GeoLocation } from '../riseSet';
+import { addDays, localToUtcMs, toLocalIso } from '../time';
+import { contains, intersect, normalize, splitAt, subtract, type Span } from './intervals';
+import { tithiNumbersInGroup } from './tables';
+
+/** Periods the planner can prefer (score) — never required. */
+export const PREFERRABLE_PERIODS = ['abhijit-muhurta', 'vijaya-muhurta', 'brahma-muhurta'] as const satisfies readonly PeriodKey[];
+export type PreferrablePeriod = (typeof PREFERRABLE_PERIODS)[number];
+
+export interface MuhuratCriteria {
+  /** Periods excluded outright. */
+  avoidPeriods: PeriodKey[];
+  /** Choghadiya qualities allowed; an empty list means no Choghadiya restriction. */
+  choghadiyaQualities: Quality[];
+  /** Local clock window on every civil day, "HH:MM"; end ≤ start crosses midnight. null = any time. */
+  localTimeWindow: { start: string; end: string } | null;
+  /** Tithi numbers 1–30 to exclude. */
+  excludeTithis: number[];
+  /** If non-empty, only these nakshatras are allowed. */
+  includeNakshatras: NakshatraKey[];
+  excludeNakshatras: NakshatraKey[];
+  /** Weekdays (of the sunrise-to-sunrise Hindu day) to skip. */
+  excludeWeekdays: VaraKey[];
+  /** Periods that add to a window's score when overlapped. */
+  preferPeriods: PreferrablePeriod[];
+  /** Shortest continuous window to report. */
+  minDurationMinutes: number;
+}
+
+export const DEFAULT_CRITERIA: MuhuratCriteria = {
+  avoidPeriods: ['rahu-kaal', 'yamaganda', 'gulika-kaal', 'dur-muhurtam'],
+  choghadiyaQualities: ['auspicious'],
+  localTimeWindow: { start: '06:00', end: '21:00' },
+  // Rikta tithis and Amavasya: the most widely stated general rule for beginnings.
+  excludeTithis: [...tithiNumbersInGroup('rikta'), 30],
+  includeNakshatras: [],
+  excludeNakshatras: [],
+  excludeWeekdays: [],
+  preferPeriods: ['abhijit-muhurta'],
+  minDurationMinutes: 30,
+};
+
+export type MuhuratFactor = { kind: 'period'; key: PreferrablePeriod } | { kind: 'choghadiya'; key: ChoghadiyaKey; quality: Quality };
+
+/** A stretch with uniform Panchang attributes. */
+export interface MuhuratSegment {
+  start: string;
+  end: string;
+  choghadiya: { key: ChoghadiyaKey; quality: Quality } | null;
+  tithi: { key: TithiKey; number: number; paksha: 'shukla' | 'krishna' };
+  nakshatra: NakshatraKey;
+  /** Preferred features present throughout the segment. */
+  factors: MuhuratFactor[];
+  /** 1 per preferred period overlapped + 1 for an auspicious Choghadiya. */
+  score: number;
+}
+
+/** A maximal continuous stretch that satisfies every criterion. */
+export interface MuhuratWindow {
+  /** Hindu day (sunrise-based) the window belongs to. */
+  date: string;
+  vara: VaraKey;
+  start: string;
+  end: string;
+  durationMinutes: number;
+  segments: MuhuratSegment[];
+  bestScore: number;
+}
+
+export interface MuhuratInput {
+  startDate: string;
+  days: number;
+  location: GeoLocation;
+  timeZone: string;
+  criteria?: Partial<MuhuratCriteria>;
+  options?: PanchangOptions;
+}
+
+export interface MuhuratResult {
+  windows: MuhuratWindow[];
+  criteria: MuhuratCriteria;
+  /** Days with no sunrise (polar) or excluded by weekday, with the reason. */
+  skippedDays: Array<{ date: string; reason: 'no-sunrise' | 'weekday-excluded' }>;
+  method: {
+    /** Keys of the documented rules applied (display text lives in @astro-guru/i18n under muhurat.rule.*). */
+    rules: MuhuratRuleKey[];
+    /** Score = preferred periods overlapped + 1 for an auspicious Choghadiya; ranks, never predicts. */
+    scoring: 'preferred-count';
+    panchang: Panchang['method'] | null;
+  };
+}
+
+/**
+ * hindu-day: search runs sunrise to next sunrise in the place's zone.
+ * period-tables: avoided periods use the daily Panchang's traditional tables.
+ * choghadiya-table: Amrit/Shubh/Labh auspicious, Char neutral, Udveg/Rog/Kaal inauspicious.
+ * abhijit-wednesday: Abhijit is not credited on Wednesdays.
+ * exact-transitions: tithi/nakshatra filters use the exact change instants.
+ */
+export const MUHURAT_RULES = ['hindu-day', 'period-tables', 'choghadiya-table', 'abhijit-wednesday', 'exact-transitions'] as const;
+export type MuhuratRuleKey = (typeof MUHURAT_RULES)[number];
+
+export const MAX_SEARCH_DAYS = 62;
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function ms(iso: string): number {
+  return Date.parse(iso);
+}
+
+function spansOf<T extends { start: string; end: string }>(items: T[], keep: (x: T) => boolean = () => true): Span[] {
+  return items.filter(keep).map((x) => ({ start: ms(x.start), end: ms(x.end) }));
+}
+
+/** The local clock window on each civil date that overlaps [from, to). */
+function clockWindows(window: { start: string; end: string }, from: number, to: number, timeZone: string, firstDate: string): Span[] {
+  const out: Span[] = [];
+  // Civil dates from the day before the Hindu day through two days after cover any overlap.
+  for (let i = -1; i <= 2; i++) {
+    const d = addDays(firstDate, i);
+    const start = localToUtcMs(d, window.start, timeZone);
+    const end = window.end <= window.start ? localToUtcMs(addDays(d, 1), window.end, timeZone) : localToUtcMs(d, window.end, timeZone);
+    if (end > from && start < to) out.push({ start, end });
+  }
+  return out;
+}
+
+function validate(c: MuhuratCriteria, input: MuhuratInput) {
+  if (!Number.isInteger(input.days) || input.days < 1 || input.days > MAX_SEARCH_DAYS) {
+    throw new RangeError(`days must be an integer from 1 to ${MAX_SEARCH_DAYS}`);
+  }
+  if (c.localTimeWindow && (!TIME_RE.test(c.localTimeWindow.start) || !TIME_RE.test(c.localTimeWindow.end))) {
+    throw new RangeError('localTimeWindow times must be HH:MM');
+  }
+  if (c.excludeTithis.some((n) => !Number.isInteger(n) || n < 1 || n > 30)) throw new RangeError('excludeTithis must be numbers 1–30');
+  if (!(c.minDurationMinutes >= 1 && c.minDurationMinutes <= 24 * 60)) throw new RangeError('minDurationMinutes must be 1–1440');
+}
+
+/**
+ * Searches consecutive Hindu days for windows that satisfy every criterion.
+ * Hard criteria remove time; preferences only score what remains. Every
+ * window carries the attributes that justify it, so the result can be
+ * explained line by line.
+ */
+export function findMuhurat(input: MuhuratInput): MuhuratResult {
+  const criteria: MuhuratCriteria = { ...DEFAULT_CRITERIA, ...input.criteria };
+  validate(criteria, input);
+  const windows: MuhuratWindow[] = [];
+  const skippedDays: MuhuratResult['skippedDays'] = [];
+  let panchangMethod: Panchang['method'] | null = null;
+  const allQualities = criteria.choghadiyaQualities.length === 0 || criteria.choghadiyaQualities.length === 3;
+
+  for (let i = 0; i < input.days; i++) {
+    const date = addDays(input.startDate, i);
+    const p = computePanchang({ date, location: input.location, timeZone: input.timeZone, options: input.options });
+    panchangMethod ??= p.method;
+    if (!p.sun.sunrise || !p.sun.nextSunrise) {
+      skippedDays.push({ date, reason: 'no-sunrise' });
+      continue;
+    }
+    if (criteria.excludeWeekdays.includes(p.vara.key)) {
+      skippedDays.push({ date, reason: 'weekday-excluded' });
+      continue;
+    }
+    const day: Span = { start: ms(p.sun.sunrise), end: ms(p.sun.nextSunrise) };
+    let allowed: Span[] = [day];
+
+    if (!allQualities) allowed = intersect(allowed, spansOf(p.choghadiya, (c) => criteria.choghadiyaQualities.includes(c.quality)));
+    allowed = subtract(allowed, spansOf(p.periods, (x) => criteria.avoidPeriods.includes(x.key)));
+    if (criteria.localTimeWindow) allowed = intersect(allowed, clockWindows(criteria.localTimeWindow, day.start, day.end, input.timeZone, date));
+    if (criteria.excludeTithis.length) allowed = subtract(allowed, spansOf(p.tithi, (x) => criteria.excludeTithis.includes(x.number)));
+    if (criteria.includeNakshatras.length) allowed = intersect(allowed, spansOf(p.nakshatra, (x) => criteria.includeNakshatras.includes(x.key)));
+    if (criteria.excludeNakshatras.length) allowed = subtract(allowed, spansOf(p.nakshatra, (x) => criteria.excludeNakshatras.includes(x.key)));
+    allowed = normalize(allowed);
+    if (allowed.length === 0) continue;
+
+    const preferred = p.periods.filter(
+      (x) => (criteria.preferPeriods as string[]).includes(x.key) && x.note !== 'not-observed-on-wednesday',
+    );
+    const boundaries = [p.choghadiya, preferred, p.tithi, p.nakshatra].flatMap((list) => list.flatMap((x) => [ms(x.start), ms(x.end)]));
+
+    for (const run of allowed) {
+      if (run.end - run.start < criteria.minDurationMinutes * 60_000) continue;
+      const segments = splitAt([run], boundaries).map((s): MuhuratSegment => {
+        const mid = (s.start + s.end) / 2;
+        const ch = p.choghadiya.find((c) => contains({ start: ms(c.start), end: ms(c.end) }, mid)) ?? null;
+        const t = p.tithi.find((x) => contains({ start: ms(x.start), end: ms(x.end) }, mid)) ?? p.tithi[0]!;
+        const n = p.nakshatra.find((x) => contains({ start: ms(x.start), end: ms(x.end) }, mid)) ?? p.nakshatra[0]!;
+        const factors: MuhuratFactor[] = preferred
+          .filter((x) => contains({ start: ms(x.start), end: ms(x.end) }, mid))
+          .map((x) => ({ kind: 'period', key: x.key as PreferrablePeriod }));
+        if (ch?.quality === 'auspicious') factors.push({ kind: 'choghadiya', key: ch.key, quality: ch.quality });
+        return {
+          start: toLocalIso(s.start, input.timeZone),
+          end: toLocalIso(s.end, input.timeZone),
+          choghadiya: ch ? { key: ch.key, quality: ch.quality } : null,
+          tithi: { key: t.key, number: t.number, paksha: t.paksha },
+          nakshatra: n.key,
+          factors,
+          score: factors.length,
+        };
+      });
+      windows.push({
+        date,
+        vara: p.vara.key,
+        start: toLocalIso(run.start, input.timeZone),
+        end: toLocalIso(run.end, input.timeZone),
+        durationMinutes: Math.round((run.end - run.start) / 60_000),
+        segments,
+        bestScore: Math.max(...segments.map((s) => s.score)),
+      });
+    }
+  }
+
+  return {
+    windows,
+    criteria,
+    skippedDays,
+    method: {
+      rules: [...MUHURAT_RULES],
+      scoring: 'preferred-count',
+      panchang: panchangMethod,
+    },
+  };
+}
+
+/** Windows ordered best first (score, then length, then earliest). */
+export function rankWindows(windows: MuhuratWindow[]): MuhuratWindow[] {
+  return [...windows].sort((a, b) => b.bestScore - a.bestScore || b.durationMinutes - a.durationMinutes || a.start.localeCompare(b.start));
+}
