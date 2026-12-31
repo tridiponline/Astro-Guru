@@ -78,6 +78,8 @@ export const PreferencesSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']),
   /** Notifications that would fire inside this local window are skipped. */
   quietHours: z.object({ start: TimeOfDaySchema, end: TimeOfDaySchema }).nullable(),
+  /** Kundli drawing style. Added after version 1 shipped, so it has a default. */
+  chartStyle: z.enum(['north', 'south']).default('north'),
 });
 export type Preferences = z.infer<typeof PreferencesSchema>;
 
@@ -148,6 +150,7 @@ export function defaultPreferences(): Preferences {
     timeFormat: '12h',
     theme: 'system',
     quietHours: { start: '22:00', end: '06:00' },
+    chartStyle: 'north',
   };
 }
 

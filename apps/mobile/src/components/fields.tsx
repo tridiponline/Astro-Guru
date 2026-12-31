@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { font, minTouchTarget, radius, space, useColors } from '@/lib/theme';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -29,6 +29,33 @@ export function TimeField({ label, value, onChange }: { label: string; value: st
         keyboardType="numbers-and-punctuation"
         maxLength={5}
         style={[styles.input, { borderColor: TIME_RE.test(text) ? c.border : c.inauspicious, color: c.text, backgroundColor: c.surface }]}
+      />
+    </View>
+  );
+}
+
+/** Labelled single-line text field; validation is left to the form. */
+export function TextField({ label, hint, value, onChange, invalid, ...rest }: Omit<TextInputProps, 'value' | 'onChange' | 'onChangeText'> & {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (v: string) => void;
+  invalid?: boolean;
+}) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space[1] }}>
+      <Text style={{ color: c.text, fontWeight: '600' }}>{label}</Text>
+      {hint ? <Text style={{ color: c.textMuted, fontSize: font.size.sm }}>{hint}</Text> : null}
+      <TextInput
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        aria-invalid={invalid || undefined}
+        value={value}
+        onChangeText={onChange}
+        placeholderTextColor={c.textMuted}
+        style={[styles.input, { borderColor: invalid ? c.inauspicious : c.border, color: c.text, backgroundColor: c.surface }]}
+        {...rest}
       />
     </View>
   );
@@ -81,15 +108,18 @@ export function ChipGroup({ label, children }: { label: string; children: ReactN
 }
 
 /** Show/hide section with aria-expanded. */
-export function Disclosure({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Disclosure({ title, children, initiallyOpen = false, badge }: { title: string; children: ReactNode; initiallyOpen?: boolean; badge?: ReactNode }) {
+  const [open, setOpen] = useState(initiallyOpen);
   const c = useColors();
   return (
     <View style={{ gap: space[3] }}>
       <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={styles.disclosure}>
         <Text style={{ color: c.link, fontSize: font.size.md, fontWeight: '600' }}>
-          {open ? '▾' : '▸'} {title}
+          {/* The arrow is decorative; aria-expanded carries the state. */}
+          <Text aria-hidden>{open ? '▾' : '▸'} </Text>
+          {title}
         </Text>
+        {badge}
       </Pressable>
       {open ? children : null}
     </View>
@@ -101,5 +131,5 @@ const styles = StyleSheet.create({
   switchRow: { minHeight: minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: space[3] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   chip: { minHeight: minTouchTarget, justifyContent: 'center', paddingHorizontal: space[3], borderRadius: radius.pill, borderWidth: 1 },
-  disclosure: { minHeight: minTouchTarget, justifyContent: 'center' },
+  disclosure: { minHeight: minTouchTarget, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
 });

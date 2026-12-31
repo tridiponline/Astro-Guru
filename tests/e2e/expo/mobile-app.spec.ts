@@ -1,4 +1,7 @@
-import { expect, expectNoAxeViolations, seed, test } from '../fixtures';
+import type { Page } from '@playwright/test';
+import { ASHA, expect, expectNoAxeViolations, seed, test } from '../fixtures';
+
+const openTab = (page: Page, name: RegExp) => page.getByRole('tab', { name }).or(page.getByRole('link', { name })).first().click();
 
 /**
  * The Expo app's screens rendered through react-native-web. This checks the
@@ -36,15 +39,27 @@ test('onboarding, Today, Calendar and Settings', async ({ page, consoleErrors })
   await expect(page.getByRole('radio', { name: 'गहरी' })).toHaveAttribute('aria-checked', 'true');
 });
 
-for (const r of [{ tab: /Today/ }, { tab: /Calendar/ }, { tab: /About/ }]) {
+for (const r of [{ tab: /Today/ }, { tab: /Calendar/ }]) {
   test(`axe: ${r.tab.source} (dark)`, async ({ page }) => {
     await seed(page, { theme: 'dark' });
     await page.goto('/');
-    await page.getByRole('tab', { name: r.tab }).or(page.getByRole('link', { name: r.tab })).first().click();
+    await openTab(page, r.tab);
     await page.waitForLoadState('networkidle');
     await expectNoAxeViolations(page);
   });
 }
+
+test('About opens from Settings (five tabs fit a phone)', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page, { theme: 'dark' });
+  await page.goto('/');
+  await expect(page.getByRole('tab', { name: /About/ }).or(page.getByRole('link', { name: /^About$/ }))).toHaveCount(0);
+  await openTab(page, /Settings/);
+  await page.getByRole('link', { name: 'How Astro Guru calculates' }).click();
+  await expect(page).toHaveURL(/\/about$/);
+  await expect(page.getByRole('heading', { name: 'How Astro Guru calculates' })).toBeVisible();
+  await expectNoAxeViolations(page);
+});
 
 test('Muhurat planner finds and explains windows', async ({ page, consoleErrors }) => {
   void consoleErrors;
@@ -63,4 +78,59 @@ test('Muhurat planner finds and explains windows', async ({ page, consoleErrors 
   await expect(page.getByRole('heading', { name: 'Thu, 15 Jan, 2026 · 12:07 pm – 1:27 pm' })).toBeVisible();
   await expect(page.getByRole('heading', { name: /21 Jan/ })).toHaveCount(0);
   await expectNoAxeViolations(page);
+});
+
+test('Kundli: add a profile, read the chart and dasha, switch style', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page);
+  await page.goto('/');
+  await openTab(page, /Kundli/);
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByRole('alert')).toHaveText(/^Enter a name, a date of birth/);
+
+  await page.getByLabel('Name', { exact: true }).fill('Asha');
+  await page.getByLabel('Date of birth').fill('1990-08-15');
+  await page.getByLabel('Time of birth').fill('06:30');
+  await page.getByLabel('Search for a city').fill('Varanasi');
+  await page.getByRole('button', { name: /Varanasi/ }).click();
+  await page.getByRole('button', { name: 'Save profile' }).click();
+
+  // Same expected values as the web Kundli test (engine output for this fictional birth).
+  await expect(page.getByText('Born Wednesday, 15 August 1990 at 6:30 am, Varanasi, Uttar Pradesh')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Rashi chart (D1), North Indian style. The positions table lists the same placements.' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Navamsa chart \(D9\)/ })).toBeVisible();
+  await expect(page.getByText('Simha (Leo) · 10°21′59.17″')).toBeVisible();
+  await expect(page.getByText('Vrishabha (Taurus) · 16°33′10.63″')).toBeVisible();
+  await expect(page.getByText('Rohini (2) · House 10 · Navamsa: Vrishabha (Taurus)')).toBeVisible();
+  await expect(page.getByText('At birth the Moon was in Rohini; 5 y 1 m of the Moon (Chandra) period remained.')).toBeVisible();
+  // The current mahadasha (clock fixed at 15 January 2026) starts open.
+  const jupiter = page.getByRole('button', { name: /^Jupiter \(Guru\) · Mon, 14 Sept, 2020 – Sun, 14 Sept, 2036/ });
+  await expect(jupiter).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('Fri, 16 May, 2025 – Sun, 22 Aug, 2027')).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await page.getByRole('radio', { name: 'South Indian' }).click();
+  await expect(page.getByRole('img', { name: /^Rashi chart \(D1\), South Indian style/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'South Indian' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText('Born Wednesday, 15 August 1990 at 6:30 am, Varanasi, Uttar Pradesh')).toBeVisible();
+});
+
+test('Kundli: unknown birth time and deleting a profile (dark)', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page, { theme: 'dark' }, [ASHA, { ...ASHA, id: 'ravi', name: 'Ravi', birth: { ...ASHA.birth!, time: null, timeAccuracy: 'unknown' } }]);
+  await page.goto('/');
+  await openTab(page, /Kundli/);
+  await page.getByRole('radio', { name: 'Ravi' }).click();
+  await expect(page.getByText('Born Wednesday, 15 August 1990 (time not known), Varanasi, Uttar Pradesh')).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Moon chart \(Chandra lagna\)/ })).toBeVisible();
+  await expect(page.getByText('Rohini → Mrigashira', { exact: true })).toBeVisible();
+  await expect(page.getByText('Vimshottari dasha')).toHaveCount(0);
+  await expectNoAxeViolations(page);
+
+  await page.getByRole('button', { name: 'Delete profile' }).click();
+  await expect(page.getByText('Delete Ravi and their birth details from this device?')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('Born Wednesday, 15 August 1990 at 6:30 am, Varanasi, Uttar Pradesh')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Ravi' })).toHaveCount(0);
 });

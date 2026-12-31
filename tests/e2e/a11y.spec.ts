@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
-import { expectNoAxeViolations, seed, test, expect } from './fixtures';
+import { ASHA, expectNoAxeViolations, seed, test, expect, type SeedProfile } from './fixtures';
 
-const ROUTES: Array<{ path: string; ready: string; act?: (page: Page) => Promise<void> }> = [
+const ROUTES: Array<{ path: string; ready: string; profiles?: SeedProfile[]; act?: (page: Page) => Promise<void> }> = [
   { path: '/', ready: 'table' },
   { path: '/calendar', ready: 'table.month' },
   { path: '/settings', ready: '#data' },
@@ -16,14 +16,18 @@ const ROUTES: Array<{ path: string; ready: string; act?: (page: Page) => Promise
       await page.locator('.muhurat-window').first().waitFor();
     },
   },
+  // The empty state is the profile form; with a profile, scan the charts and the open dasha periods.
+  { path: '/kundli', ready: 'form' },
+  { path: '/kundli', ready: 'figure', profiles: [ASHA] },
 ];
 
 for (const theme of ['light', 'dark'] as const) {
   for (const language of ['en', 'hi'] as const) {
     for (const r of ROUTES) {
-      test(`axe: ${r.path} (${theme}, ${language}) @mobile`, async ({ page, consoleErrors }) => {
+      const label = r.profiles ? `${r.path} with a profile` : r.path;
+      test(`axe: ${label} (${theme}, ${language}) @mobile`, async ({ page, consoleErrors }) => {
         void consoleErrors;
-        await seed(page, { theme, language });
+        await seed(page, { theme, language }, r.profiles);
         await page.goto(r.path);
         await page.locator(r.ready).first().waitFor();
         await r.act?.(page);

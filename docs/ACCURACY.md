@@ -57,7 +57,12 @@ rounded to the minute in the UI.
   (checked against its classical statement for all 108 padas) and the
   Vimshottari periods are definitions. The dasha year length is a convention
   (Julian 365.25 days by default; tropical and 360-day savana years are
-  options) and is named in every result.
+  options) and is named in every result. A local birth time that clocks
+  skipped (spring forward) is read with the offset in force just before the
+  change; a time that happened twice (fall back) uses the earlier
+  occurrence. Both cases are flagged to the user. Without a birth time,
+  positions are for local noon and the Moon (about 13° a day) is shown only
+  as the nakshatras and signs it passed through that day.
 - **Traditional tables** (Rahu Kaal order, Choghadiya, Dur Muhurtam, Hora)
   are conventions. Their encoding is unit-tested against the published
   tables; see `packages/astrology-engine/src/panchang/tables.ts` for sources.

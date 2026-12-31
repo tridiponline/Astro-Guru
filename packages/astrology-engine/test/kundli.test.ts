@@ -177,6 +177,9 @@ describe('computeKundli', () => {
     expect(k.moonDayRange!.nakshatras).toContain(k.grahas.find((g) => g.graha === 'moon')!.nakshatra);
     expect(k.moonDayRange!.nakshatras.length).toBeGreaterThanOrEqual(1);
     expect(k.moonDayRange!.nakshatras.length).toBeLessThanOrEqual(3);
+    // The Moon chart (Chandra lagna) needs no birth time.
+    expect(k.chandra.houses[0]!.rashi).toBe(k.grahas.find((g) => g.graha === 'moon')!.rashi);
+    expect(k.chandra.houses[0]!.grahas).toContain('moon');
   });
 
   it('flags a birth time a few minutes from an ascendant sign change', () => {
@@ -198,8 +201,15 @@ describe('computeKundli', () => {
   it('flags local times skipped or repeated by daylight-saving changes', () => {
     const ny = { ...base, timeZone: 'America/New_York', location: { latitude: 40.7128, longitude: -74.006 } };
     expect(computeKundli({ ...ny, date: '2026-03-08', time: '02:30' }).warnings).toContain('nonexistent-local-time');
-    expect(computeKundli({ ...ny, date: '2026-11-01', time: '01:30' }).warnings).toContain('ambiguous-local-time');
+    const repeated = computeKundli({ ...ny, date: '2026-11-01', time: '01:30' });
+    expect(repeated.warnings).toContain('ambiguous-local-time');
+    expect(repeated.birth.utc).toBe('2026-11-01T05:30:00Z'); // the earlier occurrence, 01:30 EDT
+    expect(computeKundli({ ...ny, date: '2026-03-08', time: '02:30' }).birth.utc).toBe('2026-03-08T07:30:00Z'); // read on EST
     expect(computeKundli({ ...ny, date: '2026-07-01', time: '01:30' }).warnings).toEqual([]);
+    // Southern hemisphere: Sydney's clocks go back from 03:00 AEDT to 02:00 AEST on 5 April 2026.
+    const sydney = computeKundli({ ...base, timeZone: 'Australia/Sydney', location: { latitude: -33.8688, longitude: 151.2093 }, date: '2026-04-05', time: '02:30' });
+    expect(sydney.warnings).toContain('ambiguous-local-time');
+    expect(sydney.birth.utc).toBe('2026-04-04T15:30:00Z');
   });
 
   it('uses historical offsets from the time-zone database (India +06:30 war time, 1943)', () => {

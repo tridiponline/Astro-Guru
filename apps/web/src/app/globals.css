@@ -559,3 +559,54 @@ details > summary {
   font-size: var(--ag-font-size-lg);
   font-variant-numeric: tabular-nums;
 }
+
+/* Kundli charts */
+.charts {
+  display: grid;
+  gap: var(--ag-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+.chart {
+  margin: 0;
+}
+.chart__svg {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+}
+.chart__frame {
+  fill: var(--ag-color-surface);
+  stroke: var(--ag-color-text-muted);
+  stroke-width: 1.5;
+}
+.chart__cell polygon {
+  fill: transparent;
+  stroke: var(--ag-color-text-muted);
+  stroke-width: 1.5;
+}
+.chart__cell--first polygon {
+  fill: var(--ag-color-accent-soft);
+}
+.chart__number {
+  font-size: 12px;
+  fill: var(--ag-color-text-muted);
+}
+.chart__cell--first .chart__number,
+.chart__cell--first .chart__labels {
+  fill: var(--ag-color-on-accent-soft);
+}
+.chart__labels {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--ag-color-text);
+}
+.chart__title {
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--ag-color-text-muted);
+}
+.disclosure > summary .badge,
+th .badge {
+  margin-inline-start: var(--ag-space-2);
+}

@@ -4,3 +4,4 @@ export * from './store';
 export * from './notifications';
 export * from './ics';
 export * from './muhurat';
+export * from './kundli';

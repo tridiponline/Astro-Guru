@@ -65,6 +65,13 @@ export function formatTime(iso: string, opts: TimeFormatOptions): string {
   }).format(new Date(iso));
 }
 
+/** A wall-clock time ("HH:MM") with no instant or zone, e.g. a birth time: "6:30 am" / "06:30". */
+export function formatClockTime(hhmm: string, locale: Locale, hour12: boolean): string {
+  return new Intl.DateTimeFormat(INTL_TAGS[locale], { hour: 'numeric', minute: '2-digit', hour12, timeZone: 'UTC' }).format(
+    new Date(`2000-01-01T${hhmm.slice(0, 5)}:00Z`),
+  );
+}
+
 /** Long civil date, e.g. "Thursday, 15 January 2026", for a YYYY-MM-DD string. */
 export function formatCivilDate(date: string, locale: Locale, style: 'long' | 'medium' = 'long'): string {
   const d = new Date(`${date}T12:00:00Z`);

@@ -18,10 +18,21 @@ function loadCatalog(): Promise<CatalogModule> {
  * City search plus "use my location" (nearest catalog city, keeping the
  * device's exact coordinates). Coordinates never leave the device.
  */
-export function PlacePicker({ onSelect, autoFocus = false }: { onSelect: (place: Place) => void; autoFocus?: boolean }) {
+export function PlacePicker({
+  onSelect,
+  autoFocus = false,
+  allowLocate = true,
+  initialQuery = '',
+}: {
+  onSelect: (place: Place) => void;
+  autoFocus?: boolean;
+  /** Offer "use my location" (not for a birth place, which is rarely where the user is). */
+  allowLocate?: boolean;
+  initialQuery?: string;
+}) {
   const t = useT();
   const c = useColors();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<City[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -104,7 +115,7 @@ export function PlacePicker({ onSelect, autoFocus = false }: { onSelect: (place:
           ))}
         </View>
       )}
-      <Button label={`⌖ ${t('ui.useMyLocation')}`} onPress={() => void locate()} disabled={busy} />
+      {allowLocate ? <Button label={`⌖ ${t('ui.useMyLocation')}`} onPress={() => void locate()} disabled={busy} /> : null}
       {status ? (
         <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted, fontSize: font.size.sm }}>
           {status}

@@ -89,14 +89,16 @@ export interface VimshottariDasha {
   mahadashas: DashaPeriod[];
 }
 
-export type KundliWarning =
-  | 'birth-time-unknown'
-  | 'birth-time-approximate'
-  | 'ascendant-sign-sensitive'
-  | 'moon-nakshatra-sensitive'
-  | 'nonexistent-local-time'
-  | 'ambiguous-local-time'
-  | 'high-latitude';
+export const KUNDLI_WARNINGS = [
+  'birth-time-unknown',
+  'birth-time-approximate',
+  'ascendant-sign-sensitive',
+  'moon-nakshatra-sensitive',
+  'nonexistent-local-time',
+  'ambiguous-local-time',
+  'high-latitude',
+] as const;
+export type KundliWarning = (typeof KUNDLI_WARNINGS)[number];
 
 export interface Kundli {
   birth: {
@@ -115,6 +117,8 @@ export interface Kundli {
   /** Whole-sign houses; null without a birth time. */
   houses: KundliHouse[] | null;
   navamsa: { ascendant: RashiKey | null; houses: KundliHouse[] | null };
+  /** Whole-sign houses counted from the Moon's sign (Chandra lagna); available even without a birth time. */
+  chandra: { rashi: RashiKey; houses: KundliHouse[] };
   dasha: VimshottariDasha | null;
   /** Signs and nakshatras the Moon passes through during the birth date (shown when the time is unknown). */
   moonDayRange: { rashis: RashiKey[]; nakshatras: NakshatraKey[] } | null;
@@ -199,18 +203,22 @@ export function vimshottariDasha(moonLongitude: number, birthMs: number, timeZon
   };
 }
 
-/** Wall-clock checks: a time skipped by a DST change, or one that occurs twice. */
-function localTimeWarnings(ms: number, date: string, time: string, timeZone: string): KundliWarning[] {
+/**
+ * Local birth time to an instant. A time skipped by a daylight-saving change
+ * is read with the offset in force just before the change; a time that
+ * occurred twice resolves to the earlier occurrence. Both cases are flagged.
+ */
+function resolveLocalTime(date: string, time: string, timeZone: string): { ms: number; warning: KundliWarning | null } {
+  const ms = localToUtcMs(date, time, timeZone);
   const wall = (t: number) => DateTime.fromMillis(t, { zone: timeZone }).toFormat(time.length > 5 ? 'yyyy-LL-dd HH:mm:ss' : 'yyyy-LL-dd HH:mm');
   const wanted = `${date} ${time}`;
-  if (wall(ms) !== wanted) return ['nonexistent-local-time'];
-  const before = offsetMinutes(ms - 3 * 3_600_000, timeZone);
-  const after = offsetMinutes(ms + 3 * 3_600_000, timeZone);
-  for (const off of [before, after]) {
-    const alt = ms + (offsetMinutes(ms, timeZone) - off) * 60_000;
-    if (alt !== ms && wall(alt) === wanted) return ['ambiguous-local-time'];
+  if (wall(ms) !== wanted) return { ms, warning: 'nonexistent-local-time' };
+  const candidates = [ms];
+  for (const near of [ms - 3 * 3_600_000, ms + 3 * 3_600_000]) {
+    const alt = ms + (offsetMinutes(ms, timeZone) - offsetMinutes(near, timeZone)) * 60_000;
+    if (alt !== ms && wall(alt) === wanted) candidates.push(alt);
   }
-  return [];
+  return candidates.length > 1 ? { ms: Math.min(...candidates), warning: 'ambiguous-local-time' } : { ms, warning: null };
 }
 
 function siderealGraha(graha: Graha, ms: number, system: AyanamsaSystem, nodeType: NodeType): { longitude: number; speed: number } {
@@ -241,12 +249,16 @@ export function computeKundli(input: KundliInput): Kundli {
   const dashaYear = input.options?.dashaYear ?? 'julian';
 
   const timeKnown = input.time !== null;
-  const ms = localToUtcMs(input.date, input.time ?? '12:00', input.timeZone);
   const warnings: KundliWarning[] = [];
-  if (!timeKnown) warnings.push('birth-time-unknown');
-  else {
+  let ms: number;
+  if (input.time === null) {
+    ms = localToUtcMs(input.date, '12:00', input.timeZone);
+    warnings.push('birth-time-unknown');
+  } else {
+    const resolved = resolveLocalTime(input.date, input.time, input.timeZone);
+    ms = resolved.ms;
     if (input.timeAccuracy === 'approximate') warnings.push('birth-time-approximate');
-    warnings.push(...localTimeWarnings(ms, input.date, input.time!, input.timeZone));
+    if (resolved.warning) warnings.push(resolved.warning);
   }
   if (Math.abs(latitude) > 66) warnings.push('high-latitude');
 
@@ -307,6 +319,7 @@ export function computeKundli(input: KundliInput): Kundli {
       ascendant: d9Ascendant,
       houses: d9Ascendant ? wholeSignHouses(d9Ascendant, grahas.map((g) => ({ graha: g.graha, rashi: g.navamsa }))) : null,
     },
+    chandra: { rashi: moon.rashi, houses: wholeSignHouses(moon.rashi, grahas) },
     dasha: timeKnown ? vimshottariDasha(moon.longitude, ms, input.timeZone, dashaYear) : null,
     moonDayRange,
     warnings,
@@ -323,7 +336,7 @@ export function computeKundli(input: KundliInput): Kundli {
         'Houses: whole-sign; the ascendant’s sign is the 1st house.',
         'Navamsa: each sign in nine parts of 3°20′, counted per Brihat Parashara Hora Shastra.',
         'Vimshottari: 120 years in the order Ketu, Venus, Sun, Moon, Mars, Rahu, Jupiter, Saturn, Mercury; the first period is set by the Moon’s nakshatra.',
-        'Birth time is converted to UTC with the IANA time-zone database’s historical offsets.',
+        'Birth time is converted to UTC with the IANA time-zone database’s historical offsets; a clock time repeated by a daylight-saving change is taken as its earlier occurrence.',
       ],
     },
   };

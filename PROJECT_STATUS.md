@@ -32,15 +32,17 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   highlight, method disclosure), Calendar (month grid, observance markers,
   ICS export), Settings (preferences, reminders, export/import/delete),
   About (method, accuracy, privacy, glossary) and a Muhurat planner (filters,
-  results by date or score, each window explained part by part). Kundli and
-  Companion are hidden from the navigation until built.
+  results by date or score, each window explained part by part) and Kundli
+  (birth profiles on the device, North/South Indian D1 and D9 charts,
+  positions, houses, Vimshottari dasha). The Companion is hidden from the
+  navigation until built.
 - **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Muhurat,
-  Settings and About tabs on the same engine, domain store and strings as web; on-device
+  Kundli and Settings tabs (About opens from Settings) on the same engine, domain store and strings as web; on-device
   storage (expo-sqlite `localStorage` polyfill), local reminders
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 63 Playwright tests against production builds of the
+- **E2E** (`tests/e2e`): 87 Playwright tests against production builds of the
   web app and the Expo web export, including axe WCAG 2.2 AA scans of every
   route in light/dark and English/Hindi, on desktop and Pixel 7 viewports.
 
@@ -64,7 +66,7 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
 5. ~~Web Calendar, Settings, About~~; ~~mobile screens~~; web and mobile
    sign-in/sync UI; device verification of the mobile app (MOB-06)
 6. ~~Muhurat planner~~ (engine, web, mobile, API)
-7. Kundli (engine done; profiles and chart screens next)
+7. ~~Kundli~~ (engine, web, mobile; no API endpoint, so birth details stay on the device)
 8. AI companion
 9. Visual regression snapshots; mobile E2E
 
@@ -77,6 +79,9 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
 - Hindi strings need review by a native speaker.
 - Only the Lahiri ayanamsa is implemented.
 - Festival rules (Ekadashi etc.) not yet implemented.
+- Kundli shows whole-sign houses, D1 and D9 only; other house systems,
+  divisional charts, yogas and combustion need cited tables (KUN-02). The
+  dasha year (Julian 365.25 days) is not yet a user setting.
 - Muhurat applies generic filters only; ceremony-specific rules (marriage,
   griha pravesh…) are not implemented (MUH-02) and the screens say so.
 - API rate limiting is in-process memory; replace before scaling out.

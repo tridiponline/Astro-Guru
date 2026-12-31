@@ -5,6 +5,7 @@ import {
   KARANA_KEYS,
   LUNAR_MONTH_KEYS,
   MUHURAT_RULES,
+  KUNDLI_WARNINGS,
   NAKSHATRA_KEYS,
   PERIOD_KEYS,
   RASHI_KEYS,
@@ -13,7 +14,7 @@ import {
   VARA_KEYS,
   YOGA_KEYS,
 } from '@astro-guru/astrology-engine';
-import { createI18n, en, formatDuration, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
+import { createI18n, en, formatClockTime, formatDuration, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
 
 function leaves(obj: unknown, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
@@ -53,6 +54,8 @@ describe('locale catalogs', () => {
       ['period', PERIOD_KEYS],
       ['choghadiya', CHOGHADIYA_KEYS],
       ['muhurat.rule', MUHURAT_RULES],
+      ['grahaShort', GRAHAS],
+      ['kundli.warning', KUNDLI_WARNINGS],
       ['paksha', ['shukla', 'krishna']],
       ['quality', ['auspicious', 'neutral', 'inauspicious']],
       ['ayana', ['uttarayana', 'dakshinayana']],
@@ -118,6 +121,14 @@ describe('lookup and formatting', () => {
     expect(formatRangeOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', opts)).toBe('00:20 – 01:30 (next day)');
     expect(formatRangeOnDay('2026-01-14T23:50:00+05:30', '2026-01-15T00:40:00+05:30', '2026-01-15', opts)).toBe('23:50 (previous day) – 00:40');
     expect(formatRangeOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', { ...opts, locale: 'hi' })).toBe('00:20 – 01:30 (अगले दिन)');
+  });
+});
+
+describe('formatClockTime', () => {
+  it('formats a wall-clock time without shifting it by any zone', () => {
+    expect(formatClockTime('06:30', 'en', true)).toBe('6:30 am');
+    expect(formatClockTime('18:05:30', 'en', false)).toBe('18:05');
+    expect(formatClockTime('00:15', 'en', true)).toBe('12:15 am');
   });
 });
 

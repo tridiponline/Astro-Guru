@@ -16,14 +16,33 @@ export const VARANASI = {
   geonameId: 1253405,
 };
 
-type Prefs = Partial<{ language: 'en' | 'hi'; theme: 'system' | 'light' | 'dark'; timeFormat: '12h' | '24h'; place: typeof VARANASI | null }>;
+type Prefs = Partial<{
+  language: 'en' | 'hi';
+  theme: 'system' | 'light' | 'dark';
+  timeFormat: '12h' | '24h';
+  place: typeof VARANASI | null;
+  chartStyle: 'north' | 'south';
+}>;
+
+type Birth = { date: string; time: string | null; timeAccuracy: 'exact' | 'approximate' | 'unknown'; place: typeof VARANASI };
+export type SeedProfile = { id: string; name: string; relation: 'self' | 'family' | 'friend' | 'other'; birth: Birth | null; createdAt: string; updatedAt: string };
+
+/** A fictional person used by the Kundli tests (expected values come from the engine). */
+export const ASHA: SeedProfile = {
+  id: 'asha',
+  name: 'Asha',
+  relation: 'self',
+  birth: { date: '1990-08-15', time: '06:30', timeAccuracy: 'exact', place: VARANASI },
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
 
 /** A stored app document (schema version 1) as the web app would save it. */
-export function appData(prefs: Prefs = {}) {
+export function appData(prefs: Prefs = {}, profiles: SeedProfile[] = []) {
   return {
     schemaVersion: 1,
-    profiles: [],
-    activeProfileId: null,
+    profiles,
+    activeProfileId: profiles[0]?.id ?? null,
     preferences: {
       language: 'en',
       place: VARANASI,
@@ -33,6 +52,7 @@ export function appData(prefs: Prefs = {}) {
       timeFormat: '12h',
       theme: 'light',
       quietHours: { start: '22:00', end: '06:00' },
+      chartStyle: 'north',
       ...prefs,
     },
     notificationRules: [],
@@ -40,7 +60,7 @@ export function appData(prefs: Prefs = {}) {
 }
 
 /** Seeds local storage once per test (not on every navigation, so reloads see saved changes). */
-export async function seed(page: Page, prefs: Prefs = {}) {
+export async function seed(page: Page, prefs: Prefs = {}, profiles: SeedProfile[] = []) {
   await page.addInitScript(
     ([key, value]) => {
       if (!sessionStorage.getItem('e2e-seeded')) {
@@ -48,7 +68,7 @@ export async function seed(page: Page, prefs: Prefs = {}) {
         sessionStorage.setItem('e2e-seeded', '1');
       }
     },
-    [STORAGE_KEY, JSON.stringify(appData(prefs))] as const,
+    [STORAGE_KEY, JSON.stringify(appData(prefs, profiles))] as const,
   );
 }
 

@@ -18,11 +18,23 @@ function loadCatalog(): Promise<CatalogModule> {
  * "use my location", which maps device coordinates to the nearest catalog
  * city. Coordinates never leave the browser.
  */
-export function PlacePicker({ onSelect, autoFocus = false }: { onSelect: (place: Place) => void; autoFocus?: boolean }) {
+export function PlacePicker({
+  onSelect,
+  autoFocus = false,
+  allowLocate = true,
+  initialQuery = '',
+}: {
+  onSelect: (place: Place) => void;
+  autoFocus?: boolean;
+  /** Offer "Use my location" (not for a birth place). */
+  allowLocate?: boolean;
+  /** Text shown in the field before the user types, e.g. the saved place. */
+  initialQuery?: string;
+}) {
   const t = useT();
   const id = useId();
   const listId = `${id}-list`;
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<City[]>([]);
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
@@ -143,11 +155,13 @@ export function PlacePicker({ onSelect, autoFocus = false }: { onSelect: (place:
           </ul>
         )}
       </div>
-      <div className="row">
-        <button type="button" className="button" onClick={locateMe}>
-          <span aria-hidden="true">⌖</span> {t('ui.useMyLocation')}
-        </button>
-      </div>
+      {allowLocate && (
+        <div className="row">
+          <button type="button" className="button" onClick={locateMe}>
+            <span aria-hidden="true">⌖</span> {t('ui.useMyLocation')}
+          </button>
+        </div>
+      )}
       <p role="status" aria-live="polite" className="muted">
         {status}
       </p>

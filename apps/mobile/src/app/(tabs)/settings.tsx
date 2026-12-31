@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { Alert, Linking, Share, StyleSheet, View } from 'react-native';
 import { exportAppData, type NotificationRule } from '@astro-guru/domain';
 import { LOCALE_NAMES, SUPPORTED_LOCALES } from '@astro-guru/i18n';
@@ -128,6 +129,7 @@ function DataSection() {
 
 export default function SettingsScreen() {
   const t = useT();
+  const router = useRouter();
   const hydrated = useAppStore((s) => s.hydrated);
   const prefs = useAppStore((s) => s.preferences);
   const actions = useActions();
@@ -190,6 +192,9 @@ export default function SettingsScreen() {
       </Card>
       <Reminders />
       <DataSection />
+      <Card title={t('nav.about')}>
+        <Button label={t('ui.aboutTitle')} accessibilityRole="link" onPress={() => router.navigate('/about')} />
+      </Card>
     </Screen>
   );
 }
