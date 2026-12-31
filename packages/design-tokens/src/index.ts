@@ -106,10 +106,33 @@ export const space = { 0: 0, 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 
 export const radius = { sm: 6, md: 10, lg: 16, pill: 999 } as const;
 
 export const font = {
-  /** System stacks: no network fonts; Devanagari falls back to the OS font. */
+  /**
+   * Bundled fonts, all SIL Open Font License 1.1, served by the app itself (no
+   * font CDN): Inter for text, Fraunces for display headings, Noto Sans
+   * Devanagari for Hindi. Web loads the @fontsource-variable packages; mobile
+   * loads the static faces in `native` through expo-font. Bundling them makes
+   * screenshots identical on every machine.
+   */
   family: {
-    sans: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif',
+    sans: '"Inter Variable", "Noto Sans Devanagari Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    display: '"Fraunces Variable", "Noto Sans Devanagari Variable", Georgia, "Times New Roman", serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  },
+  /**
+   * React Native has no font fallback chain and cannot synthesize weights from
+   * one static file, so each weight is its own family name (the names that
+   * @expo-google-fonts registers). Hindi text uses the Devanagari family, which
+   * also covers Latin letters and digits.
+   */
+  native: {
+    sans: { 400: 'Inter_400Regular', 500: 'Inter_500Medium', 600: 'Inter_600SemiBold', 700: 'Inter_700Bold' },
+    devanagari: {
+      400: 'NotoSansDevanagari_400Regular',
+      500: 'NotoSansDevanagari_500Medium',
+      600: 'NotoSansDevanagari_600SemiBold',
+      700: 'NotoSansDevanagari_700Bold',
+    },
+    display: { 600: 'Fraunces_600SemiBold', 700: 'Fraunces_700Bold' },
   },
   size: { xs: 12, sm: 14, md: 16, lg: 18, xl: 22, '2xl': 28, '3xl': 34 },
   weight: { regular: 400, medium: 500, semibold: 600, bold: 700 },
@@ -160,7 +183,7 @@ export function cssVariables(theme: ThemeName): string {
   for (const [k, v] of Object.entries(space)) lines.push(`--ag-space-${k}: ${v}px;`);
   for (const [k, v] of Object.entries(radius)) lines.push(`--ag-radius-${k}: ${v}px;`);
   for (const [k, v] of Object.entries(font.size)) lines.push(`--ag-font-size-${k}: ${v / 16}rem;`);
-  lines.push(`--ag-font-sans: ${font.family.sans};`, `--ag-font-mono: ${font.family.mono};`);
+  lines.push(`--ag-font-sans: ${font.family.sans};`, `--ag-font-display: ${font.family.display};`, `--ag-font-mono: ${font.family.mono};`);
   return lines.join('\n');
 }
 

@@ -42,7 +42,8 @@
   --ag-font-size-xl: 1.375rem;
   --ag-font-size-2xl: 1.75rem;
   --ag-font-size-3xl: 2.125rem;
-  --ag-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  --ag-font-sans: "Inter Variable", "Noto Sans Devanagari Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ag-font-display: "Fraunces Variable", "Noto Sans Devanagari Variable", Georgia, "Times New Roman", serif;
   --ag-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
@@ -91,7 +92,8 @@
     --ag-font-size-xl: 1.375rem;
     --ag-font-size-2xl: 1.75rem;
     --ag-font-size-3xl: 2.125rem;
-    --ag-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+    --ag-font-sans: "Inter Variable", "Noto Sans Devanagari Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --ag-font-display: "Fraunces Variable", "Noto Sans Devanagari Variable", Georgia, "Times New Roman", serif;
     --ag-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     color-scheme: dark;
   }
@@ -140,7 +142,8 @@
   --ag-font-size-xl: 1.375rem;
   --ag-font-size-2xl: 1.75rem;
   --ag-font-size-3xl: 2.125rem;
-  --ag-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  --ag-font-sans: "Inter Variable", "Noto Sans Devanagari Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ag-font-display: "Fraunces Variable", "Noto Sans Devanagari Variable", Georgia, "Times New Roman", serif;
   --ag-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: dark;
 }

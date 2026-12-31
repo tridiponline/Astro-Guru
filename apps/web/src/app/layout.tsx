@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { AppStoreProvider } from '@/lib/store';
 import { AppShell } from '@/components/AppShell';
+// Bundled fonts (SIL OFL 1.1), served with the app: no font CDN, and the same
+// rendering on every machine. Only the unicode-range subsets a page uses load.
+import '@fontsource-variable/inter/wght.css';
+import '@fontsource-variable/fraunces/wght.css';
+import '@fontsource-variable/noto-sans-devanagari/wght.css';
 import './tokens.css';
 import './globals.css';
 
