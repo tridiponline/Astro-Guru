@@ -8,3 +8,5 @@
 | US Naval Observatory API | Test fixtures only | US Government work | Not shipped in the app. |
 | NASA/JPL Horizons (DE441) | Test fixtures only | Public | Not shipped in the app. |
 | ical.js (Mozilla) | Test oracle for ICS export (dev dependency) | MPL-2.0 | Not shipped in the app. |
+| @anthropic-ai/sdk (Anthropic TypeScript SDK) | The companion's Claude provider (`@astro-guru/ai/anthropic`), API server only | Apache-2.0 | Not bundled in the web or mobile apps. |
+| fast-check | Property tests (dev dependency) | MIT | Not shipped in the app. |

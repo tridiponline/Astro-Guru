@@ -1,0 +1,51 @@
+import { done, mockCompanion, sse } from '../companion-mock';
+import { ASHA, expect, expectNoAxeViolations, seed, test } from '../fixtures';
+
+/** The mobile companion screen through react-native-web, against the mocked API. */
+test('Companion: ask about a chart from Kundli', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  const sent = await mockCompanion(page, [
+    { body: sse(['text', { text: 'In tradition, Jupiter periods ' }], ['text', { text: 'are linked with learning.' }], done()) },
+    { body: sse(['text', { text: 'PARTIAL' }], ['done', { stop: 'refusal', model: 'claude-test' }]) },
+  ]);
+  await seed(page, { theme: 'dark' }, [ASHA]);
+  await page.goto('/kundli');
+  // Not a tab: reached from Today and Kundli.
+  await expect(page.getByRole('tab', { name: /Companion/ }).or(page.getByRole('link', { name: /^Companion$/ }))).toHaveCount(0);
+  await page.getByRole('link', { name: 'Ask the companion about this chart' }).click();
+  await expect(page).toHaveURL(/\/companion\?profile=asha$/);
+  await expect(page.getByText('About Thursday, 15 January 2026 at Varanasi, Uttar Pradesh')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Asha' })).toHaveAttribute('aria-checked', 'true');
+
+  await page.getByRole('button', { name: 'What does the current dasha period mean in tradition?' }).click();
+  await expect(page.getByText('In tradition, Jupiter periods are linked with learning.')).toBeVisible();
+  await expect(page.getByText('Answered by claude-test')).toBeVisible();
+  const chart = sent[0]!.chart!;
+  expect(chart).toMatchObject({ timeKnown: true, ascendant: { rashi: 'simha' } });
+  for (const secret of ['Asha', '1990-08-15', '06:30', 'Varanasi', 'latitude']) expect(JSON.stringify(chart)).not.toContain(secret);
+
+  // A refusal replaces any partial text with a respectful note.
+  await page.getByLabel('Your question').fill('Something declined');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByText(/^The companion can’t help with that question/)).toBeVisible();
+  await expect(page.getByText('PARTIAL')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'What the companion sees' }).click();
+  await expect(page.getByText(/BIRTH CHART/)).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
+test('Companion: ask about a day from Today', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  const sent = await mockCompanion(page, [{ body: sse(['text', { text: 'Ekadashi falls on 29 January.' }], done('offline')) }]);
+  await seed(page);
+  await page.goto('/?date=2026-01-20');
+  await page.getByRole('link', { name: 'Ask the companion about this day' }).click();
+  await expect(page).toHaveURL(/\/companion\?date=2026-01-20$/);
+  await expect(page.getByText('About Tuesday, 20 January 2026 at Varanasi, Uttar Pradesh')).toBeVisible();
+  await page.getByRole('button', { name: 'When is the next Ekadashi?' }).click();
+  await expect(page.getByText('Ekadashi falls on 29 January.')).toBeVisible();
+  await expect(page.getByText('Answered by the offline demo (no AI model)')).toBeVisible();
+  expect(sent[0]).toMatchObject({ date: '2026-01-20', chart: null, messages: [{ role: 'user', content: 'When is the next Ekadashi?' }] });
+  await expectNoAxeViolations(page);
+});

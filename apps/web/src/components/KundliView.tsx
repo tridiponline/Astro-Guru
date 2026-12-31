@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { computeKundli, type Kundli, type NodeType } from '@astro-guru/astrology-engine';
 import {
   BirthDetailsSchema,
@@ -286,6 +287,9 @@ function KundliChart({ profile, birth }: { profile: Profile; birth: BirthDetails
             })}
           </p>
         )}
+        <p>
+          <Link href={`/companion?profile=${encodeURIComponent(profile.id)}`}>{t('companion.askAboutChart')}</Link>
+        </p>
       </section>
 
       <section className="card" aria-labelledby="positions-title">

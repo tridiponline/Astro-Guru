@@ -85,7 +85,7 @@ export function rateLimit(opts: { windowMs: number; max: number; key?: (c: Conte
   };
 }
 
-function clientKey(c: Context): string {
+export function clientKey(c: Context): string {
   const fwd = c.req.header('x-forwarded-for');
   if (fwd) return fwd.split(',')[0]!.trim();
   return c.req.header('x-real-ip') ?? 'local';

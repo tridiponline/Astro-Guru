@@ -88,6 +88,9 @@ export default function TodayScreen() {
         </Text>
       )}
       {result?.ok && <PanchangView p={result.p} nowMs={date === today ? nowMs : null} />}
+      {result?.ok && date ? (
+        <Button label={t('companion.askAboutDay')} accessibilityRole="link" onPress={() => router.navigate({ pathname: '/companion', params: { date } })} />
+      ) : null}
       <Body muted>{t('disclaimer.observance')}</Body>
     </Screen>
   );

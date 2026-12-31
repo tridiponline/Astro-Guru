@@ -88,6 +88,11 @@ export function TodayView() {
         </p>
       )}
       {result?.ok && <PanchangView p={result.p} nowMs={date === today ? nowMs : null} />}
+      {result?.ok && (
+        <p>
+          <Link href={`/companion?date=${date}`}>{t('companion.askAboutDay')}</Link>
+        </p>
+      )}
       <p className="muted">{t('disclaimer.observance')}</p>
     </div>
   );

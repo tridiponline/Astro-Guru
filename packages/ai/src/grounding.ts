@@ -1,0 +1,191 @@
+import {
+  addDays,
+  computeDaySummary,
+  computePanchang,
+  localDateOf,
+  toLocalIso,
+  type DaySummary,
+  type Panchang,
+} from '@astro-guru/astrology-engine';
+import type { Place } from '@astro-guru/domain';
+import { lookup } from '@astro-guru/i18n';
+import type { ChartContext, CompanionRequest } from './schemas';
+
+/**
+ * The companion's grounding: engine output written out as labelled English
+ * text (the model replies in the person's language). The same function runs
+ * on the server, which sends it to the model, and on the device, which shows
+ * the person exactly what the companion was given.
+ */
+
+export const COMING_DAYS = 15;
+
+export interface CompanionContext {
+  text: string;
+  panchang: Panchang;
+  comingDays: DaySummary[];
+}
+
+export type ContextInput = Pick<CompanionRequest, 'date' | 'place' | 'settings' | 'chart'>;
+
+const name = (key: string) => lookup('en', key);
+/** Free text from the device (place names) cannot open or close a tag in the prompt. */
+const clean = (s: string) => s.replace(/[<>\r\n]+/g, ' ').trim();
+
+/** "06:45", or "06:45 (2026-01-16)" when the instant falls on another civil date. Seconds are dropped, as on screen. */
+function clock(iso: string | null, refDate: string): string {
+  if (!iso) return 'none';
+  const hm = iso.slice(11, 16);
+  const d = iso.slice(0, 10);
+  return d === refDate ? hm : `${hm} (${d})`;
+}
+
+function offsetText(iso: string): string {
+  const off = iso.slice(19).replace(/^\.\d+/, '');
+  return off === 'Z' || off === '' ? 'UTC' : `UTC${off}`;
+}
+
+function dm(deg: number): string {
+  const totalMinutes = Math.floor(deg * 60 + 1e-9);
+  return `${Math.floor(totalMinutes / 60)}°${String(totalMinutes % 60).padStart(2, '0')}′`;
+}
+
+function coord(lat: number, lon: number): string {
+  return `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? 'E' : 'W'}`;
+}
+
+function longDate(date: string): string {
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
+}
+
+const tithiName = (paksha: 'shukla' | 'krishna', key: string) => `${name(`paksha.${paksha}`)} ${name(`tithi.${key}`)}`;
+const rashi = (k: string) => name(`rashi.${k}`);
+const graha = (k: string) => name(`graha.${k}`);
+const nakshatra = (k: string) => name(`nakshatra.${k}`);
+
+function spans<T extends { start: string; end: string }>(list: readonly T[], label: (s: T) => string, ref: string): string {
+  return list
+    .map((s, i) => `${label(s)} ${i === 0 ? `from ${clock(s.start, ref)} ` : ''}until ${clock(s.end, ref)}`)
+    .join('; then ');
+}
+
+function panchangSection(p: Panchang, place: Place, settings: ContextInput['settings']): string[] {
+  const ref = p.date;
+  const lines: string[] = [];
+  const where = [place.name, place.region].filter(Boolean).map((s) => clean(s!)).join(', ');
+  lines.push(`PANCHANG for ${longDate(p.date)} at ${where} (${coord(place.latitude, place.longitude)})`);
+  lines.push('The Hindu day runs from sunrise to the next sunrise; each element lists every value in force during that day.');
+  if (p.warnings.length) lines.push(`- Note: ${p.warnings.includes('no-sunrise') ? 'the Sun does not rise' : 'the Sun does not set'} on this date here, so time-of-day periods are not given.`);
+  lines.push(`- Sunrise ${clock(p.sun.sunrise, ref)}; sunset ${clock(p.sun.sunset, ref)}; next sunrise ${clock(p.sun.nextSunrise, ref)}`);
+  lines.push(`- Moonrise ${clock(p.moon.moonrise, ref)}; moonset ${clock(p.moon.moonset, ref)}`);
+  lines.push(`- Weekday (vara): ${name(`vara.${p.vara.key}`)}; lord ${graha(p.vara.lord)}`);
+  lines.push(`- Tithi: ${spans(p.tithi, (t) => `${tithiName(t.paksha, t.key)} (tithi ${t.number} of 30)`, ref)}`);
+  lines.push(`- Nakshatra: ${spans(p.nakshatra, (n) => `${nakshatra(n.key)} (lord ${graha(n.lord)})`, ref)}; pada at sunrise ${p.nakshatraPadaAtSunrise}`);
+  lines.push(`- Yoga: ${spans(p.yoga, (y) => name(`yoga.${y.key}`), ref)}`);
+  lines.push(`- Karana: ${spans(p.karana, (k) => name(`karana.${k.key}`), ref)}`);
+  lines.push(`- Moon sign: ${spans(p.moonSign, (s) => rashi(s.key), ref)}`);
+  lines.push(`- Sun sign: ${spans(p.sunSign, (s) => rashi(s.key), ref)}`);
+  const month = (m: { key: string; adhika: boolean }) => `${m.adhika ? 'Adhika ' : ''}${name(`month.${m.key}`)}`;
+  lines.push(
+    `- Lunar month: ${month(p.lunarMonth.purnimanta)} (purnimanta) / ${month(p.lunarMonth.amanta)} (amanta); the person's app uses ${settings.lunarMonthSystem}`,
+  );
+  lines.push(`- Vikram Samvat ${p.samvat.vikram}; Shaka Samvat ${p.samvat.shaka}; ritu ${name(`ritu.${p.ritu}`)}; ayana ${name(`ayana.${p.ayana}`)}`);
+  if (p.periods.length) {
+    lines.push('Time periods (traditional guidance):');
+    for (const t of p.periods) {
+      const note = t.note ? `; ${name(`periodNote.${t.note}`).toLowerCase()}` : '';
+      lines.push(`- ${name(`period.${t.key}`)} (${name(`quality.${t.quality}`).toLowerCase()}${note}): ${clock(t.start, ref)}–${clock(t.end, ref)}`);
+    }
+  }
+  for (const part of ['day', 'night'] as const) {
+    const list = p.choghadiya.filter((c) => c.part === part);
+    if (list.length) {
+      lines.push(
+        `Choghadiya (${part}): ${list.map((c) => `${name(`choghadiya.${c.key}`)} (${name(`quality.${c.quality}`).toLowerCase()}) ${clock(c.start, ref)}–${clock(c.end, ref)}`).join('; ')}`,
+      );
+    }
+  }
+  const riseSet = settings.riseSet === 'upper-limb-refracted' ? 'upper limb of the Sun on the horizon with standard refraction' : 'centre of the Sun on the horizon without refraction';
+  lines.push(`Method: ${p.method.ayanamsa.system[0]!.toUpperCase()}${p.method.ayanamsa.system.slice(1)} ayanamsa ${p.method.ayanamsa.dms}; sunrise and sunset use the ${riseSet}; ephemeris ${p.method.ephemeris}.`);
+  return lines;
+}
+
+function comingDaysSection(days: readonly DaySummary[]): string[] {
+  if (!days.length) return [];
+  return [
+    `COMING DAYS at the same place (tithi and nakshatra in force at each sunrise; observances such as Ekadashi follow the sunrise tithi, and a second tithi listed for a day is kshaya, beginning and ending before the next sunrise):`,
+    ...days.map(
+      (d) =>
+        `- ${d.date} ${name(`vara.${d.vara}`).split(' ')[0]}: ${d.tithis.map((t) => tithiName(t.paksha, t.key)).join(' and ')}; ${nakshatra(d.nakshatra)}`,
+    ),
+  ];
+}
+
+function chartSection(c: ChartContext): string[] {
+  const lines: string[] = [];
+  lines.push(
+    'BIRTH CHART the person chose to share for this conversation (calculated on their device; their name, birth date, birth time and birth place are not included).',
+  );
+  lines.push(`Sidereal positions (Lahiri ayanamsa), ${c.method.nodes} lunar nodes, whole-sign houses.`);
+  if (!c.timeKnown) {
+    lines.push(
+      'The birth time is not known: there is no ascendant, no houses from the ascendant and no dasha. Positions are for local noon; houses are counted from the Moon’s sign (Chandra lagna).',
+    );
+  }
+  if (c.ascendant) {
+    const a = c.ascendant;
+    lines.push(`- Ascendant (Lagna): ${rashi(a.rashi)} ${dm(a.degreeInSign)}, ${nakshatra(a.nakshatra)} pada ${a.pada}, navamsa ${rashi(a.navamsa)}`);
+  }
+  for (const g of c.grahas) {
+    if (g.graha === 'moon' && c.moonDayRange) {
+      lines.push(
+        `- ${graha('moon')}: exact position unknown without a birth time; that day it moved through ${c.moonDayRange.nakshatras.map(nakshatra).join(' → ')}, in ${c.moonDayRange.rashis.map(rashi).join(' → ')}`,
+      );
+      continue;
+    }
+    const house = g.house !== null ? `, house ${g.house}` : '';
+    lines.push(
+      `- ${graha(g.graha)}: ${rashi(g.rashi)} ${dm(g.degreeInSign)}, ${nakshatra(g.nakshatra)} pada ${g.pada}${house}, navamsa ${rashi(g.navamsa)}${g.retrograde ? ', retrograde' : ''}`,
+    );
+  }
+  lines.push(`Houses (counted from the ${c.housesFrom === 'ascendant' ? 'ascendant' : 'Moon’s sign'}):`);
+  for (const h of c.houses) {
+    lines.push(`- House ${h.number}: ${rashi(h.rashi)}, lord ${graha(h.lord)}; ${h.grahas.length ? h.grahas.map(graha).join(', ') : 'no grahas'}`);
+  }
+  if (c.dasha) {
+    const d = c.dasha;
+    const lord = d.mahadashas[0]!.lord;
+    lines.push(
+      `Vimshottari dasha (a year is ${c.method.dashaYearDays} days): the Moon was in ${nakshatra(d.moonNakshatra)} at birth; ${d.balanceYears.toFixed(2)} years of the ${graha(lord)} period remained at birth.`,
+    );
+    if (d.current) {
+      const sub = d.current.antardasha ? `; ${graha(d.current.antardasha.lord)} antardasha ${d.current.antardasha.start} to ${d.current.antardasha.end}` : '';
+      lines.push(`- Current: ${graha(d.current.mahadasha.lord)} mahadasha ${d.current.mahadasha.start} to ${d.current.mahadasha.end}${sub}`);
+    }
+    lines.push(`- Mahadashas (the first began before birth): ${d.mahadashas.map((m) => `${graha(m.lord)} ${m.start} to ${m.end}`).join('; ')}`);
+  }
+  if (c.warnings.length) {
+    lines.push(`Notes shown with this chart: ${c.warnings.map((w) => name(`kundli.warning.${w}`)).join(' ')}`);
+  }
+  return lines;
+}
+
+/** Computes the Panchang and the coming days on the engine and writes the grounding text. */
+export function buildCompanionContext(input: ContextInput, nowMs: number, opts: { comingDays?: number } = {}): CompanionContext {
+  const { place, date, settings } = input;
+  const location = { latitude: place.latitude, longitude: place.longitude };
+  const panchang = computePanchang({ date, location, timeZone: place.timeZone, options: { riseSet: settings.riseSet } });
+  const count = opts.comingDays ?? COMING_DAYS;
+  const comingDays = Array.from({ length: count }, (_, i) => computeDaySummary(addDays(date, i + 1), location, place.timeZone, settings.riseSet));
+  const nowLocal = toLocalIso(nowMs, place.timeZone);
+  const header = [
+    'Calculated by the Astro Guru engine. All times are 24-hour local times at the place below' +
+      ` (${place.timeZone}, ${offsetText(nowLocal)} now; offsets can differ on other dates).`,
+    `Current local time at the place: ${localDateOf(nowMs, place.timeZone)} ${nowLocal.slice(11, 16)}.`,
+  ];
+  const sections = [header, panchangSection(panchang, place, settings), comingDaysSection(comingDays)];
+  if (input.chart) sections.push(chartSection(input.chart));
+  return { text: sections.map((s) => s.join('\n')).join('\n\n'), panchang, comingDays };
+}

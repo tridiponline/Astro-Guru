@@ -27,22 +27,35 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
 - **API** (`apps/api`): public Panchang/cities/ICS endpoints; Better Auth
   accounts; opt-in sync of the app document with ETag/If-Match conflict
   handling; PGlite locally and in tests, Postgres in production
-  (`DATABASE_URL`); `POST /v1/muhurat`. Run with `npm run dev -w @astro-guru/api`.
+  (`DATABASE_URL`); `POST /v1/muhurat`; `POST /v1/companion` (streamed AI
+  replies, see below). Run with `npm run dev -w @astro-guru/api`; settings are
+  in `apps/api/.env.example`.
+- **AI companion** (`packages/ai`, API, web and mobile): answers questions
+  about a day's Panchang and, only if the person chooses, a stored chart. The
+  server recomputes the Panchang and sends the model an `<app_data>` block
+  (the same times the screens show, the next 15 sunrises, and chart keys and
+  numbers without name, birth date, time or place) with standing instructions
+  that forbid other sky data, predictions of harm and remedies. Claude
+  (`claude-opus-5-6`, effort medium, server-side refusal fallbacks, prompt
+  caching) or an offline demo provider; replies stream as server-sent events;
+  nothing is stored or logged. Screens show "What the companion sees" and the
+  model that answered.
 - **Web** (`apps/web`): Today (date/place navigation, full Panchang, "now"
   highlight, method disclosure), Calendar (month grid, observance markers,
   ICS export), Settings (preferences, reminders, export/import/delete),
   About (method, accuracy, privacy, glossary) and a Muhurat planner (filters,
   results by date or score, each window explained part by part) and Kundli
   (birth profiles on the device, North/South Indian D1 and D9 charts,
-  positions, houses, Vimshottari dasha). The Companion is hidden from the
-  navigation until built.
+  positions, houses, Vimshottari dasha) and the Companion (linked from Today
+  and Kundli). `NEXT_PUBLIC_API_URL` points it at the API.
 - **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Muhurat,
-  Kundli and Settings tabs (About opens from Settings) on the same engine, domain store and strings as web; on-device
+  Kundli and Settings tabs (About opens from Settings; the Companion from
+  Today and Kundli, using `EXPO_PUBLIC_API_URL`) on the same engine, domain store and strings as web; on-device
   storage (expo-sqlite `localStorage` polyfill), local reminders
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 87 Playwright tests against production builds of the
+- **E2E** (`tests/e2e`): 100 Playwright tests against production builds of the
   web app and the Expo web export, including axe WCAG 2.2 AA scans of every
   route in light/dark and English/Hindi, on desktop and Pixel 7 viewports.
 
@@ -67,7 +80,8 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
    sign-in/sync UI; device verification of the mobile app (MOB-06)
 6. ~~Muhurat planner~~ (engine, web, mobile, API)
 7. ~~Kundli~~ (engine, web, mobile; no API endpoint, so birth details stay on the device)
-8. AI companion
+8. ~~AI companion~~ (package, API, web, mobile); next: evaluate real replies
+   once API credentials are available (AI-02)
 9. Visual regression snapshots; mobile E2E
 
 ## Known gaps and decisions to revisit
@@ -92,6 +106,23 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
 - Mobile has not run on a device: Hermes `Intl` support for IANA time zones
   and `hi-IN` (used by Luxon and the formatters) is unverified, as are SQLite
   storage and notifications. Android 12+ exact alarms are not requested.
+- AI companion:
+  - No live model call has run: this environment has no Anthropic
+    credentials. The request shape is tested with a stub client. To try it,
+    run the API with `COMPANION_PROVIDER=anthropic` and `ant auth login` (or
+    `ANTHROPIC_API_KEY`) on the server.
+  - The default model, `claude-opus-5-6`, needs 30-day data retention on the
+    Anthropic account. Under zero data retention, set
+    `COMPANION_MODEL=claude-opus-5-5`.
+  - Production defaults to `COMPANION_ACCESS=signed-in`, but neither app has
+    a sign-in screen yet (WEB-06). Until then the apps show "sign-in
+    required" unless the operator sets `COMPANION_ACCESS=open`.
+  - The limits (6 a minute, 60 a day) are in process memory, like the other
+    API limits (API-06). With `COMPANION_ACCESS=open` they are per address
+    and trust `X-Forwarded-For`, which a client can forge unless a proxy in
+    front of the API overwrites it. There is no global spending cap yet.
+  - The data block is written in English. Hindi replies depend on the model
+    following the language instruction; this has not yet been reviewed.
 - Mobile app identifiers `com.astroguru.app` (iOS bundle ID, Android package)
   and the `astroguru` URL scheme are placeholders: the owner must confirm them
   before any store build. EAS is not configured.

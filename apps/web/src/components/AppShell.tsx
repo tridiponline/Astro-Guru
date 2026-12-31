@@ -12,6 +12,7 @@ const NAV = [
   { href: '/calendar', key: 'nav.calendar' },
   { href: '/muhurat', key: 'nav.muhurat' },
   { href: '/kundli', key: 'nav.kundli' },
+  { href: '/companion', key: 'nav.companion' },
   { href: '/settings', key: 'nav.settings' },
 ] as const;
 

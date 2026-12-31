@@ -34,8 +34,9 @@ export default function TabLayout() {
       <Tabs.Screen name="muhurat" options={{ title: t('nav.muhurat'), tabBarIcon: icon({ ios: 'clock', android: 'schedule', web: 'schedule' }) }} />
       <Tabs.Screen name="kundli" options={{ title: t('nav.kundli'), tabBarIcon: icon({ ios: 'square.grid.3x3', android: 'grid_view', web: 'grid_view' }) }} />
       <Tabs.Screen name="settings" options={{ title: t('nav.settings'), tabBarIcon: icon({ ios: 'gearshape', android: 'settings', web: 'settings' }) }} />
-      {/* Five tabs fit a phone; About opens from Settings. */}
+      {/* Five tabs fit a phone; About opens from Settings, the companion from Today and Kundli. */}
       <Tabs.Screen name="about" options={{ title: t('nav.about'), href: null }} />
+      <Tabs.Screen name="companion" options={{ title: t('nav.companion'), href: null }} />
     </Tabs>
   );
 }

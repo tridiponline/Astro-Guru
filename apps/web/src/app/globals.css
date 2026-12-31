@@ -610,3 +610,60 @@ details > summary {
 th .badge {
   margin-inline-start: var(--ag-space-2);
 }
+
+/* Companion */
+.companion__subhead {
+  font-size: var(--ag-font-size-lg);
+  margin: 0;
+}
+.companion__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ag-space-2);
+}
+.companion__suggestions .button {
+  text-align: start;
+}
+.companion__turns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ag-space-4);
+}
+.companion__message {
+  border-inline-start: 3px solid var(--ag-color-accent);
+  padding-inline-start: var(--ag-space-3);
+}
+.companion__message--user {
+  border-inline-start-color: var(--ag-color-border);
+}
+.companion__message p {
+  margin: 0;
+}
+.companion__speaker {
+  font-size: var(--ag-font-size-sm);
+  font-weight: 600;
+  color: var(--ag-color-text-muted);
+}
+/* Replies are plain text with "-" lists and line breaks. */
+.companion__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.companion__model {
+  font-size: var(--ag-font-size-sm);
+  margin-top: var(--ag-space-1) !important;
+}
+.companion__context {
+  max-height: 24rem;
+  overflow: auto;
+  border: 1px solid var(--ag-color-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-color-background);
+}
+.companion__context pre {
+  margin: 0;
+  padding: var(--ag-space-3);
+  font-size: var(--ag-font-size-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

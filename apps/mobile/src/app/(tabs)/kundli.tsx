@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View, type ScrollViewInstance } fr
 import { computeKundli, type Kundli, type NodeType } from '@astro-guru/astrology-engine';
 import { BirthDetailsSchema, CHART_STYLES, currentPeriod, kundliInputFor, type BirthDetails, type Place, type Profile } from '@astro-guru/domain';
 import { formatClockTime } from '@astro-guru/i18n';
+import { useRouter } from 'expo-router';
 import { Disclosure, TextField } from '@/components/fields';
 import { KundliChart } from '@/components/KundliChart';
 import { PlacePicker } from '@/components/PlacePicker';
@@ -212,6 +213,7 @@ function ChartDetails({ profile, birth }: { profile: Profile; birth: BirthDetail
   const nodeType = useAppStore((s) => s.preferences.nodeType);
   const chartStyle = useAppStore((s) => s.preferences.chartStyle);
   const setPreferences = useActions().setPreferences;
+  const router = useRouter();
   const k = useKundli(birth, nodeType);
   const d1 = k.grahas.map((g) => ({ graha: g.graha, rashi: g.rashi, retrograde: g.retrograde }));
   const d9 = k.grahas.map((g) => ({ graha: g.graha, rashi: g.navamsa, retrograde: g.retrograde }));
@@ -257,6 +259,11 @@ function ChartDetails({ profile, birth }: { profile: Profile; birth: BirthDetail
             })}
           </Body>
         ) : null}
+        <Button
+          label={t('companion.askAboutChart')}
+          accessibilityRole="link"
+          onPress={() => router.navigate({ pathname: '/companion', params: { profile: profile.id } })}
+        />
       </Card>
 
       <Card title={t('kundli.positions')}>
