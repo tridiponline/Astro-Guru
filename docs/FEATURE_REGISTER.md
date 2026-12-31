@@ -15,11 +15,11 @@ commit as the feature.
 | ENG-01 | Time zones via IANA names (DST, UTC+5:45, historical offsets) | done | `src/time.ts`; `test/panchang.test.ts` (Kathmandu, invalid zone/date) |
 | ENG-02 | Apparent tropical longitudes: Sun, Moon, Mercury–Pluto | verified | `test/reference-ephemeris.test.ts` vs JPL DE441, 1900–2050 |
 | ENG-03 | Lahiri ayanamsa (true and mean) | done | `src/ayanamsa.ts`; definitional checks in `docs/ACCURACY.md` (anchor, J2000, Spica) |
-| ENG-04 | Lunar nodes: mean (Meeus) and true (osculating) | done | `src/ephemeris.ts`; unit tests pending in Kundli work |
+| ENG-04 | Lunar nodes: mean (Meeus) and true (osculating) | verified | `test/kundli.test.ts`: osculating node vs JPL Horizons DE441 elements (30 instants 1900–2050, max 10.4″); mean node vs Meeus Example 22.a; true−mean within 2° |
 | ENG-05 | Sunrise/sunset, moonrise/moonset; polar day/night | verified | `test/reference-rise-set.test.ts` vs USNO (16 places × 7 dates) |
 | ENG-06 | Alternative rise convention (disc centre, no refraction) | done | `src/riseSet.ts` option `center-unrefracted`; not yet surfaced in UI |
 | ENG-07 | Moon phases, equinoxes/solstices, sankranti search | verified | `test/reference-phases-seasons.test.ts` vs USNO |
-| ENG-08 | Ascendant / Midheaven | partial | `src/ascendant.ts`; horizon property test to be added with Kundli |
+| ENG-08 | Ascendant / Midheaven | verified | `src/ascendant.ts`; `test/kundli.test.ts` property test: ascendant on the eastern horizon and MC on the meridian by astronomy-engine's horizon transform (300 random instants/places) |
 
 ## Panchang
 
@@ -95,7 +95,8 @@ commit as the feature.
 | MOB-06 | Device verification: Hermes `Intl` with IANA `timeZone` and `hi-IN`, SQLite storage, notifications | planned | needs an emulator or device; this environment has no KVM |
 | MUH-01 | Muhurat planner: search up to 62 Hindu days for continuous windows that avoid chosen periods (Rahu Kaal, Yamaganda, Gulika, Dur Muhurtam…), keep allowed Choghadiya qualities, a local clock window, tithi/nakshatra/weekday filters; preferred periods (Abhijit, Vijaya, Brahma) only raise a transparent score | done | engine `src/muhurat/planner.ts`, `intervals.ts`, `tables.ts`; `test/muhurat.test.ts` (property test re-checks every window against an independent `computePanchang` at 9 probe instants, random places/dates/criteria; polar and weekday skips; Abhijit not credited on Wednesday); screens WEB-07 and MOB-07; API-05 |
 | MUH-02 | Activity-specific rules (marriage, griha pravesh, vehicle…: nakshatra/lagna/tara-bala/chandra-bala tables) | won't guess | the rules differ between texts and regions and could not be confirmed from a verifiable source here; the planner exposes the generic filters instead. Default tithi exclusion (Rikta 4/9/14 and Amavasya) follows the Nanda/Bhadra/Jaya/Rikta/Purna grouping in `src/muhurat/tables.ts` |
-| KUN-01 | Kundli: D1, D9, houses, Vimshottari dasha | planned | |
+| KUN-01 | Kundli: D1 positions (sign, degree, nakshatra, pada, retrograde), ascendant, whole-sign houses, navamsa (D9), Vimshottari maha/antardasha; unknown birth time leaves out ascendant/houses/dasha and shows the Moon's range for the day; warnings for approximate times near a sign/nakshatra change and for DST-skipped or repeated local times | partial — engine done, screens next | `src/kundli/`; `test/kundli.test.ts` (positions equal the JPL-verified sidereal longitudes; navamsa vs classical rule for 108 padas; dasha contiguity and 120-year sum; historical IST +06:30 in 1943) |
+| KUN-02 | Other house systems (Sripati/Bhava Chalit, Placidus), other divisional charts, yogas, combustion, ashtakavarga | planned / won't guess | combustion orbs and yoga definitions differ between texts; add only with a cited table |
 | AI-01 | AI companion grounded only in engine output | planned | |
 | QA-01 | Playwright E2E + axe (WCAG 2.2 AA) on every web route, light/dark, English/Hindi, desktop and mobile viewport; Expo screens via react-native-web | done | `tests/e2e/` (63 tests; `npm run test:e2e`) |
 | QA-02 | Visual regression snapshots | planned | |

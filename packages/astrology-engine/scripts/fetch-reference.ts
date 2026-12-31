@@ -9,7 +9,8 @@
  * - US Naval Observatory Astronomical Applications API (aa.usno.navy.mil):
  *   sun/moon rise and set, moon phases, equinoxes and solstices.
  * - NASA/JPL Horizons API (ssd.jpl.nasa.gov), ephemeris DE441: geocentric
- *   apparent ecliptic-of-date longitudes (QUANTITIES=31).
+ *   apparent ecliptic-of-date longitudes (QUANTITIES=31), and the Moon's
+ *   geocentric osculating elements (ascending node) on the J2000 ecliptic.
  *
  * Tests read only the stored JSON; they never access the network.
  */
@@ -17,6 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DateTime } from 'luxon';
+import * as A from 'astronomy-engine';
 import { REFERENCE_DATES, REFERENCE_LOCATIONS, HORIZONS_BODIES, HORIZONS_INSTANTS_UTC, HOURLY_WINDOWS } from '../test/fixtures/reference-plan';
 
 const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'test', 'fixtures', 'reference');
@@ -168,6 +170,54 @@ async function fetchHorizonsHourly() {
   return out;
 }
 
+/**
+ * Moon (301) osculating elements relative to the geocentre on the ICRF/J2000
+ * ecliptic. Horizons takes element times in TDB only, so each UTC instant is
+ * converted with astronomy-engine's ΔT model; the test converts back the same
+ * way, so the model's error cancels.
+ */
+async function fetchHorizonsMoonNode() {
+  const instants = HORIZONS_INSTANTS_UTC.map((iso) => {
+    const t = A.MakeTime(new Date(iso));
+    return { utc: iso, jdTdb: t.tt + 2451545.0 };
+  });
+  const q = Object.entries({
+    format: 'json',
+    OBJ_DATA: "'NO'",
+    MAKE_EPHEM: "'YES'",
+    EPHEM_TYPE: "'ELEMENTS'",
+    COMMAND: "'301'",
+    CENTER: "'500@399'",
+    REF_PLANE: "'ECLIPTIC'",
+    REF_SYSTEM: "'ICRF'",
+    TIME_TYPE: "'TDB'",
+    CSV_FORMAT: "'YES'",
+    TLIST_TYPE: "'JD'",
+    TLIST: `'${instants.map((i) => i.jdTdb.toFixed(8)).join(' ')}'`,
+  })
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+  const url = `https://ssd.jpl.nasa.gov/api/horizons.api?${q}`;
+  const { result } = JSON.parse(await getText(url)) as { result: string };
+  const start = result.indexOf('$$SOE');
+  const end = result.indexOf('$$EOE');
+  if (start < 0 || end < 0) throw new Error(`Unexpected Horizons response:\n${result.slice(0, 2000)}`);
+  const header = result.slice(0, start).trim().split('\n').at(-2)!.split(',').map((c) => c.trim());
+  const omCol = header.indexOf('OM');
+  const inCol = header.indexOf('IN');
+  if (omCol < 0 || inCol < 0) throw new Error(`No OM/IN column in header: ${header.join('|')}`);
+  const rows = result
+    .slice(start + 5, end)
+    .trim()
+    .split('\n')
+    .map((line, i) => {
+      const cols = line.split(',').map((c) => c.trim());
+      return { utc: instants[i]!.utc, jdTdb: Number(cols[0]), nodeLongitudeDeg: Number(cols[omCol]), inclinationDeg: Number(cols[inCol]) };
+    });
+  if (rows.length !== instants.length) throw new Error(`Expected ${instants.length} rows, got ${rows.length}`);
+  return { url, rows };
+}
+
 async function main() {
   const retrievedAt = new Date().toISOString();
   const only = process.argv[2];
@@ -207,6 +257,17 @@ async function main() {
       rowFormat: ['jdUT', 'eclipticLongitudeDeg', 'eclipticLatitudeDeg'],
       retrievedAt,
       windows: hourly,
+    });
+  }
+
+  if (!only || only === 'moon-node') {
+    const { url, rows } = await fetchHorizonsMoonNode();
+    write('horizons-moon-node.json', {
+      source: 'NASA/JPL Horizons API, DE441; Moon (301) osculating elements, centre 500@399, REF_PLANE=ECLIPTIC, REF_SYSTEM=ICRF (J2000 ecliptic and equinox), TIME_TYPE=TDB',
+      note: 'jdTdb was computed from each UTC instant with astronomy-engine ΔT; OM is the longitude of the ascending node of the osculating orbit',
+      url,
+      retrievedAt,
+      rows,
     });
   }
 }

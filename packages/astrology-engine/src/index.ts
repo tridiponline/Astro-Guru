@@ -12,3 +12,5 @@ export * from './panchang/panchang';
 export * from './panchang/daySummary';
 export * from './muhurat/tables';
 export * from './muhurat/planner';
+export * from './kundli/tables';
+export * from './kundli/kundli';

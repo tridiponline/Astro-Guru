@@ -101,7 +101,19 @@ export function meanNodeLongitude(ms: number): number {
  */
 export function trueNodeLongitude(ms: number): number {
   const date = new Date(ms);
-  const state = A.RotateState(A.Rotation_EQJ_ECT(date), A.GeoMoonState(date));
+  return osculatingNode(A.RotateState(A.Rotation_EQJ_ECT(date), A.GeoMoonState(date)));
+}
+
+/**
+ * The same osculating node on the J2000 mean ecliptic and equinox, the frame
+ * JPL Horizons uses for osculating elements; the accuracy tests compare the
+ * two directly.
+ */
+export function osculatingNodeJ2000(ms: number): number {
+  return osculatingNode(A.RotateState(A.Rotation_EQJ_ECL(), A.GeoMoonState(new Date(ms))));
+}
+
+function osculatingNode(state: A.StateVector): number {
   // Angular momentum h = r × v; the ascending node direction is ẑ × h.
   const hx = state.y * state.vz - state.z * state.vy;
   const hy = state.z * state.vx - state.x * state.vz;

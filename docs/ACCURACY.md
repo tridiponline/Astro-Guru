@@ -9,7 +9,8 @@ URL and retrieval time; refresh them with `npm run fixtures:refresh`
 | Reference | What it checks | Fixture |
 | --- | --- | --- |
 | US Naval Observatory API v4 | Sun and Moon rise/set (16 places × 7 dates), moon phases 2025–2027, equinoxes/solstices 2025–2027 | `usno-*.json` |
-| NASA/JPL Horizons, DE441 | Apparent geocentric ecliptic-of-date longitudes of Sun, Moon, Mercury…Pluto at 30 instants 1900–2050; hourly Sun/Moon for three week-long windows in 2026 | `horizons-*.json` |
+| NASA/JPL Horizons, DE441 | Apparent geocentric ecliptic-of-date longitudes of Sun, Moon, Mercury…Pluto at 30 instants 1900–2050; hourly Sun/Moon for three week-long windows in 2026; the Moon's osculating ascending node (J2000 ecliptic) at the same 30 instants | `horizons-*.json` |
+| Meeus, *Astronomical Algorithms* (2nd ed.), Example 22.a | Mean lunar node Ω = 11.2531° on 1987-04-10 0h TD | in `test/kundli.test.ts` |
 
 Places cover India (5 cities), Kathmandu (UTC+5:45), Dubai, Singapore, DST
 zones in Europe and North America, the southern hemisphere (Johannesburg,
@@ -32,6 +33,9 @@ Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
 | Karana ends vs DE441 | 34 | 9.9 s | 7.0 s | 20 s | |
 | Nakshatra ends vs DE441 | 23 | 6.4 s | 5.0 s | 20 s | Uses the engine's Lahiri ayanamsa on JPL longitudes. |
 | Yoga ends vs DE441 | 23 | 6.5 s | 3.7 s | 20 s | Same. |
+| Moon osculating node vs DE441 | 30 | 10.4″ | — | 15″ | True (osculating) Rahu, compared on the J2000 ecliptic (Horizons' frame for elements); the of-date rotation is the same one the longitude checks above exercise. |
+| Mean node vs Meeus Ex. 22.a | 1 | 0.00001° | — | 0.0001° | Meeus gives four decimals. |
+| Ascendant / midheaven | 300 random | < 0.0001° altitude | — | 0.0001° | Property test: the computed ascendant lies on the eastern horizon and the midheaven on the meridian, by astronomy-engine's own horizon transform, at random instants 1900–2100 and latitudes ±60°. |
 
 For scale: 1″ of Moon longitude ≈ 2 s of time; an error of 1′ (60″) in the
 Moon would move a nakshatra boundary by about 2 minutes. Displayed times are
@@ -49,6 +53,11 @@ rounded to the minute in the UI.
   shifts nakshatra/yoga/sankranti instants by up to a few minutes and
   sankranti by up to ~25 minutes. The Panchang's `method` block states the
   ayanamsa value used so users can compare.
+- **Kundli conventions.** Whole-sign houses, the navamsa counting rule
+  (checked against its classical statement for all 108 padas) and the
+  Vimshottari periods are definitions. The dasha year length is a convention
+  (Julian 365.25 days by default; tropical and 360-day savana years are
+  options) and is named in every result.
 - **Traditional tables** (Rahu Kaal order, Choghadiya, Dur Muhurtam, Hora)
   are conventions. Their encoding is unit-tested against the published
   tables; see `packages/astrology-engine/src/panchang/tables.ts` for sources.

@@ -1,0 +1,188 @@
+{
+ "source": "NASA/JPL Horizons API, DE441; Moon (301) osculating elements, centre 500@399, REF_PLANE=ECLIPTIC, REF_SYSTEM=ICRF (J2000 ecliptic and equinox), TIME_TYPE=TDB",
+ "note": "jdTdb was computed from each UTC instant with astronomy-engine ΔT; OM is the longitude of the ascending node of the osculating orbit",
+ "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&OBJ_DATA='NO'&MAKE_EPHEM='YES'&EPHEM_TYPE='ELEMENTS'&COMMAND='301'&CENTER='500%40399'&REF_PLANE='ECLIPTIC'&REF_SYSTEM='ICRF'&TIME_TYPE='TDB'&CSV_FORMAT='YES'&TLIST_TYPE='JD'&TLIST='2415020.49996807%202424316.75027634%202432412.27115803%202433477.76214434%202435061.92883080%202436278.09551296%202437861.26220174%202439445.42890323%202440660.59560596%202442243.76232536%202443827.92904404%202445044.09574518%202446627.26244324%202448211.42913723%202449426.59583451%202451009.76253724%202452593.92921769%202453810.09589257%202455393.26258007%202456977.42927002%202458192.59595619%202459775.76265042%202461359.92934710%202462576.09603846%202464159.26273942%202465743.42944284%202466958.59613934%202468541.76284703%202470125.92956829%202470172.00109905'",
+ "retrievedAt": "2026-12-31T14:57:01.391Z",
+ "rows": [
+  {
+   "utc": "1900-01-01T00:00:00Z",
+   "jdTdb": 2415020.49996807,
+   "nodeLongitudeDeg": 261.8018464898528,
+   "inclinationDeg": 5.251570588634474
+  },
+  {
+   "utc": "1925-06-15T06:00:00Z",
+   "jdTdb": 2424316.75027634,
+   "nodeLongitudeDeg": 126.5145775459181,
+   "inclinationDeg": 5.162048099807316
+  },
+  {
+   "utc": "1947-08-14T18:30:00Z",
+   "jdTdb": 2432412.27115803,
+   "nodeLongitudeDeg": 59.53257876519001,
+   "inclinationDeg": 5.018254327684032
+  },
+  {
+   "utc": "1950-07-15T06:17:00Z",
+   "jdTdb": 2433477.76214434,
+   "nodeLongitudeDeg": 1.456608023571123,
+   "inclinationDeg": 5.037754339331895
+  },
+  {
+   "utc": "1954-11-15T10:17:00Z",
+   "jdTdb": 2435061.9288308,
+   "nodeLongitudeDeg": 277.1101277759435,
+   "inclinationDeg": 5.169861102461325
+  },
+  {
+   "utc": "1958-03-15T14:17:00Z",
+   "jdTdb": 2436278.09551296,
+   "nodeLongitudeDeg": 212.5831152491861,
+   "inclinationDeg": 5.175094455608708
+  },
+  {
+   "utc": "1962-07-15T18:17:00Z",
+   "jdTdb": 2437861.26220174,
+   "nodeLongitudeDeg": 129.4614105640127,
+   "inclinationDeg": 5.257945322648093
+  },
+  {
+   "utc": "1966-11-15T22:17:00Z",
+   "jdTdb": 2439445.42890323,
+   "nodeLongitudeDeg": 46.59461726280722,
+   "inclinationDeg": 5.284887831348516
+  },
+  {
+   "utc": "1970-03-15T02:17:00Z",
+   "jdTdb": 2440660.59560596,
+   "nodeLongitudeDeg": 342.1809905409844,
+   "inclinationDeg": 5.288387048202806
+  },
+  {
+   "utc": "1974-07-15T06:17:00Z",
+   "jdTdb": 2442243.76232536,
+   "nodeLongitudeDeg": 259.4090775881,
+   "inclinationDeg": 5.212831147061188
+  },
+  {
+   "utc": "1978-11-15T10:17:00Z",
+   "jdTdb": 2443827.92904404,
+   "nodeLongitudeDeg": 175.4683653964197,
+   "inclinationDeg": 5.069710738710248
+  },
+  {
+   "utc": "1982-03-15T14:17:00Z",
+   "jdTdb": 2445044.09574518,
+   "nodeLongitudeDeg": 110.2444306077889,
+   "inclinationDeg": 5.079626573505708
+  },
+  {
+   "utc": "1986-07-15T18:17:00Z",
+   "jdTdb": 2446627.26244324,
+   "nodeLongitudeDeg": 25.86037737430172,
+   "inclinationDeg": 5.037852319875883
+  },
+  {
+   "utc": "1990-11-15T22:17:00Z",
+   "jdTdb": 2448211.42913723,
+   "nodeLongitudeDeg": 300.7206762873779,
+   "inclinationDeg": 5.029254828712269
+  },
+  {
+   "utc": "1994-03-15T02:17:00Z",
+   "jdTdb": 2449426.59583451,
+   "nodeLongitudeDeg": 235.5632166654568,
+   "inclinationDeg": 5.08110857179297
+  },
+  {
+   "utc": "1998-07-15T06:17:00Z",
+   "jdTdb": 2451009.76253724,
+   "nodeLongitudeDeg": 152.0937922928781,
+   "inclinationDeg": 5.18635389618119
+  },
+  {
+   "utc": "2002-11-15T10:17:00Z",
+   "jdTdb": 2452593.92921769,
+   "nodeLongitudeDeg": 68.75735605207433,
+   "inclinationDeg": 5.261291993463492
+  },
+  {
+   "utc": "2006-03-15T14:17:00Z",
+   "jdTdb": 2453810.09589257,
+   "nodeLongitudeDeg": 4.223795254750686,
+   "inclinationDeg": 5.283598422908844
+  },
+  {
+   "utc": "2010-07-15T18:17:00Z",
+   "jdTdb": 2455393.26258007,
+   "nodeLongitudeDeg": 281.7505134267539,
+   "inclinationDeg": 5.274080452574638
+  },
+  {
+   "utc": "2014-11-15T22:17:00Z",
+   "jdTdb": 2456977.42927002,
+   "nodeLongitudeDeg": 198.5423181899804,
+   "inclinationDeg": 5.215616953621185
+  },
+  {
+   "utc": "2018-03-15T02:17:00Z",
+   "jdTdb": 2458192.59595619,
+   "nodeLongitudeDeg": 134.2620388558561,
+   "inclinationDeg": 5.184513993981289
+  },
+  {
+   "utc": "2022-07-15T06:17:00Z",
+   "jdTdb": 2459775.76265042,
+   "nodeLongitudeDeg": 50.18083553580671,
+   "inclinationDeg": 5.061822777667559
+  },
+  {
+   "utc": "2026-11-15T10:17:00Z",
+   "jdTdb": 2461359.9293471,
+   "nodeLongitudeDeg": 324.7752119775424,
+   "inclinationDeg": 5.031674713702802
+  },
+  {
+   "utc": "2030-03-15T14:17:00Z",
+   "jdTdb": 2462576.09603846,
+   "nodeLongitudeDeg": 260.2032381094094,
+   "inclinationDeg": 5.033492470122122
+  },
+  {
+   "utc": "2034-07-15T18:17:00Z",
+   "jdTdb": 2464159.26273942,
+   "nodeLongitudeDeg": 175.4260983855536,
+   "inclinationDeg": 5.065961964630252
+  },
+  {
+   "utc": "2038-11-15T22:17:00Z",
+   "jdTdb": 2465743.42944284,
+   "nodeLongitudeDeg": 91.1073456918695,
+   "inclinationDeg": 5.197717779575572
+  },
+  {
+   "utc": "2042-03-15T02:17:00Z",
+   "jdTdb": 2466958.59613934,
+   "nodeLongitudeDeg": 26.78140497630656,
+   "inclinationDeg": 5.216629074758815
+  },
+  {
+   "utc": "2046-07-15T06:17:00Z",
+   "jdTdb": 2468541.76284703,
+   "nodeLongitudeDeg": 303.7912263689823,
+   "inclinationDeg": 5.264074293298028
+  },
+  {
+   "utc": "2050-11-15T10:17:00Z",
+   "jdTdb": 2470125.92956829,
+   "nodeLongitudeDeg": 221.0218026487972,
+   "inclinationDeg": 5.281430233888215
+  },
+  {
+   "utc": "2050-12-31T12:00:00Z",
+   "jdTdb": 2470172.00109905,
+   "nodeLongitudeDeg": 218.9452544573775,
+   "inclinationDeg": 5.075822717383506
+  }
+ ]
+}
