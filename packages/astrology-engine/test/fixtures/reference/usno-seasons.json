@@ -1,0 +1,150 @@
+{
+ "source": "US Naval Observatory, Astronomical Applications API v4 (seasons); times UT, rounded to the minute",
+ "retrievedAt": "2026-12-31T13:38:53.316Z",
+ "years": [
+  {
+   "year": 2025,
+   "url": "https://aa.usno.navy.mil/api/seasons?year=2025&tz=0&dst=false",
+   "data": [
+    {
+     "day": 4,
+     "month": 1,
+     "phenom": "Perihelion",
+     "time": "13:28",
+     "year": 2025
+    },
+    {
+     "day": 20,
+     "month": 3,
+     "phenom": "Equinox",
+     "time": "09:01",
+     "year": 2025
+    },
+    {
+     "day": 21,
+     "month": 6,
+     "phenom": "Solstice",
+     "time": "02:42",
+     "year": 2025
+    },
+    {
+     "day": 3,
+     "month": 7,
+     "phenom": "Aphelion",
+     "time": "19:55",
+     "year": 2025
+    },
+    {
+     "day": 22,
+     "month": 9,
+     "phenom": "Equinox",
+     "time": "18:19",
+     "year": 2025
+    },
+    {
+     "day": 21,
+     "month": 12,
+     "phenom": "Solstice",
+     "time": "15:03",
+     "year": 2025
+    }
+   ]
+  },
+  {
+   "year": 2026,
+   "url": "https://aa.usno.navy.mil/api/seasons?year=2026&tz=0&dst=false",
+   "data": [
+    {
+     "day": 3,
+     "month": 1,
+     "phenom": "Perihelion",
+     "time": "17:15",
+     "year": 2026
+    },
+    {
+     "day": 20,
+     "month": 3,
+     "phenom": "Equinox",
+     "time": "14:46",
+     "year": 2026
+    },
+    {
+     "day": 21,
+     "month": 6,
+     "phenom": "Solstice",
+     "time": "08:24",
+     "year": 2026
+    },
+    {
+     "day": 6,
+     "month": 7,
+     "phenom": "Aphelion",
+     "time": "17:30",
+     "year": 2026
+    },
+    {
+     "day": 23,
+     "month": 9,
+     "phenom": "Equinox",
+     "time": "00:05",
+     "year": 2026
+    },
+    {
+     "day": 21,
+     "month": 12,
+     "phenom": "Solstice",
+     "time": "20:50",
+     "year": 2026
+    }
+   ]
+  },
+  {
+   "year": 2027,
+   "url": "https://aa.usno.navy.mil/api/seasons?year=2027&tz=0&dst=false",
+   "data": [
+    {
+     "day": 3,
+     "month": 1,
+     "phenom": "Perihelion",
+     "time": "02:33",
+     "year": 2027
+    },
+    {
+     "day": 20,
+     "month": 3,
+     "phenom": "Equinox",
+     "time": "20:25",
+     "year": 2027
+    },
+    {
+     "day": 21,
+     "month": 6,
+     "phenom": "Solstice",
+     "time": "14:11",
+     "year": 2027
+    },
+    {
+     "day": 5,
+     "month": 7,
+     "phenom": "Aphelion",
+     "time": "05:06",
+     "year": 2027
+    },
+    {
+     "day": 23,
+     "month": 9,
+     "phenom": "Equinox",
+     "time": "06:02",
+     "year": 2027
+    },
+    {
+     "day": 22,
+     "month": 12,
+     "phenom": "Solstice",
+     "time": "02:42",
+     "year": 2027
+    }
+   ]
+  }
+ ]
+}
