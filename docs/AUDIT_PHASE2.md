@@ -75,7 +75,7 @@ passed 40 of 40 runs. Native builds use one bundle and were never affected.
 | LIC-M1 | No explicit consent before data goes to a third-party AI | Fixed | Consent notice before the first question when the provider is Anthropic. The accepted version is stored in `preferences.companionConsent`, and a new version asks again. E2E: `companion.spec.ts`, `expo/companion.spec.ts`. |
 | LIC-M2 | No in-app report for AI replies (Google Play) | Fixed | "Report reply" on web and mobile, `POST /v1/companion/reports`. Only server-signed replies can be reported. Reports are limited per day, kept 90 days and listed at `/v1/admin/companion/reports`. Tests: API, client and E2E. |
 | AI-04 | Tone safeguards never checked against a real model | Open | Needs a paid API run, which was not authorized in this phase. An evaluation harness is planned; it will be documented as the outstanding real test. |
-| CALC-1 | Purnimanta month wrong in the Krishna paksha of adhika months | Open (task 15) | Fix and pinned dates for 2023 and 2026 are in the findings file. |
+| CALC-1 | Purnimanta month wrong in the Krishna paksha of adhika months | Fixed | `panchang.ts`: an adhika month keeps its name and flag in both halves. 15 pinned dates for 2023 and 2026 in `test/panchang.test.ts`. |
 | PROD-1 | No sign-in or sync UI | Open (task 13) | |
 | PROD-3 | No festivals or named vrat days | Open (task 17) | |
 | NOTIF-02 | Mobile reminders stop after about 7 days | Open (task 17) | |

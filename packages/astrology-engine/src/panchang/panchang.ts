@@ -248,7 +248,11 @@ export function computePanchang(input: PanchangInput): Panchang {
   const adhika = sign1 === sign2;
   const kshaya = (sign2 - sign1 + 12) % 12 >= 2;
   const krishna = elongation(ref) >= 180;
-  const purnimantaIndex = krishna ? (amantaIndex + 1) % 12 : amantaIndex;
+  // Purnimanta: the Krishna paksha of an ordinary month takes the next month's
+  // name. An adhika month keeps its amanta span (Shukla then Krishna) and sits
+  // between the Krishna and Shukla halves of the nija month, so both of its
+  // halves keep the amanta name and the adhika flag.
+  const purnimantaIndex = krishna && !adhika ? (amantaIndex + 1) % 12 : amantaIndex;
 
   // Samvat: years begin at Chaitra Shukla Pratipada (north-Indian, Chaitradi).
   const nmDate = new Date(nm1);
@@ -301,7 +305,7 @@ export function computePanchang(input: PanchangInput): Panchang {
     nakshatraPadaAtSunrise: Math.floor((moonLon % (360 / 27)) / (360 / 108)) + 1,
     lunarMonth: {
       amanta: { key: LUNAR_MONTH_KEYS[amantaIndex]!, adhika },
-      purnimanta: { key: LUNAR_MONTH_KEYS[purnimantaIndex]!, adhika: adhika && !krishna },
+      purnimanta: { key: LUNAR_MONTH_KEYS[purnimantaIndex]!, adhika },
       kshaya,
       newMoonStart: iso(nm1),
       newMoonEnd: iso(nm2),
@@ -324,7 +328,7 @@ export function computePanchang(input: PanchangInput): Panchang {
       ephemeris: ENGINE_EPHEMERIS,
       day: 'Hindu day from local sunrise to the next sunrise; elements listed with start/end instants',
       lunarMonth:
-        'Amanta month runs new moon to new moon and is named from the Sun’s sidereal sign at the starting new moon (Sun in Meena → Chaitra); a month without a sankranti is Adhika. Purnimanta names the Krishna paksha after the following month.',
+        'Amanta month runs new moon to new moon and is named from the Sun’s sidereal sign at the starting new moon (Sun in Meena → Chaitra); a month without a sankranti is Adhika. Purnimanta names the Krishna paksha after the following month; an Adhika month keeps its amanta span and name in both halves, between the Krishna and Shukla halves of the nija month.',
       samvat: 'Vikram and Shaka years change at Chaitra Shukla Pratipada (Chaitradi, north-Indian reckoning)',
       ritu: 'Vedic ritu from the amanta lunar month (Chaitra–Vaishakha = Vasanta …)',
       ayana: 'Uttarayana while the Sun’s tropical longitude is 270°–90° (astronomical solstice to solstice)',

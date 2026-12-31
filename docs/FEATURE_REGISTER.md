@@ -31,7 +31,7 @@ commit as the feature.
 | PAN-04 | Karana (fixed + movable cycle) | verified | same; names unit-tested |
 | PAN-05 | Vara (weekday at sunrise) and lord | done | `test/panchang.test.ts` |
 | PAN-06 | Moon sign and Sun sign spans; sankranti instants | done | `test/panchang.test.ts` (Makara Sankranti 2026-01-14) |
-| PAN-07 | Lunar month amanta/purnimanta, adhika, kshaya flag | done | Adhika Jyeshtha 2026, Adhika Shravana 2023 tests |
+| PAN-07 | Lunar month amanta/purnimanta, adhika, kshaya flag. In purnimanta reckoning an adhika month keeps its amanta span and name in both halves (fixed in Phase 2, audit CALC-1) | done | `test/panchang.test.ts`: Adhika Jyeshtha 2026 and Adhika Shravana 2023, plus 15 pinned dates through both adhika months and their nija months (expected values from the published purnimanta order: Sawan 2023 = 4 Jul – 31 Aug with Adhika Shravana 18 Jul – 16 Aug). The kshaya branch is not yet asserted (CALC-7) |
 | PAN-08 | Vikram / Shaka samvat (Chaitradi) | done | changeover at Chaitra Shukla Pratipada 2026 tested |
 | PAN-09 | Ritu (lunar/Vedic), Ayana (tropical) | done | Drik-style *solar* ritu not offered yet |
 | PAN-10 | Rahu Kaal, Yamaganda, Gulika Kaal | done | table test against familiar 12-hour-day clock times |

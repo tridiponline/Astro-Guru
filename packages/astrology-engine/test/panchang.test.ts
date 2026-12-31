@@ -83,6 +83,37 @@ describe('Panchang calendar facts', () => {
     expect(p.lunarMonth.amanta).toEqual({ key: 'shravana', adhika: true });
   });
 
+  // Purnimanta order around an adhika month: nija Krishna paksha → Adhika
+  // (Shukla, Krishna) → nija Shukla paksha → next month. North-Indian Sawan
+  // 2023 therefore ran 4 Jul – 31 Aug with Adhika Shravana from 18 Jul to
+  // 16 Aug (audit CALC-1).
+  const months = (date: string) => {
+    const m = delhi(date).lunarMonth;
+    return { amanta: m.amanta, purnimanta: m.purnimanta };
+  };
+  it.each([
+    // date, amanta, purnimanta
+    ['2023-07-10', { key: 'ashadha', adhika: false }, { key: 'shravana', adhika: false }],
+    ['2023-07-18', { key: 'shravana', adhika: true }, { key: 'shravana', adhika: true }],
+    ['2023-08-02', { key: 'shravana', adhika: true }, { key: 'shravana', adhika: true }],
+    ['2023-08-10', { key: 'shravana', adhika: true }, { key: 'shravana', adhika: true }],
+    ['2023-08-16', { key: 'shravana', adhika: true }, { key: 'shravana', adhika: true }],
+    ['2023-08-17', { key: 'shravana', adhika: false }, { key: 'shravana', adhika: false }],
+    // Full moon 2023-08-31 07:05 IST falls after sunrise, so 31 Aug is still Shukla Purnima.
+    ['2023-08-31', { key: 'shravana', adhika: false }, { key: 'shravana', adhika: false }],
+    ['2023-09-01', { key: 'shravana', adhika: false }, { key: 'bhadrapada', adhika: false }],
+    ['2023-09-14', { key: 'shravana', adhika: false }, { key: 'bhadrapada', adhika: false }],
+    ['2026-05-10', { key: 'vaishakha', adhika: false }, { key: 'jyeshtha', adhika: false }],
+    ['2026-05-25', { key: 'jyeshtha', adhika: true }, { key: 'jyeshtha', adhika: true }],
+    ['2026-06-01', { key: 'jyeshtha', adhika: true }, { key: 'jyeshtha', adhika: true }],
+    ['2026-06-10', { key: 'jyeshtha', adhika: true }, { key: 'jyeshtha', adhika: true }],
+    ['2026-06-15', { key: 'jyeshtha', adhika: true }, { key: 'jyeshtha', adhika: true }],
+    ['2026-06-16', { key: 'jyeshtha', adhika: false }, { key: 'jyeshtha', adhika: false }],
+    ['2026-07-05', { key: 'jyeshtha', adhika: false }, { key: 'ashadha', adhika: false }],
+  ])('purnimanta month around adhika months, %s', (date, amanta, purnimanta) => {
+    expect(months(date)).toEqual({ amanta, purnimanta });
+  });
+
   it('Makara Sankranti 2026 falls on 14 January (Sun enters sidereal Makara)', () => {
     const p = delhi('2026-01-14');
     expect(p.sunSign.map((s) => s.key)).toEqual(['dhanu', 'makara']);
