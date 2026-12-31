@@ -9,3 +9,4 @@ export * from './ascendant';
 export * from './panchang/tables';
 export * from './panchang/periods';
 export * from './panchang/panchang';
+export * from './panchang/daySummary';

@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import ICAL from 'ical.js';
+import type { Panchang } from '@astro-guru/astrology-engine';
+import { createApp } from '../src/app';
+
+const app = createApp({ corsOrigins: ['http://localhost:3000'], computeRateLimitPerMinute: 1000 });
+const DELHI = 'lat=28.6139&lon=77.209&tz=Asia/Kolkata';
+
+describe('public calculation API', () => {
+  it('GET /health', async () => {
+    const res = await app.request('/health');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+  });
+
+  it('GET /v1/panchang returns the engine result with method and cache headers', async () => {
+    const res = await app.request(`/v1/panchang?date=2026-01-15&${DELHI}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toContain('max-age=86400');
+    const p = (await res.json()) as Panchang;
+    expect(p.vara.key).toBe('thursday');
+    expect(p.tithi[0]?.key).toBe('dwadashi');
+    expect(p.method.ayanamsa.system).toBe('lahiri');
+    expect(p.sun.sunrise).toBe('2026-01-15T07:14:58+05:30');
+  });
+
+  it('rejects invalid input with structured issues', async () => {
+    const res = await app.request('/v1/panchang?date=2026-02-30&lat=200&lon=77&tz=IST');
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: Array<{ path: string }> };
+    expect(body.error).toBe('invalid_request');
+    expect(body.issues.map((i) => i.path).sort()).toEqual(['date', 'lat', 'tz']);
+  });
+
+  it('GET /v1/panchang/range returns consecutive days (max 45)', async () => {
+    const res = await app.request(`/v1/panchang/range?start=2026-01-12&days=3&${DELHI}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { days: Panchang[] };
+    expect(body.days.map((d) => d.date)).toEqual(['2026-01-12', '2026-01-13', '2026-01-14']);
+    expect((await app.request(`/v1/panchang/range?start=2026-01-12&days=46&${DELHI}`)).status).toBe(400);
+  });
+
+  it('GET /v1/cities searches the catalog with attribution', async () => {
+    const res = await app.request('/v1/cities?q=bombay&limit=3');
+    const body = (await res.json()) as { cities: Array<{ name: string }>; attribution: string };
+    expect(body.cities[0]?.name).toBe('Mumbai');
+    expect(body.attribution).toContain('GeoNames');
+  });
+
+  it('GET /v1/calendar.ics downloads a valid calendar in the requested language', async () => {
+    const res = await app.request(`/v1/calendar.ics?start=2026-01-12&days=7&${DELHI}&periods=rahu-kaal&tithis=ekadashi&lang=hi&place=New%20Delhi`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/calendar');
+    expect(res.headers.get('content-disposition')).toContain('attachment; filename="astro-guru-2026-01-12.ics"');
+    const comp = new ICAL.Component(ICAL.parse(await res.text()));
+    const summaries = comp.getAllSubcomponents('vevent').map((v) => new ICAL.Event(v).summary);
+    expect(summaries.filter((s) => s === 'राहु काल')).toHaveLength(7);
+    expect(summaries).toContain('एकादशी (कृष्ण पक्ष)');
+    expect((await app.request(`/v1/calendar.ics?start=2026-01-12&days=7&${DELHI}&periods=bogus`)).status).toBe(400);
+  });
+
+  it('sets security headers and CORS for allowed origins only', async () => {
+    const ok = await app.request('/health', { headers: { Origin: 'http://localhost:3000' } });
+    expect(ok.headers.get('access-control-allow-origin')).toBe('http://localhost:3000');
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
+    const bad = await app.request('/health', { headers: { Origin: 'https://evil.example' } });
+    expect(bad.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('rate-limits calculation endpoints', async () => {
+    const limited = createApp({ corsOrigins: [], computeRateLimitPerMinute: 2 });
+    const url = `/v1/panchang?date=2026-01-15&${DELHI}`;
+    expect((await limited.request(url)).status).toBe(200);
+    expect((await limited.request(url)).status).toBe(200);
+    const third = await limited.request(url);
+    expect(third.status).toBe(429);
+    expect(third.headers.get('retry-after')).toBeTruthy();
+  });
+
+  it('returns JSON 404 for unknown routes', async () => {
+    const res = await app.request('/v1/nope');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: 'not_found' });
+  });
+});

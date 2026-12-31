@@ -43,22 +43,44 @@ commit as the feature.
 | PAN-16 | Samvatsara (60-year cycle) name | planned | north/south reckonings differ; document both before shipping |
 | PAN-17 | Festivals and vrat days (Ekadashi, Purnima, Amavasya, Sankranti, Pradosh…) | planned | rules must be per tradition (Smarta/Vaishnava) and documented |
 | PAN-18 | Solar (Drik) ritu, Gujarati/Kartikadi samvat | planned | |
+| PAN-19 | Day summary: udaya tithi (tithi at sunrise), kshaya tithi of the day, nakshatra at sunrise | done | `src/panchang/daySummary.ts`; `test/day-summary.test.ts` |
 
-## Domain, API, apps
+## Domain (`packages/domain`)
 
 | ID | Feature | Status | Evidence / notes |
 | --- | --- | --- | --- |
-| DOM-01 | Zod schemas (profile, birth details, location, preferences) | planned | |
-| DOM-02 | City catalog with IANA zones | planned | |
-| DOM-03 | Local-first storage (web + mobile adapters) | planned | |
-| DOM-04 | Notification rules (e.g. before Rahu Kaal, Ekadashi eve) | planned | |
-| DOM-05 | Calendar export (ICS, RFC 5545) | planned | |
-| API-01 | Panchang / Kundli / Muhurat endpoints (Hono) | planned | |
-| API-02 | Auth (Better Auth) and profile sync (Drizzle, PGlite/Postgres) | planned | |
-| UI-01 | Design tokens shared web/mobile | planned | |
-| UI-02 | i18n (en, hi) for every engine key | planned | |
-| WEB-01 | Web: Today, Calendar, Muhurat, Kundli, Companion, Settings | planned | |
-| MOB-01 | Mobile (Expo): same screens | planned | |
+| DOM-01 | Zod schemas: place, birth details (unknown time allowed), profile, preferences, notification rules, versioned app document | done | `src/schemas.ts`; `test/schemas-cities.test.ts` (rejects abbreviations such as `IST` as zones) |
+| DOM-02 | City catalog (3,524 places, IANA zones, former names such as Bombay/Benares), search and nearest city | done | `scripts/build-city-catalog.ts` from GeoNames (CC BY 4.0); every row validated as a `Place` |
+| DOM-03 | Local-first storage: versioned document, migrations hook, corrupt-data backup, export/import, delete-all | done | `src/storage.ts`, `src/store.ts`; `test/storage-store.test.ts`. Mobile adapter pending (MOB-01) |
+| DOM-04 | Notification planner (period reminders, tithi eve, daily summary; quiet hours; iOS 64-pending cap) | done | `src/notifications.ts`; DST and Abhijit-Wednesday tests. Delivery wiring pending in apps |
+| DOM-05 | Calendar export (RFC 5545, UTC instants, UTF-8-safe folding) | done | `src/ics.ts`; parsed back with ical.js in `test/notifications-ics.test.ts` |
+
+## API (`apps/api`)
+
+| ID | Feature | Status | Evidence / notes |
+| --- | --- | --- | --- |
+| API-01 | Public Panchang endpoints: `/v1/panchang`, `/v1/panchang/range`, `/v1/cities`, `/v1/calendar.ics` | done | `src/routes/public.ts`; `test/public.test.ts` (validation, caching headers, ICS parse, rate limit) |
+| API-02 | Accounts (Better Auth, email + password, cookie or bearer) | done | `src/auth.ts`; `test/sync.test.ts` |
+| API-03 | Opt-in sync of the app document with optimistic concurrency (ETag / If-Match, 409 returns server copy) | done | `src/routes/me.ts`; `test/sync.test.ts` (conflict, isolation, account deletion cascades) |
+| API-04 | Ops: env validation (secret + `DATABASE_URL` required in production), path-only request logs (no query strings, so no birth data), secure headers, body limit | done | `src/env.ts`, `src/app.ts` |
+| API-05 | Kundli / Muhurat endpoints | planned | come with KUN-01 / MUH-01 |
+| API-06 | Distributed rate limiting (current limiter is per-process memory) | planned | needed before running more than one instance |
+
+## Design system and language
+
+| ID | Feature | Status | Evidence / notes |
+| --- | --- | --- | --- |
+| UI-01 | Design tokens shared by web (CSS variables) and mobile; light and dark | done | `packages/design-tokens`; every text/background pair ≥ WCAG AA, tested |
+| UI-02 | i18n (en, hi) for every engine key, glossary and method notes | done | `packages/i18n`; parity, placeholder and engine-key coverage tests. Hindi needs a native-speaker review |
+
+## Apps
+
+| ID | Feature | Status | Evidence / notes |
+| --- | --- | --- | --- |
+| WEB-01 | Web Today: full Panchang for any date and place, period table with "now" marker, method disclosure | done | `apps/web/src/components/TodayView.tsx`, `PanchangView.tsx`; build + manual Playwright check |
+| WEB-02 | Web Calendar (month grid with udaya tithi, ICS download), Settings, About/method pages | planned | |
+| WEB-03 | Web Muhurat, Kundli, Companion screens | planned | |
+| MOB-01 | Mobile (Expo): same screens, AsyncStorage adapter, local notifications | planned | |
 | MUH-01 | Muhurat planner (activity rules, transparent scoring) | planned | |
 | KUN-01 | Kundli: D1, D9, houses, Vimshottari dasha | planned | |
 | AI-01 | AI companion grounded only in engine output | planned | |
