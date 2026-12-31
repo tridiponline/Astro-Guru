@@ -6,7 +6,6 @@ import {
   meanNodeLongitude,
   navamsaSign,
   nutationAndObliquity,
-  RASHI_KEYS,
   siderealLongitude,
   trueNodeLongitude,
   tropicalAscendant,
@@ -15,27 +14,24 @@ import {
   VIMSHOTTARI_YEARS,
   type Planet,
 } from '../src';
-import { osculatingNodeJ2000 } from '../src/ephemeris';
 import { angleDiff, atan2Deg, cosDeg, DEG, sinDeg } from '../src/math';
-import { loadFixture } from './helpers/reference';
+import { classicalNavamsaSign } from './helpers/pinned';
+import { meanNodeVsMeeus, osculatingNodeVsHorizons, TOLERANCE } from './helpers/verification';
 
 const DELHI = { latitude: 28.6139, longitude: 77.209 };
 const YEAR_MS = 365.25 * 86_400_000;
 
 describe('lunar nodes (ENG-04)', () => {
   it('osculating node matches JPL Horizons (DE441) on the J2000 ecliptic, 1900–2050', () => {
-    const f = loadFixture<{ rows: Array<{ utc: string; nodeLongitudeDeg: number }> }>('horizons-moon-node.json');
-    expect(f.rows.length).toBe(30);
-    for (const r of f.rows) {
-      // Tolerance 15″: measured maximum 10.4″ (docs/ACCURACY.md).
-      expect(Math.abs(angleDiff(osculatingNodeJ2000(Date.parse(r.utc)), r.nodeLongitudeDeg)) * 3600, r.utc).toBeLessThan(15);
-    }
+    const s = osculatingNodeVsHorizons();
+    expect(s.count).toBe(30);
+    // Tolerance 15″: measured maximum 10.4″ (docs/ACCURACY.md).
+    expect(s.maxAbs, s.worst).toBeLessThan(TOLERANCE.osculatingNodeArcsec);
   });
 
   it('mean node matches Meeus, Astronomical Algorithms, Example 22.a (1987-04-10 0h TD: Ω = 11.2531°)', () => {
-    const ms = Date.UTC(1987, 3, 10) - 55_200; // TD − UT ≈ 55.2 s in 1987
-    const withoutNutation = meanNodeLongitude(ms) - nutationAndObliquity(ms).dpsi;
-    expect(Math.abs(withoutNutation - 11.2531)).toBeLessThan(0.0001);
+    const { actualDeg } = meanNodeVsMeeus(); // nutation removed; TD − UT ≈ 55.2 s in 1987
+    expect(Math.abs(actualDeg - 11.2531)).toBeLessThan(TOLERANCE.meanNodeDeg);
   });
 
   it('true node stays within 2° of the mean node (largest periodic term ≈ 1.5°)', () => {
@@ -79,12 +75,7 @@ describe('ascendant and midheaven (ENG-08)', () => {
 
 describe('navamsa (D9)', () => {
   /** Brihat Parashara Hora Shastra: movable signs count from themselves, fixed from the 9th, dual from the 5th. */
-  function classical(lon: number) {
-    const sign = Math.floor(lon / 30);
-    const part = Math.floor((lon % 30) / (30 / 9));
-    const start = [0, 8, 4][sign % 3]!;
-    return RASHI_KEYS[(sign + start + part) % 12];
-  }
+  const classical = classicalNavamsaSign;
 
   it('the continuous formula agrees with the classical rule for all 108 padas', () => {
     for (let i = 0; i < 108; i++) {

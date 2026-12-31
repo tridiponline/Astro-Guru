@@ -1,0 +1,82 @@
+{
+  "source": "Swiss Ephemeris documentation (Astrodienst), version 2.10.04: section 2.8.5 'The Spica/Citra tradition and the Lahiri ayanamsha' and Appendix E (10.5) 'How to compare the Swiss Ephemeris Lahiri Ayanamsha with Indian Astronomical Ephemeris (IAE)'",
+  "url": "https://www.astro.com/swisseph/swisseph.htm",
+  "retrievedAt": "2026-12-31",
+  "transcription": "Transcribed by hand from the page text; npm run fixtures:refresh does not touch this file. The IAE values are quoted from the Swiss Ephemeris documentation (a secondary source): the printed IAE volumes were not available. Angles are [degrees, arcminutes, arcseconds].",
+  "lahiriDefinition": {
+    "citedAs": "IAE 1989, p. 556, footnote (revised value, used from 1985), as quoted in section 2.8.5",
+    "quote": "ayanamsha = 23°15' 00.658\" 21 March 1956, 0:00 TDT ... the value 23°15'00.658\" is true ayanamsha, i.e. it includes nutation",
+    "jdTT": 2435553.5,
+    "dms": [23, 15, 0.658],
+    "kind": "true"
+  },
+  "meanAyanamsa": [
+    {
+      "citedAs": "IAE 1989, p. 512 (epoch '1989.0', read as 1 Jan 1989 0:00 TT, as the Swiss Ephemeris documentation does)",
+      "jdTT": 2447527.5,
+      "dms": [23, 42, 12.34]
+    },
+    {
+      "citedAs": "IAE 1989, p. 512 (epoch '1990.0', read as 1 Jan 1990 0:00 TT)",
+      "jdTT": 2447892.5,
+      "dms": [23, 43, 2.62]
+    },
+    {
+      "citedAs": "IAE 2019, p. 429 (1 Jan 2000 12:00 TT = J2000.0)",
+      "jdTT": 2451545.0,
+      "dms": [23, 51, 25.53]
+    },
+    {
+      "citedAs": "IAE 2019, p. 429 (1 Jan 2019 12:00 TT)",
+      "jdTT": 2458485.0,
+      "dms": [24, 7, 21.2]
+    },
+    {
+      "citedAs": "IAE 2019, p. 429 (1 Jan 2020 12:00 TT)",
+      "jdTT": 2458850.0,
+      "dms": [24, 8, 11.46]
+    }
+  ],
+  "excludedMeanAyanamsa": [
+    {
+      "citedAs": "IAE 1989, p. 512 (epoch '1950.0')",
+      "jdTT": 2433282.5,
+      "dms": [23, 9, 30.79],
+      "reason": "The Swiss Ephemeris documentation shows this is the value printed in the Indian Ephemeris and Nautical Almanac 1965, carried over unchanged: it predates the 1985 revision of the anchor (23°15'00\" instead of 23°15'00.658\") and IAU 1976 precession. Its own IAU 1976 reproduction differs by 0.46\"."
+    }
+  ],
+  "spica": [
+    {
+      "citedAs": "Section 2.8.5: 'The standard Lahiri position of Spica is 179°59'04 in the year 2000'",
+      "jdTT": 2451545.0,
+      "annualAberration": false,
+      "dms": [179, 59, 4],
+      "reading": "The source does not state the convention or the instant. Read as the true position of date (precession, nutation and proper motion; no annual aberration) at J2000.0, which is the reading that reproduces both this value and the 1900 value."
+    },
+    {
+      "citedAs": "Section 2.8.5: '... and 179°59'08 in 1900'",
+      "jdTT": 2415020.0,
+      "annualAberration": false,
+      "dms": [179, 59, 8],
+      "reading": "Same reading as above, at J1900.0 (1899-12-31 12:00 TT)."
+    },
+    {
+      "citedAs": "Section 2.8.5, ayanamsha list entry 1 (IAE 1985 Lahiri): 'Lahiri, Spica (2000) 179°58'58\"'",
+      "jdTT": 2451545.0,
+      "annualAberration": true,
+      "dms": [179, 58, 58],
+      "reading": "Read as the apparent position (annual aberration included) at J2000.0; aberration moves Spica by about -5\" in early January."
+    }
+  ],
+  "spicaCatalogue": {
+    "star": "Spica (alpha Virginis, HIP 65474)",
+    "citedAs": "Hipparcos new reduction: F. van Leeuwen (2007), 'Validation of the new Hipparcos reduction', A&A 474, 653-664 (CDS catalogue I/311); ICRS, epoch J2000",
+    "transcribedFrom": "https://en.wikipedia.org/wiki/Spica (star infobox, citing van Leeuwen 2007); CDS (SIMBAD, VizieR) was unreachable from this environment",
+    "retrievedAt": "2026-12-31",
+    "raHms": [13, 25, 11.579],
+    "decDms": [-11, 9, 40.75],
+    "pmRaCosDecMasPerYear": -42.35,
+    "pmDecMasPerYear": -30.67,
+    "parallaxMas": 13.06
+  }
+}
