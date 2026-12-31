@@ -55,16 +55,20 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 100 Playwright tests against production builds of the
-  web app and the Expo web export, including axe WCAG 2.2 AA scans of every
-  route in light/dark and English/Hindi, on desktop and Pixel 7 viewports.
+- **E2E** (`tests/e2e`): 121 Playwright tests against production builds of the
+  web app and the Expo web export, plus the real API (in memory, offline
+  companion): axe WCAG 2.2 AA scans of every route in light/dark and
+  English/Hindi on desktop and Pixel 7 viewports, live companion round trips,
+  and 19 visual-regression baselines (`tests/e2e/__screenshots__/`).
 
 ## Verification commands (last run green)
 
 ```bash
 npm test                      # every workspace
 npm run typecheck             # every workspace
-npm run test:e2e              # builds web + Expo web export, then Playwright + axe
+npm run test:e2e              # builds web + Expo web export, starts the API, then Playwright + axe + visual
+                              # (SKIP_VISUAL=1 on machines whose fonts differ from the baselines')
+npm run test:e2e -- visual --update-snapshots   # after an intended visual change; review the images
 (cd apps/web && npx eslint src)
 (cd apps/mobile && npx @expo/agent-cli typecheck && npx @expo/agent-cli lint)
 (cd apps/mobile && npx expo export --platform android --platform ios)   # Hermes bundles
@@ -82,7 +86,8 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
 7. ~~Kundli~~ (engine, web, mobile; no API endpoint, so birth details stay on the device)
 8. ~~AI companion~~ (package, API, web, mobile); next: evaluate real replies
    once API credentials are available (AI-02)
-9. Visual regression snapshots; mobile E2E
+9. ~~End-to-end and visual QA~~ (live API round trips, visual baselines);
+   next: CI (QA-03) and on-device runs of the mobile app (MOB-06)
 
 ## Known gaps and decisions to revisit
 
@@ -123,6 +128,11 @@ npm run test:e2e              # builds web + Expo web export, then Playwright + 
     front of the API overwrites it. There is no global spending cap yet.
   - The data block is written in English. Hindi replies depend on the model
     following the language instruction; this has not yet been reviewed.
+- Visual baselines depend on the capture environment's fonts (Linux,
+  Playwright 1.63.0 Chromium, `system-ui` = Inter). There is no CI yet
+  (QA-03): bundling web fonts would make the baselines portable.
+- At phone width the web navigation (six items) wraps onto two rows; a
+  compact menu may read better.
 - Mobile app identifiers `com.astroguru.app` (iOS bundle ID, Android package)
   and the `astroguru` URL scheme are placeholders: the owner must confirm them
   before any store build. EAS is not configured.

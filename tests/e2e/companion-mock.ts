@@ -1,11 +1,12 @@
 import type { Page, Route } from '@playwright/test';
+import { API_ORIGIN } from './ports';
 
 /**
  * A mocked companion API for the web and Expo screen tests: they cover the
  * screens, what they send and how they treat each kind of reply. The endpoint
  * itself is tested in apps/api.
  */
-export const API = 'http://localhost:8787/v1/companion';
+export const API = `${API_ORIGIN}/v1/companion`;
 
 export type Status = { available: boolean; signInRequired: boolean; provider: string | null };
 export type Reply = { status?: number; headers?: Record<string, string>; body: string; delayMs?: number };

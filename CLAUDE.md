@@ -39,7 +39,8 @@ npm test                    # all workspaces (Vitest 5)
 npm run test -w @astro-guru/astrology-engine
 npm run fixtures:refresh    # re-download USNO/JPL reference data (network)
 npm run build               # Next.js production build
-npm run test:e2e            # Playwright (pinned 1.63.0 = preinstalled Chromium): web app + Expo web export
+npm run test:e2e            # Playwright (pinned 1.63.0 = preinstalled Chromium): web app + Expo web export + API (offline companion)
+npm run test:e2e -- visual --update-snapshots   # refresh visual baselines (tests/e2e/__screenshots__) after an intended change
 (cd apps/mobile && npx @expo/agent-cli typecheck && npx @expo/agent-cli lint)
 ```
 
