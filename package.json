@@ -1,0 +1,33 @@
+{
+  "name": "astro-guru",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Astro Guru: a transparent, calculation-first personal astrology companion (web, iOS, Android).",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:web": "npm run dev -w @astro-guru/web",
+    "dev:api": "npm run dev -w @astro-guru/api",
+    "dev:mobile": "npm run start -w @astro-guru/mobile",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "build": "npm run build -w @astro-guru/web",
+    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "verify": "npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "@playwright/test": "1.63.0",
+    "fast-check": "^5.0.1",
+    "@types/node": "^22",
+    "tsx": "^4.23.18",
+    "prettier": "^3.10.2"
+  }
+}
