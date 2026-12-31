@@ -390,6 +390,26 @@ export const en = {
     },
     daily: 'Today: {{tithi}}, {{nakshatra}}',
   },
+  mail: {
+    signature: 'Astro Guru',
+    ignore: 'If you did not ask for this, you can ignore this email; nothing changes.',
+    verify: {
+      subject: 'Confirm your email for Astro Guru',
+      body: 'Please confirm that this email address belongs to you by opening this link within 24 hours:\n\n{{link}}',
+    },
+    reset: {
+      subject: 'Reset your Astro Guru password',
+      body: 'Someone asked to reset the password for this Astro Guru account. To choose a new password, open this link within one hour:\n\n{{link}}\n\nAfter the reset, every device that was signed in is signed out.',
+    },
+    existing: {
+      subject: 'Your Astro Guru account',
+      body: 'Someone tried to create a new Astro Guru account with this email address, which already has an account. If that was you, sign in, or reset your password from the sign-in screen: {{link}}',
+    },
+    changed: {
+      subject: 'Your Astro Guru password was changed',
+      body: 'The password for this Astro Guru account was just changed, and other devices were signed out. If this was not you, reset your password now: {{link}}',
+    },
+  },
   disclaimer: {
     short: 'Traditional guidance for reflection and planning, not a substitute for professional advice.',
     observance: 'Observance dates follow the sunrise (udaya) tithi rule. Your family or temple tradition may differ.',

@@ -156,8 +156,11 @@ export function companionRoutes(opts: CompanionRouteOptions) {
   r.get('/', async (c) => {
     c.header('Cache-Control', 'no-store');
     const enabled = provider !== null && (guard ? await guard.enabled() : true);
+    const who = opts.resolveUser ? await opts.resolveUser(c.req.raw.headers) : null;
     return c.json({
       available: enabled,
+      signedIn: who !== null,
+      emailVerified: who?.emailVerified ?? false,
       signInRequired: access === 'signed-in',
       verifiedEmailRequired: access === 'signed-in' && !!opts.requireVerifiedEmail,
       provider: providerKind,

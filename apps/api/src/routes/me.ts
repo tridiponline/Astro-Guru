@@ -1,20 +1,24 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { eq, and } from 'drizzle-orm';
+import { isAPIError } from 'better-auth/api';
+import { z } from 'zod';
 import { AppDataSchema } from '@astro-guru/domain';
 import type { Auth } from '../auth';
 import type { Database } from '../db/client';
-import { user, userData } from '../db/schema';
-import { describeError, rateLimit, zv, type ClientVars } from '../http';
+import { account, session, user, userData } from '../db/schema';
+import { rateLimit, zv, type ClientVars } from '../http';
 
 type Vars = ClientVars & { userId: string };
 
 export interface MeRouteOptions {
-  /** Removes data kept outside the cascade (usage counters) when an account is deleted. */
-  onDelete?: (userId: string) => Promise<void>;
-  /** Writes (uploads, deletion) per account per minute. */
+  /** Writes (uploads, deletion, export) per account per minute. */
   writesPerMinute?: number;
+  /** Data about the account kept outside these tables (companion usage), for the export. */
+  exportExtra?: (userId: string) => Promise<Record<string, unknown>>;
 }
+
+const DeleteBodySchema = z.object({ password: z.string().min(1).max(128).optional() }).strict();
 
 /**
  * Opt-in sync of the local-first app document.
@@ -22,7 +26,11 @@ export interface MeRouteOptions {
  * - PUT  /v1/me/data with If-Match: <revision> (omit for the first upload)
  *        → 200 { revision } or 409 { data, revision } when another device
  *        wrote first; the client merges and retries.
- * - DELETE /v1/me → deletes the account and every stored row (cascade).
+ * - GET  /v1/me/export → everything the server holds about the account, as a JSON download
+ * - DELETE /v1/me with { password } (or a session younger than Better Auth's
+ *        freshAge) → deletes the account and every stored row (cascade), then
+ *        the clean-up hook configured in createAuth. 403 reauth_required when
+ *        the password is wrong or missing on an older session.
  */
 export function meRoutes(db: Database, auth: Auth, opts: MeRouteOptions = {}) {
   const r = new Hono<{ Variables: Vars }>();
@@ -74,17 +82,55 @@ export function meRoutes(db: Database, auth: Auth, opts: MeRouteOptions = {}) {
     return c.json({ error: 'conflict', message: 'The data changed on another device', data: current?.data ?? null, revision: current?.revision ?? 0 }, 409);
   });
 
-  r.delete('/', writes, async (c) => {
+  r.get('/export', writes, async (c) => {
     const userId = c.get('userId');
-    await db.delete(user).where(eq(user.id, userId));
+    const [u] = await db.select().from(user).where(eq(user.id, userId));
+    if (!u) throw new HTTPException(401, { message: 'Sign in required' });
+    const sessions = await db.select().from(session).where(eq(session.userId, userId));
+    const accounts = await db.select().from(account).where(eq(account.userId, userId));
+    const [data] = await db.select().from(userData).where(eq(userData.userId, userId));
+    const body = {
+      exportedAt: new Date().toISOString(),
+      account: { id: u.id, name: u.name, email: u.email, emailVerified: u.emailVerified, createdAt: u.createdAt, updatedAt: u.updatedAt },
+      // Session tokens and password hashes are credentials, not data about the person: never exported.
+      signIns: accounts.map((a) => ({ method: a.providerId, createdAt: a.createdAt })),
+      sessions: sessions.map((s) => ({ createdAt: s.createdAt, expiresAt: s.expiresAt, ipAddress: s.ipAddress, userAgent: s.userAgent })),
+      syncedData: data ? { revision: data.revision, updatedAt: data.updatedAt, data: data.data } : null,
+      ...(opts.exportExtra ? await opts.exportExtra(userId) : {}),
+    };
+    c.header('Cache-Control', 'no-store');
+    c.header('Content-Disposition', 'attachment; filename="astro-guru-account.json"');
+    return c.json(body);
+  });
+
+  r.delete('/', writes, async (c) => {
+    const raw = c.req.header('content-type')?.includes('application/json') ? await c.req.json().catch(() => null) : {};
+    const parsed = DeleteBodySchema.safeParse(raw ?? {});
+    if (!parsed.success) throw new HTTPException(400, { message: 'Expected { "password": "…" }' });
     try {
-      await opts.onDelete?.(userId);
+      const res = await auth.api.deleteUser({ body: parsed.data, headers: c.req.raw.headers, asResponse: true });
+      if (res.ok) {
+        // Pass on Better Auth's expired session cookie.
+        const out = c.body(null, 204);
+        for (const cookie of res.headers.getSetCookie()) out.headers.append('Set-Cookie', cookie);
+        return out;
+      }
+      return deleteRefused(c, ((await res.json().catch(() => ({}))) as { code?: string }).code);
     } catch (err) {
-      // The account is gone; leftover counters hold no personal data and are pruned later.
-      console.error('[api] account cleanup incomplete', describeError(err));
+      if (isAPIError(err)) return deleteRefused(c, (err.body as { code?: string } | undefined)?.code);
+      throw err;
     }
-    return c.body(null, 204);
   });
 
   return r;
+}
+
+function deleteRefused(c: import('hono').Context, code: string | undefined) {
+  if (code === 'INVALID_PASSWORD' || code === 'SESSION_EXPIRED') {
+    return c.json(
+      { error: 'reauth_required', message: code === 'INVALID_PASSWORD' ? 'The password is not correct' : 'Enter your password to delete the account' },
+      403,
+    );
+  }
+  throw new HTTPException(400, { message: 'The account could not be deleted' });
 }

@@ -105,6 +105,8 @@ describe('POST /v1/companion', () => {
       signInRequired: false,
       verifiedEmailRequired: false,
       provider: null,
+      signedIn: false,
+      emailVerified: false,
     });
     const res = await post(app, body());
     expect(res.status).toBe(503);
@@ -118,6 +120,8 @@ describe('POST /v1/companion', () => {
       signInRequired: false,
       verifiedEmailRequired: false,
       provider: 'offline',
+      signedIn: false,
+      emailVerified: false,
     });
     const res = await post(app, body());
     expect(res.status).toBe(200);

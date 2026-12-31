@@ -41,7 +41,7 @@ jobs:
       - run: >-
           npm test
           -w @astro-guru/astrology-engine -w @astro-guru/domain -w @astro-guru/i18n
-          -w @astro-guru/design-tokens -w @astro-guru/ai
+          -w @astro-guru/design-tokens -w @astro-guru/ai -w @astro-guru/api-client
 
   integration:
     name: Integration tests (API on PGlite)

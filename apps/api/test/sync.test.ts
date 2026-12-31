@@ -27,12 +27,17 @@ beforeEach(async () => {
   // clone() is typed as the interface but returns a PGlite instance.
   const client = (await template.clone()) as PGlite;
   handle = await openPglite(undefined, client);
-  const auth = createAuth(handle.db, { secret: 'test-secret-'.padEnd(40, 'x'), baseURL: BASE, trustedOrigins: ['http://localhost:3000'] });
+  const auth = createAuth(handle.db, {
+    secret: 'test-secret-'.padEnd(40, 'x'),
+    baseURL: BASE,
+    trustedOrigins: ['http://localhost:3000'],
+    onUserDeleted: async (id) => void deleted.push(id),
+  });
   app = createApp({
     corsOrigins: ['http://localhost:3000'],
     extraRoutes: (a) => {
       a.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(withVerifiedClientAddress(c.req.raw, c.get('clientAddress'))));
-      a.route('/v1/me', meRoutes(handle.db, auth, { onDelete: async (id) => void deleted.push(id) }));
+      a.route('/v1/me', meRoutes(handle.db, auth));
     },
   });
 });
@@ -144,16 +149,48 @@ describe('accounts and opt-in sync', () => {
   });
 });
 
+const PROD = {
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgres://u:p@h/db',
+  BETTER_AUTH_SECRET: 'x'.repeat(40),
+  BETTER_AUTH_URL: 'https://api.example.org',
+  CORS_ORIGINS: 'https://app.example.org',
+  SMTP_URL: 'smtps://user:pass@smtp.example.org:465',
+  MAIL_FROM: 'Astro Guru <no-reply@example.org>',
+} as Record<string, string | undefined>;
+
 describe('environment', () => {
+  it('production refuses plain-HTTP or localhost defaults and requires real email (audit SEC-11, SEC-06)', () => {
+    expect(() => loadEnv({ ...PROD, BETTER_AUTH_URL: undefined })).toThrow(/https/);
+    expect(() => loadEnv({ ...PROD, BETTER_AUTH_URL: 'http://api.example.org' })).toThrow(/https/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: undefined })).toThrow(/CORS_ORIGINS must be set/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: 'https://app.example.org,http://localhost:3000' })).toThrow(/localhost/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: 'https://localhost' })).toThrow(/localhost/);
+    expect(() => loadEnv({ ...PROD, APP_URL: 'http://app.example.org' })).toThrow(/APP_URL/);
+    expect(() => loadEnv({ ...PROD, MAIL_TRANSPORT: 'dev-mailbox' })).toThrow(/MAIL_TRANSPORT=smtp/);
+    expect(() => loadEnv({ ...PROD, MAIL_TRANSPORT: 'off' })).toThrow(/MAIL_TRANSPORT=smtp/);
+    expect(() => loadEnv({ ...PROD, SMTP_URL: undefined })).toThrow(/SMTP_URL/);
+    expect(() => loadEnv({ ...PROD, AUTH_REQUIRE_EMAIL_VERIFICATION: 'false' })).toThrow(/cannot be turned off/);
+    expect(loadEnv(PROD).trustedOrigins).toEqual(['https://app.example.org', 'astroguru://']);
+  });
+
+  it('development defaults to the labelled dev mailbox; turning email off turns verification off', () => {
+    const dev = { BETTER_AUTH_SECRET: 'y'.repeat(32) };
+    expect(loadEnv(dev)).toMatchObject({ MAIL_TRANSPORT: 'dev-mailbox', AUTH_REQUIRE_EMAIL_VERIFICATION: true });
+    expect(loadEnv({ ...dev, MAIL_TRANSPORT: 'off' })).toMatchObject({ MAIL_TRANSPORT: 'off', AUTH_REQUIRE_EMAIL_VERIFICATION: false });
+    expect(() => loadEnv({ ...dev, MAIL_TRANSPORT: 'off', AUTH_REQUIRE_EMAIL_VERIFICATION: 'true' })).toThrow(/needs a MAIL_TRANSPORT/);
+  });
+
   it('fails fast in production without a secret or database', () => {
-    expect(() => loadEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@h/db' })).toThrow(/BETTER_AUTH_SECRET/);
-    expect(() => loadEnv({ NODE_ENV: 'production', BETTER_AUTH_SECRET: 'x'.repeat(40) })).toThrow(/DATABASE_URL/);
+    expect(() => loadEnv({ ...PROD, BETTER_AUTH_SECRET: undefined })).toThrow(/BETTER_AUTH_SECRET/);
+    expect(() => loadEnv({ ...PROD, DATABASE_URL: undefined })).toThrow(/DATABASE_URL/);
+    expect(loadEnv(PROD)).toMatchObject({ MAIL_TRANSPORT: 'smtp', AUTH_REQUIRE_EMAIL_VERIFICATION: true, APP_URL: 'https://app.example.org' });
     expect(() => loadEnv({ BETTER_AUTH_SECRET: 'too-short' })).toThrow(/at least 32/);
     expect(loadEnv({ CORS_ORIGINS: 'http://a.test, http://b.test', BETTER_AUTH_SECRET: 'y'.repeat(32) }).corsOrigins).toEqual(['http://a.test', 'http://b.test']);
   });
 
   it('refuses a paid companion open to everyone in production, and defaults to verified, signed-in access', () => {
-    const prod = { NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@h/db', BETTER_AUTH_SECRET: 'x'.repeat(40), COMPANION_PROVIDER: 'anthropic' };
+    const prod = { ...PROD, COMPANION_PROVIDER: 'anthropic' };
     expect(() => loadEnv({ ...prod, COMPANION_ACCESS: 'open' })).toThrow(/not allowed/);
     const env = loadEnv(prod);
     expect(env).toMatchObject({ COMPANION_ACCESS: 'signed-in', COMPANION_REQUIRE_VERIFIED_EMAIL: true, COMPANION_DISABLED: false, COMPANION_DAILY_USD: 5 });

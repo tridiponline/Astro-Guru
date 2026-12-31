@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { limitKeyFor, parseTrustedProxies, resolveClientAddress, type TrustedProxies } from './client-address';
-import { concurrencyGate, errorResponse, rateLimit, type ClientVars } from './http';
+import { concurrencyGate, errorResponse, rateLimit, trustedOriginForCookies, type ClientVars } from './http';
 import { companionRoutes, type CompanionRouteOptions } from './routes/companion';
 import { publicRoutes } from './routes/public';
 
@@ -67,11 +67,14 @@ export function createApp(opts: AppOptions): Hono<{ Variables: ClientVars }> {
     cors({
       origin: opts.corsOrigins,
       credentials: true,
-      allowHeaders: ['Content-Type', 'Authorization', 'If-Match'],
-      exposeHeaders: ['ETag', 'RateLimit-Limit', 'RateLimit-Remaining', 'Retry-After'],
+      allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'X-Astro-Locale'],
+      exposeHeaders: ['ETag', 'RateLimit-Limit', 'RateLimit-Remaining', 'Retry-After', 'Set-Auth-Token'],
     }),
   );
   app.use(bodyLimit({ maxSize: 256 * 1024 }));
+  // Writes that act on a signed-in person with the session cookie must come from the app's own origins.
+  const cookieOrigins = trustedOriginForCookies(opts.corsOrigins);
+  for (const path of ['/v1/me', '/v1/me/*', '/v1/companion', '/v1/companion/*']) app.use(path, cookieOrigins);
 
   app.get('/health', (c) => c.json({ ok: true }));
   const perMinute = opts.computeRateLimitPerMinute ?? 120;

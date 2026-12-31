@@ -1,0 +1,43 @@
+import { Hono } from 'hono';
+import { MAX_NAME_LENGTH } from '../auth';
+import type { DevMailbox, Mailer } from '../mail';
+
+export interface AccountConfig {
+  /** Sign-in waits until the email address is confirmed. */
+  emailVerification: boolean;
+  mail: Mailer['transport'];
+  /** Development only: account email is held at /v1/dev/mailbox instead of being sent. */
+  devMailbox: boolean;
+  password: { min: number; max: number };
+  nameMaxLength: number;
+}
+
+/** GET /v1/account/config: what the sign-up and sign-in screens need to know. */
+export function accountRoutes(cfg: { mailer: Mailer; requireEmailVerification: boolean }) {
+  const r = new Hono();
+  const body: AccountConfig = {
+    emailVerification: cfg.requireEmailVerification,
+    mail: cfg.mailer.transport,
+    devMailbox: cfg.mailer.transport === 'dev-mailbox',
+    password: { min: 10, max: 128 },
+    nameMaxLength: MAX_NAME_LENGTH,
+  };
+  r.get('/config', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(body);
+  });
+  return r;
+}
+
+export const DEV_MAILBOX_NOTICE =
+  'Development mailbox: these messages were never sent. They are kept in the API server’s memory (newest first) so account email can be tested without a mail provider. Production uses SMTP.';
+
+/** GET /v1/dev/mailbox?to=<email>. Mounted only when MAIL_TRANSPORT=dev-mailbox, which production refuses. */
+export function devMailboxRoutes(box: DevMailbox) {
+  const r = new Hono();
+  r.get('/', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ notice: DEV_MAILBOX_NOTICE, messages: box.list(c.req.query('to')) });
+  });
+  return r;
+}

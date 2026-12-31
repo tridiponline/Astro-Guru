@@ -159,3 +159,27 @@ export type ClientVars = { clientAddress: string; clientKey: string };
 export function clientKey(c: Context): string {
   return (c.get('clientKey') as string | undefined) ?? 'unknown';
 }
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Cross-site request forgery guard for cookie-authenticated writes. A browser
+ * always sends Origin on a cross-site POST/PUT/DELETE, so a write that carries
+ * the session cookie must come from one of the app's own origins. Requests
+ * with a bearer token (the mobile app) or without cookies are not affected.
+ */
+export function trustedOriginForCookies(origins: readonly string[]): MiddlewareHandler {
+  const allowed = new Set(origins);
+  return async (c, next) => {
+    if (SAFE_METHODS.has(c.req.method)) return next();
+    const cookie = c.req.header('cookie');
+    const bearer = /^bearer\s/i.test(c.req.header('authorization') ?? '');
+    if (cookie && !bearer) {
+      const origin = c.req.header('origin');
+      const site = c.req.header('sec-fetch-site');
+      const ok = origin !== undefined ? allowed.has(origin) || origin === new URL(c.req.url).origin : site === undefined || site === 'same-origin' || site === 'none';
+      if (!ok) throw new HTTPException(403, { message: 'This request must come from the Astro Guru app' });
+    }
+    return next();
+  };
+}

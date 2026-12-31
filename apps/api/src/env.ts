@@ -52,12 +52,42 @@ const EnvSchema = z.object({
   TRUSTED_PROXIES: z.string().default(''),
   /** Enables /v1/admin (usage and the companion switch) with `Authorization: Bearer <token>`. */
   ADMIN_TOKEN: z.string().min(32, 'ADMIN_TOKEN must be at least 32 characters').optional(),
+  /**
+   * Account email: `smtp` (required in production), `dev-mailbox` (development
+   * only: kept in memory and shown at /v1/dev/mailbox, never sent) or `off`.
+   * Default: `smtp` in production, else `dev-mailbox`.
+   */
+  MAIL_TRANSPORT: z.enum(['smtp', 'dev-mailbox', 'off']).optional(),
+  /** smtp(s)://user:password@host:port */
+  SMTP_URL: z.string().url().optional(),
+  /** Sender, e.g. "Astro Guru <no-reply@example.com>". */
+  MAIL_FROM: z.string().trim().min(3).optional(),
+  /** Sign-in waits for a verified email. Default: on when email can be sent; always on in production. */
+  AUTH_REQUIRE_EMAIL_VERIFICATION: flag,
+  /** The web app's URL, linked from account notices. Default: the first CORS origin. */
+  APP_URL: z.string().url().optional(),
+  /** The mobile app's URL scheme, trusted for verification and reset redirects. */
+  APP_SCHEME: z.string().regex(/^[a-z][a-z0-9+.-]*$/).default('astroguru'),
 });
+
+const isLocalOrigin = (origin: string) => {
+  try {
+    const { hostname } = new URL(origin);
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname.endsWith('.localhost');
+  } catch {
+    return true;
+  }
+};
 
 export type Env = Omit<
   z.infer<typeof EnvSchema>,
-  'COMPANION_PROVIDER' | 'COMPANION_ACCESS' | 'COMPANION_DISABLED' | 'COMPANION_REQUIRE_VERIFIED_EMAIL'
+  'COMPANION_PROVIDER' | 'COMPANION_ACCESS' | 'COMPANION_DISABLED' | 'COMPANION_REQUIRE_VERIFIED_EMAIL' | 'MAIL_TRANSPORT' | 'AUTH_REQUIRE_EMAIL_VERIFICATION' | 'APP_URL'
 > & {
+  MAIL_TRANSPORT: 'smtp' | 'dev-mailbox' | 'off';
+  AUTH_REQUIRE_EMAIL_VERIFICATION: boolean;
+  APP_URL: string;
+  /** CORS origins plus the app's URL scheme: where Better Auth may redirect after verification or reset. */
+  trustedOrigins: string[];
   BETTER_AUTH_SECRET: string;
   corsOrigins: string[];
   COMPANION_PROVIDER: 'off' | 'offline' | 'anthropic';
@@ -74,10 +104,24 @@ export type Env = Omit<
  */
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
   const parsed = EnvSchema.parse(source);
+  const corsOrigins = parsed.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
+  const mailTransport = parsed.MAIL_TRANSPORT ?? (parsed.NODE_ENV === 'production' ? 'smtp' : 'dev-mailbox');
   if (parsed.NODE_ENV === 'production') {
     if (!parsed.BETTER_AUTH_SECRET) throw new Error('BETTER_AUTH_SECRET is required in production');
     if (!parsed.DATABASE_URL) throw new Error('DATABASE_URL is required in production');
+    // Session cookies and reset links must never travel over plain HTTP, and
+    // a forgotten localhost default must not become a trusted origin.
+    if (!parsed.BETTER_AUTH_URL.startsWith('https://')) throw new Error('BETTER_AUTH_URL must be an https:// URL in production');
+    if (source.CORS_ORIGINS === undefined) throw new Error('CORS_ORIGINS must be set explicitly in production');
+    const bad = corsOrigins.find((o) => !o.startsWith('https://') || isLocalOrigin(o));
+    if (bad !== undefined) throw new Error('CORS_ORIGINS must list https:// origins other than localhost in production');
+    if (parsed.APP_URL !== undefined && !parsed.APP_URL.startsWith('https://')) throw new Error('APP_URL must be an https:// URL in production');
+    if (mailTransport !== 'smtp') throw new Error('MAIL_TRANSPORT=smtp is required in production: people must be able to verify their email and reset passwords');
+    if (parsed.AUTH_REQUIRE_EMAIL_VERIFICATION === false) throw new Error('AUTH_REQUIRE_EMAIL_VERIFICATION cannot be turned off in production');
   }
+  if (mailTransport === 'smtp' && (!parsed.SMTP_URL || !parsed.MAIL_FROM)) throw new Error('MAIL_TRANSPORT=smtp needs SMTP_URL and MAIL_FROM');
+  const requireEmailVerification = parsed.AUTH_REQUIRE_EMAIL_VERIFICATION ?? mailTransport !== 'off';
+  if (requireEmailVerification && mailTransport === 'off') throw new Error('AUTH_REQUIRE_EMAIL_VERIFICATION needs a MAIL_TRANSPORT');
   let secret = parsed.BETTER_AUTH_SECRET;
   if (!secret) {
     secret = randomBytes(32).toString('hex');
@@ -100,6 +144,10 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     COMPANION_DISABLED: parsed.COMPANION_DISABLED ?? false,
     COMPANION_REQUIRE_VERIFIED_EMAIL: parsed.COMPANION_REQUIRE_VERIFIED_EMAIL ?? production,
     BETTER_AUTH_SECRET: secret,
-    corsOrigins: parsed.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+    MAIL_TRANSPORT: mailTransport,
+    AUTH_REQUIRE_EMAIL_VERIFICATION: requireEmailVerification,
+    APP_URL: parsed.APP_URL ?? corsOrigins[0] ?? 'http://localhost:3000',
+    corsOrigins,
+    trustedOrigins: [...corsOrigins, `${parsed.APP_SCHEME}://`],
   };
 }
