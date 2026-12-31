@@ -91,7 +91,10 @@ export interface PanchangEventOptions {
   periods?: PeriodKey[];
   /** Tithis to export as all-day observance events, e.g. ['ekadashi', 'purnima']. */
   tithis?: TithiKey[];
-  /** Localized label for an engine key (from @astro-guru/i18n). */
+  /**
+   * Localized label for a namespaced key (from @astro-guru/i18n), called with
+   * `period.<key>`, `tithi.<key>`, `paksha.<key>`, `quality.<key>` and `term.tithi`.
+   */
   label: (key: string) => string;
   /** Place name for LOCATION and a stable UID namespace. */
   placeName: string;
@@ -112,7 +115,7 @@ export function panchangToEvents(days: Panchang[], opts: PanchangEventOptions): 
       if (p.note === 'not-observed-on-wednesday') continue;
       events.push({
         uid: `${p.key}-${p.start.replace(/[^0-9]/g, '')}-${ns}@astro-guru`,
-        title: opts.label(p.key),
+        title: opts.label(`period.${p.key}`),
         description: [opts.label(`quality.${p.quality}`), opts.footer].filter(Boolean).join('\n'),
         location: opts.placeName,
         start: p.start,
@@ -123,8 +126,8 @@ export function panchangToEvents(days: Panchang[], opts: PanchangEventOptions): 
       if (!opts.tithis?.includes(t.key)) continue;
       events.push({
         uid: `tithi-${t.number}-${day.date}-${ns}@astro-guru`,
-        title: `${opts.label(t.key)} (${opts.label(t.paksha)})`,
-        description: [`${opts.label('tithi')}: ${t.start} – ${t.end}`, opts.footer].filter(Boolean).join('\n'),
+        title: `${opts.label(`tithi.${t.key}`)} (${opts.label(`paksha.${t.paksha}`)})`,
+        description: [`${opts.label('term.tithi')}: ${t.start} – ${t.end}`, opts.footer].filter(Boolean).join('\n'),
         location: opts.placeName,
         allDay: true,
         date: day.date,

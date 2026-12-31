@@ -1,1 +1,103 @@
-export {};
+import i18next, { type i18n } from 'i18next';
+import { en, type Messages } from './locales/en';
+import { hi } from './locales/hi';
+
+export { en, hi };
+export type { Messages };
+
+export const LOCALES = { en, hi } as const;
+export type Locale = keyof typeof LOCALES;
+export const SUPPORTED_LOCALES = Object.keys(LOCALES) as Locale[];
+export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', hi: 'हिन्दी' };
+/** BCP-47 tags used for Intl formatting. */
+export const INTL_TAGS: Record<Locale, string> = { en: 'en-IN', hi: 'hi-IN' };
+
+export function isLocale(x: string): x is Locale {
+  return x in LOCALES;
+}
+
+/** A fresh, synchronously initialised i18next instance (one per app/request). */
+export function createI18n(locale: Locale = 'en'): i18n {
+  const instance = i18next.createInstance();
+  void instance.init({
+    resources: { en: { translation: en }, hi: { translation: hi } },
+    lng: locale,
+    fallbackLng: 'en',
+    interpolation: { escapeValue: false },
+    initAsync: false,
+    returnNull: false,
+  });
+  return instance;
+}
+
+/** Look up a dotted key ("tithi.ekadashi") without i18next; falls back to English, then the key. */
+export function lookup(locale: Locale, key: string): string {
+  const get = (root: unknown): string | undefined => {
+    let node: unknown = root;
+    for (const part of key.split('.')) {
+      if (typeof node !== 'object' || node === null) return undefined;
+      node = (node as Record<string, unknown>)[part];
+    }
+    return typeof node === 'string' ? node : undefined;
+  };
+  return get(LOCALES[locale]) ?? get(en) ?? key;
+}
+
+/** Replace {{name}} placeholders. */
+export function interpolate(template: string, params: Record<string, string | number>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, k: string) => (k in params ? String(params[k]) : `{{${k}}}`));
+}
+
+export interface TimeFormatOptions {
+  locale: Locale;
+  /** Zone to display in — the place's zone, not the device's. */
+  timeZone: string;
+  hour12: boolean;
+}
+
+/** "07:14" / "7:14 am" for an ISO instant, shown in the place's time zone. */
+export function formatTime(iso: string, opts: TimeFormatOptions): string {
+  return new Intl.DateTimeFormat(INTL_TAGS[opts.locale], {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: opts.hour12,
+    timeZone: opts.timeZone,
+  }).format(new Date(iso));
+}
+
+/** Long civil date, e.g. "Thursday, 15 January 2026", for a YYYY-MM-DD string. */
+export function formatCivilDate(date: string, locale: Locale, style: 'long' | 'medium' = 'long'): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  return new Intl.DateTimeFormat(INTL_TAGS[locale], {
+    weekday: style === 'long' ? 'long' : 'short',
+    day: 'numeric',
+    month: style === 'long' ? 'long' : 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(d);
+}
+
+/** Civil date of an instant in a zone, for "(next day)" markers. */
+export function civilDateInZone(iso: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(iso));
+  const v = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${v('year')}-${v('month')}-${v('day')}`;
+}
+
+export interface NotificationLike {
+  messageKey: string;
+  params: Record<string, string | number>;
+}
+
+/** Render a planned notification (from @astro-guru/domain) as text. */
+export function formatNotification(n: NotificationLike, opts: TimeFormatOptions): string {
+  const p = n.params;
+  const time = (v: string | number | undefined) => (typeof v === 'string' && v.includes('T') ? formatTime(v, opts) : String(v ?? ''));
+  const params: Record<string, string | number> = { ...p };
+  if (typeof p.period === 'string') params.period = lookup(opts.locale, `period.${p.period}`);
+  if (typeof p.tithi === 'string') params.tithi = lookup(opts.locale, `tithi.${p.tithi}`);
+  if (typeof p.paksha === 'string') params.paksha = lookup(opts.locale, `paksha.${p.paksha}`);
+  if (typeof p.nakshatra === 'string') params.nakshatra = lookup(opts.locale, `nakshatra.${p.nakshatra}`);
+  for (const k of ['start', 'end', 'time'] as const) if (k in p) params[k] = time(p[k]);
+  return interpolate(lookup(opts.locale, n.messageKey), params);
+}

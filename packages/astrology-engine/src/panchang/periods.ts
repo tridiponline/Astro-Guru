@@ -24,15 +24,17 @@ export interface Interval {
   endMs: number;
 }
 
-export type PeriodKey =
-  | 'rahu-kaal'
-  | 'yamaganda'
-  | 'gulika-kaal'
-  | 'abhijit-muhurta'
-  | 'vijaya-muhurta'
-  | 'brahma-muhurta'
-  | 'nishita-muhurta'
-  | 'dur-muhurtam';
+export const PERIOD_KEYS = [
+  'rahu-kaal',
+  'yamaganda',
+  'gulika-kaal',
+  'abhijit-muhurta',
+  'vijaya-muhurta',
+  'brahma-muhurta',
+  'nishita-muhurta',
+  'dur-muhurtam',
+] as const;
+export type PeriodKey = (typeof PERIOD_KEYS)[number];
 
 export interface Period extends Interval {
   key: PeriodKey;

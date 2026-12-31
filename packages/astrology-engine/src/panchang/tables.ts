@@ -5,7 +5,8 @@
  * Hindi, English) live in @astro-guru/i18n.
  */
 
-export type Graha = 'sun' | 'moon' | 'mars' | 'mercury' | 'jupiter' | 'venus' | 'saturn' | 'rahu' | 'ketu';
+export const GRAHAS = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn', 'rahu', 'ketu'] as const;
+export type Graha = (typeof GRAHAS)[number];
 
 /** Tithi names within a paksha (1–14), then purnima (Shukla 15) / amavasya (Krishna 15). */
 export const TITHI_KEYS = [
@@ -122,7 +123,8 @@ export type YogaKey = (typeof YOGA_KEYS)[number];
  * the last three half-tithis are Shakuni, Chatushpada and Naga.
  */
 export const MOVABLE_KARANAS = ['bava', 'balava', 'kaulava', 'taitila', 'gara', 'vanija', 'vishti'] as const;
-export type KaranaKey = (typeof MOVABLE_KARANAS)[number] | 'kimstughna' | 'shakuni' | 'chatushpada' | 'naga';
+export const KARANA_KEYS = [...MOVABLE_KARANAS, 'kimstughna', 'shakuni', 'chatushpada', 'naga'] as const;
+export type KaranaKey = (typeof KARANA_KEYS)[number];
 
 export function karanaKey(index0: number): KaranaKey {
   if (index0 === 0) return 'kimstughna';
@@ -255,7 +257,8 @@ export const CHOGHADIYA_BY_GRAHA: Readonly<Partial<Record<Graha, ChoghadiyaKey>>
   jupiter: 'shubh',
   mars: 'rog',
 };
-export type ChoghadiyaKey = 'udveg' | 'char' | 'labh' | 'amrit' | 'kaal' | 'shubh' | 'rog';
+export const CHOGHADIYA_KEYS = ['udveg', 'char', 'labh', 'amrit', 'kaal', 'shubh', 'rog'] as const;
+export type ChoghadiyaKey = (typeof CHOGHADIYA_KEYS)[number];
 
 export type Quality = 'auspicious' | 'neutral' | 'inauspicious';
 export const CHOGHADIYA_QUALITY: Readonly<Record<ChoghadiyaKey, Quality>> = {

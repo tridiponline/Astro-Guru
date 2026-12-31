@@ -98,17 +98,17 @@ describe('ICS export (validated with ical.js)', () => {
     expect(vevents).toHaveLength(15);
     const allDay = vevents.map((v) => new ICAL.Event(v)).filter((e) => e.startDate.isDate);
     expect(allDay.map((e) => [e.summary, e.startDate.toString()])).toEqual([
-      ['L:ekadashi (L:krishna)', '2026-01-14'],
-      ['L:amavasya (L:krishna)', '2026-01-18'],
+      ['L:tithi.ekadashi (L:paksha.krishna)', '2026-01-14'],
+      ['L:tithi.amavasya (L:paksha.krishna)', '2026-01-18'],
     ]);
 
     const rahu = week[0]!.periods.find((p) => p.key === 'rahu-kaal')!;
-    const first = vevents.map((v) => new ICAL.Event(v)).find((e) => e.summary === 'L:rahu-kaal')!;
+    const first = vevents.map((v) => new ICAL.Event(v)).find((e) => e.summary === 'L:period.rahu-kaal')!;
     expect(first.startDate.toJSDate().getTime()).toBe(Date.parse(rahu.start));
     expect(first.endDate.toJSDate().getTime()).toBe(Date.parse(rahu.end));
     expect(first.location).toBe('New Delhi, India');
 
-    const ekadashi = vevents.map((v) => new ICAL.Event(v)).find((e) => e.summary.startsWith('L:ekadashi'))!;
+    const ekadashi = vevents.map((v) => new ICAL.Event(v)).find((e) => e.summary.startsWith('L:tithi.ekadashi'))!;
     expect(ekadashi.startDate.isDate).toBe(true);
     expect(ekadashi.startDate.toString()).toBe('2026-01-14');
     expect(ekadashi.description).toContain('Lahiri ayanamsa; sunrise');
