@@ -1,32 +1,30 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import type { Pool } from 'pg';
 import { defaultAppData } from '@astro-guru/domain';
 import { createApp } from '../src/app';
 import { createAuth } from '../src/auth';
 import { withVerifiedClientAddress } from '../src/client-address';
-import { openPglite, type DatabaseHandle } from '../src/db/client';
+import type { DatabaseHandle } from '../src/db/client';
 import { loadEnv } from '../src/env';
 import { meRoutes } from '../src/routes/me';
+import { openTestDatabases, type TestDatabases } from './support/database';
 
 const BASE = 'http://localhost:8787';
-let template: PGlite;
+let dbs: TestDatabases;
 let handle: DatabaseHandle;
 let app: ReturnType<typeof createApp>;
 let deleted: string[] = [];
 
 beforeAll(async () => {
-  template = new PGlite();
-  await openPglite(undefined, template); // migrate once
+  dbs = await openTestDatabases();
 }, 60_000);
 afterAll(async () => {
-  await template.close();
+  await dbs.dispose();
 });
 
 beforeEach(async () => {
   deleted = [];
-  // clone() is typed as the interface but returns a PGlite instance.
-  const client = (await template.clone()) as PGlite;
-  handle = await openPglite(undefined, client);
+  handle = await dbs.fresh();
   const auth = createAuth(handle.db, {
     secret: 'test-secret-'.padEnd(40, 'x'),
     baseURL: BASE,
@@ -65,6 +63,40 @@ const put = (headers: Record<string, string>, body: unknown, ifMatch?: string) =
     body: JSON.stringify(body),
   });
 
+/**
+ * Sends the requests so that they reach user_data at the same moment (audit
+ * TEST-9). Left alone they arrive one after another, because each first checks
+ * the session and validates the document, so a read-then-write If-Match update
+ * or a check-then-insert first upload failed these tests only in some runs
+ * (1 of 10 and 2 of 6). On Postgres a second connection holds an ACCESS
+ * EXCLUSIVE lock on user_data until every request is queued behind it, then
+ * lets them all go. PGlite has one connection and runs them in turn, so there
+ * the test only checks the answers.
+ */
+async function simultaneously(requests: Array<() => Response | Promise<Response>>): Promise<Response[]> {
+  if (dbs.kind === 'pglite') return Promise.all(requests.map((send) => send()));
+  const pool = handle.db.$client as Pool;
+  const gate = await pool.connect();
+  let answers: Promise<Response[]>;
+  try {
+    await gate.query('BEGIN');
+    await gate.query('LOCK TABLE user_data IN ACCESS EXCLUSIVE MODE');
+    const gatePid = (await gate.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
+    answers = Promise.all(requests.map((send) => send()));
+    await vi.waitFor(
+      async () => {
+        const { rows } = await pool.query<{ queued: number }>('SELECT count(*)::int AS queued FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [gatePid]);
+        expect(rows[0]!.queued, 'requests waiting for the lock on user_data').toBe(requests.length);
+      },
+      { timeout: 10_000, interval: 10 },
+    );
+  } finally {
+    await gate.query('COMMIT');
+    gate.release();
+  }
+  return answers;
+}
+
 describe('accounts and opt-in sync', () => {
   it('requires sign-in', async () => {
     const res = await app.request(`${BASE}/v1/me/data`);
@@ -97,6 +129,30 @@ describe('accounts and opt-in sync', () => {
     const got = await app.request(`${BASE}/v1/me/data`, { headers: bearer });
     expect(got.headers.get('etag')).toBe('"2"');
     expect(await got.json()).toMatchObject({ revision: 2, data: { preferences: { language: 'hi' } } });
+  });
+
+  // On Postgres these reach the table together, on separate pooled
+  // connections (see simultaneously); PGlite runs them one after another.
+  it('of several simultaneous writes with the same If-Match, exactly one wins', async () => {
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    expect((await put(bearer, doc)).status).toBe(200);
+    const profile = (id: string) => ({ id, name: id, relation: 'self', birth: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
+    const versions = ['a', 'b', 'c', 'd'].map((id) => ({ ...doc, profiles: [profile(id)] }));
+    const answers = await simultaneously(versions.map((v) => () => put(bearer, v, '"1"')));
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
+    const winner = versions[answers.findIndex((r) => r.status === 200)]!;
+    const got = (await (await app.request(`${BASE}/v1/me/data`, { headers: bearer })).json()) as { revision: number; data: { profiles: unknown[] } };
+    expect(got.revision).toBe(2);
+    expect(got.data.profiles).toEqual(winner.profiles);
+  });
+
+  it('of several simultaneous first uploads, exactly one is stored', async () => {
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const answers = await simultaneously(['en', 'hi', 'en', 'hi'].map((language) => () => put(bearer, { ...doc, preferences: { ...doc.preferences, language } })));
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
+    for (const r of answers.filter((a) => a.status === 409)) expect(await r.json()).toMatchObject({ error: 'conflict', revision: 1 });
   });
 
   it('rejects invalid documents', async () => {

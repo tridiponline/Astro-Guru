@@ -100,6 +100,18 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     - Sign-up and reset answers no longer reveal registered addresses.
     - Account email is capped per recipient.
     See `docs/AUDIT_PHASE2.md`.
+  - Postgres path (audit TEST-9): the API tests also run on a real
+    Postgres when `TEST_DATABASE_URL` is set (one database per test file),
+    and `npm run db:check -w @astro-guru/api` fails when `schema.ts` and the
+    committed migrations disagree. A CI job runs both on postgres:16. The
+    first run on Postgres 16 found two bugs PGlite cannot show, both fixed:
+    API processes starting together failed their migrations (now under an
+    advisory lock), and a connection closed by the server ended the process
+    (now logged). On Postgres the simultaneous-write tests in `sync.test.ts`
+    hold the requests behind a lock on `user_data` so they really overlap
+    (before, a racy update was caught in 1 run of 10). Every drift check is
+    tested. API tests: 129 pass on Postgres 16.16, 127 on PGlite (2 are
+    Postgres-only).
   - Local data safety (domain):
     - Browser tabs no longer overwrite each other's data.
     - A failed save is reported and retried instead of stopping all saves.
@@ -195,8 +207,8 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   colour/space/type tokens with tested WCAG AA contrast.
 - **API** (`apps/api`): public Panchang/cities/ICS endpoints; Better Auth
   accounts; opt-in sync of the app document with ETag/If-Match conflict
-  handling; PGlite locally and in tests, Postgres in production
-  (`DATABASE_URL`); `POST /v1/muhurat`; `POST /v1/companion` (streamed AI
+  handling; PGlite locally and by default in tests, Postgres in production
+  (`DATABASE_URL`) and in tests with `TEST_DATABASE_URL`; `POST /v1/muhurat`; `POST /v1/companion` (streamed AI
   replies, see below). Run with `npm run dev -w @astro-guru/api`; settings are
   in `apps/api/.env.example`.
 - **AI companion** (`packages/ai`, API, web and mobile): answers questions
@@ -245,6 +257,10 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
 ```bash
 npm test                      # every workspace
 npm run typecheck             # every workspace
+npm run db:check -w @astro-guru/api   # migration drift: src/db/schema.ts against apps/api/drizzle
+TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm test -w @astro-guru/api
+                              # API tests on a real Postgres; each test file creates and drops its own database,
+                              # so the role must be allowed to create databases
 npm run test:e2e              # builds web + Expo web export, starts the API, then Playwright + axe + visual
                               # (SKIP_VISUAL=1 on machines whose fonts differ from the baselines')
 npm run test:e2e -- visual --update-snapshots   # after an intended visual change; review the images
@@ -308,6 +324,10 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
   request); add an edge limit before scaling out.
 - Better Auth email verification and password reset need an email provider;
   not configured.
+- Simultaneous sign-ups with one address: one succeeds, the others get 422
+  `FAILED_TO_CREATE_USER` instead of the usual sign-up answer (Better Auth
+  checks for the address, then inserts). Same on PGlite and Postgres; seen
+  while testing TEST-9, not fixed.
 - Web reminders use the Notification API while a tab is open; not covered by
   automated tests.
 - Mobile has not run on a device: Hermes `Intl` support for IANA time zones

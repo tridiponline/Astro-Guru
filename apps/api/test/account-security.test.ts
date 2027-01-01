@@ -1,16 +1,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import type { Transporter } from 'nodemailer';
 import { redactPath } from '../src/app';
 import { createAuth, isAllowedResetRedirect } from '../src/auth';
 import { databaseReportStore } from '../src/companion/reports';
-import { openPglite, type DatabaseHandle } from '../src/db/client';
+import type { DatabaseHandle } from '../src/db/client';
 import { user } from '../src/db/schema';
 import { loadEnv } from '../src/env';
 import { devMailbox, RecipientLimiter, smtpMailer, type DevMailbox } from '../src/mail';
 import { companionKeys } from '../src/routes/companion';
 import { buildServer, type ServerDeps } from '../src/server-app';
+import { openTestDatabases, type TestDatabases } from './support/database';
 
 /**
  * Regression tests for the independent security review of the account server
@@ -21,7 +21,7 @@ const API = 'http://localhost:8787';
 const WEB = 'http://localhost:3000';
 const PASSWORD = 'correct-horse-battery';
 
-let template: PGlite;
+let dbs: TestDatabases;
 let handle: DatabaseHandle;
 let box: DevMailbox;
 let server: ReturnType<typeof buildServer>;
@@ -42,14 +42,13 @@ function start(deps: Partial<ServerDeps> = {}) {
 }
 
 beforeAll(async () => {
-  template = new PGlite();
-  await openPglite(undefined, template);
+  dbs = await openTestDatabases();
 }, 60_000);
 afterAll(async () => {
-  await template.close();
+  await dbs.dispose();
 });
 beforeEach(async () => {
-  handle = await openPglite(undefined, (await template.clone()) as PGlite);
+  handle = await dbs.fresh();
   start();
 });
 afterEach(async () => {

@@ -38,6 +38,8 @@ npm install                 # once; Node 22 (see .nvmrc)
 npm run typecheck           # all workspaces
 npm test                    # all workspaces (Vitest 5)
 npm run test -w @astro-guru/astrology-engine
+npm run db:check -w @astro-guru/api   # migration drift: apps/api/src/db/schema.ts vs committed migrations
+TEST_DATABASE_URL=postgres://… npm test -w @astro-guru/api   # API tests on a real Postgres (PGlite otherwise)
 npm run fixtures:refresh    # re-download USNO/JPL reference data (network)
 npm run build               # Next.js production build
 npm run test:e2e            # Playwright (pinned 1.63.0 = preinstalled Chromium): web app + Expo web export + API (offline companion)
