@@ -106,6 +106,39 @@ test('the nav keeps one row on a short landscape phone @mobile', async ({ page, 
   expect(await nav.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed');
 });
 
+// WCAG 1.4.10: 400% zoom of a 1280px window is a 320×256 CSS px viewport. The
+// nav stops being fixed there and wraps under the brand, edge to edge.
+for (const language of ['en', 'hi'] as const) {
+  test(`400% zoom: the nav row fits 320px with no horizontal scroll (${language})`, async ({ page, consoleErrors }) => {
+    void consoleErrors;
+    const l = LABELS[language];
+    await seed(page, { language });
+    for (const [width, height] of [
+      [320, 256],
+      [320, 480],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const path of ['/', '/companion']) {
+        await page.goto(path);
+        await page.locator('main h1').first().waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const nav = page.getByRole('navigation', { name: l.nav });
+        expect(await nav.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed');
+        const links = nav.getByRole('link');
+        await expect(links).toHaveText([...l.primary]);
+        const boxes = await boxesOf(links);
+        expect(new Set(boxes.map((b) => b.top)).size, `one row at ${width}×${height} on ${path}`).toBe(1);
+        for (const b of boxes) {
+          expect(b.left, `tab inside the viewport at ${width}×${height} on ${path}`).toBeGreaterThanOrEqual(0);
+          expect(b.right, `tab inside the viewport at ${width}×${height} on ${path}`).toBeLessThanOrEqual(width);
+          expect(b.labelClipped).toBe(false);
+        }
+        expect(await scrollWidth(page), `no horizontal scroll at ${width}×${height} on ${path}`).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+}
+
 test('list rows: observance days link to their day @mobile', async ({ page, consoleErrors }) => {
   void consoleErrors;
   await seed(page);

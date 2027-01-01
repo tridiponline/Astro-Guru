@@ -41,7 +41,10 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     the header below it. Every screen is rebuilt on shared components
     (`apps/web/src/components/ui.tsx`); tables turn into lists or cards on
     narrow screens, and nothing scrolls sideways at 320px. Fixes PROD-11 and
-    MOBILE-05, 06, 08, 09 and 10.
+    MOBILE-05, 06, 08, 09 and 10. Review fixes (branch `ui/web-fix`): the
+    calendar's compact cells now cover tablets (below a 52rem grid), the nav
+    row fits 320px at 400% zoom, forced colours keep the current page,
+    today and the now row visible, and Companion has one primary button.
 - **In progress:**
   - An independent security review of the account server found 10 issues
     (5 medium, 5 low), including account takeover paths; fixes are next.

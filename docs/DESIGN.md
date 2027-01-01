@@ -436,7 +436,9 @@ html { scroll-padding-bottom: calc(var(--ag-tabbar) + 16px + env(safe-area-inset
 
 **Short viewports** (`max-width: 63.9375rem` and `max-height: 30rem`: landscape phones, 200-400% zoom):
 - Nothing is fixed.
-- `.site-header__inner { flex-wrap: wrap }` and `.app-nav { order: 3; flex-basis: 100%; border-top: 1px solid divider }`.
+- `.site-header__inner { flex-wrap: wrap }` and `.app-nav { order: 3; flex: 0 0 calc(100% + 2 × gutter); margin-inline: −gutter; min-width: 0; border-top: 1px solid divider }`.
+  - The nav row runs edge to edge, outside the header gutter. The five tabs need 310px in English; inside a 16px gutter only 288px of a 320px viewport (400% zoom) is left.
+  - `min-width: 0` lets the list scroll inside the nav, never the page, if it still overflows.
 - The same 5-column grid, with link `min-height: 56px`.
 
 ### 2.5 Native (iOS / Android / Expo web)
@@ -953,7 +955,7 @@ The hero is full width. Glance and Sky sit side by side (`1fr 1fr`). Limbs and H
 - Weekday heads: `eyebrow`, centred, `abbr { text-decoration: none }`.
 - **The accessible name is unchanged:** keep the visually hidden `{formatDate}: ` plus `.month__tithi`. Every added visual element is `aria-hidden`.
 
-**Desktop cell** (≥ 34rem container)
+**Desktop cell** (> 52rem container)
 - `min-height: 104px; padding: 10px 12px`; column flex, gap 2.
 - `.month__day`: 32×32 inline-grid, Inter 600 18, tabular.
 - `.month__tithi`: `t-body-sm` 500 `text`.
@@ -961,7 +963,9 @@ The hero is full width. Glance and Sky sit side by side (`1fr 1fr`). Limbs and H
 - **Today:** `.month__today .month__day { background: accent; color: onAccent; border-radius: pill }`, plus `aria-current="date"`. This replaces the 2px box.
 - Hover `surfaceSunken`. Focus: an inset outline (`outline-offset: -3px`).
 
-**Phone cell** (`@container (max-width: 34rem)`)
+**Phone cell** (`@container (max-width: 52rem)`: phones and tablets up to about 880px wide)
+- Raised from 34rem. A full cell needs about 115px a column: the widest unbreakable content is the "Amavasya" marker pill (90.5px) or "Chaturdashi," (85.3px), plus 24px padding and the 1px rule, so seven columns fit from about 50.5rem. With 34rem, tithi names and marker pills spilled into the next day between 641px and about 880px (measured with the bundled fonts, en and hi, every month of 2026 and 2027).
+- As a safety net for user text spacing, `.month__tithi` and the marker label have `overflow-wrap: anywhere`; the threshold keeps it unused (`calendar.spec.ts` measures with it switched off).
 - `min-height: 56px`; centred column.
 - Day number (16/600; `.month__day` still contains **only** the number).
 - New `span.month__paksha-day` (`aria-hidden`; 12px `caption` `textMuted`): `pakshaDayNumber(d.tithis[0].number)`.
@@ -1214,11 +1218,15 @@ The hero is full width. Glance and Sky sit side by side (`1fr 1fr`). Limbs and H
 - Tabs follow the ARIA pattern.
 - `::before` labels use `/ ""` alt text.
 
-**Forced colours** (`@media (forced-colors: active)`)
-- Badges, chips and the selected segment get `border: 1px solid CanvasText`.
-- The nav pill and underline use `Highlight`.
+**Forced colours** (`@media (forced-colors: active)`, in `apps/web/src/styles/forced-colors.css`, imported last so it wins over rules of the same specificity)
+- Badges, chips and the selected segment get `border: 1px solid CanvasText`. So do notices (attention: a 3px inline-start edge), the user's companion bubble and the progress bar.
+- The nav pill and underline use `Highlight`. The Settings gear on `/settings` gets a 2px `Highlight` outline.
+- Calendar today: `Highlight` circle with `HighlightText` number and `forced-color-adjust: none` (otherwise Chromium paints its Canvas backplate over the number). The selected combobox option does the same.
+- The now row: the 3px bar is a box-shadow, which forced colours drop, so the row gets `outline: 2px solid Highlight; outline-offset: -2px` in table and list modes. The Now badge stays.
+- `SunMark` and `MoonGlyph` use `CanvasText`.
 - `.sky` background becomes `Canvas`.
 - Focus uses `Highlight`.
+- `a11y.spec.ts` checks the pill, underline, today circle and now row with `emulateMedia({ forcedColors: 'active' })`.
 
 **Reduced motion:** nothing animates in core.
 

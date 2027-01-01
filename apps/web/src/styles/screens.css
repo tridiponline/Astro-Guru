@@ -515,12 +515,16 @@ html:lang(hi) .month th {
   font-size: 0.875rem;
   line-height: 1.25rem;
   font-weight: 500;
+  /* Safety net only (user text spacing, large text): a word breaks rather than
+     spilling into the next day. The compact threshold below keeps it unused. */
+  overflow-wrap: anywhere;
 }
 .month__marker {
   margin-top: auto;
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
+  max-width: 100%;
   gap: 4px;
   padding: 2px 8px;
   border-radius: var(--ag-radius-pill);
@@ -536,8 +540,20 @@ html:lang(hi) .month__marker {
 }
 .month__marker .moon-glyph {
   color: var(--ag-color-accent);
+  flex-shrink: 0;
 }
-@container (max-width: 34rem) {
+.month__marker-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Compact cells (number, paksha day, glyph) up to a 52rem grid. The full cell
+   needs about 115px a column: the widest unbreakable content is the
+   "Amavasya" marker pill (90.5px) or "Chaturdashi," (85.3px), plus 24px of
+   padding and the 1px rule, so seven columns fit from about 50.5rem. The
+   spec's 34rem let tithi names and markers spill into the next day on
+   tablets (641–900px wide). Measured with the bundled fonts, en and hi,
+   every month of 2026 and 2027. */
+@container (max-width: 52rem) {
   .month__cell {
     min-height: 56px;
     align-items: center;

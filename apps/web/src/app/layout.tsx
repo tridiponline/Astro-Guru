@@ -11,6 +11,8 @@ import '../styles/base.css';
 import '../styles/layout.css';
 import '../styles/components.css';
 import '../styles/screens.css';
+// Last: its forced-colours overrides must win over the sheets above.
+import '../styles/forced-colors.css';
 
 export const metadata: Metadata = {
   title: { default: 'Astro Guru — Panchang you can verify', template: '%s · Astro Guru' },

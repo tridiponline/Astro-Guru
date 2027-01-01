@@ -510,7 +510,8 @@ function ReportReply({ turn }: { turn: Turn }) {
         </Notice>
       )}
       <div className="button-row">
-        <Button type="submit" variant="primary" disabled={state === 'sending'}>
+        {/* Secondary: "Ask" stays the only primary action on the page (§1.6). */}
+        <Button type="submit" disabled={state === 'sending'}>
           {t('companion.report.send')}
         </Button>
         <Button

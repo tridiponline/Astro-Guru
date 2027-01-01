@@ -174,6 +174,11 @@ test('reports a reply with a reason, sending only that exchange', async ({ page,
   await expect(form).toContainText('kept for review for up to 90 days');
   await form.getByRole('radio', { name: 'It is frightening or alarming' }).check();
   await form.getByLabel('Anything else (optional)').fill('Too scary');
+  // One primary (saffron) action per view (docs/DESIGN.md §1.6): with a draft
+  // in the composer and the report form open, "Ask" is still the only one.
+  await page.getByLabel('Your question').fill('And tomorrow?');
+  await expect(page.locator('.button--primary')).toHaveCount(1);
+  await expect(page.locator('.button--primary')).toHaveText('Ask');
   await expectNoAxeViolations(page);
   await form.getByRole('button', { name: 'Send report' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Thank you. The reply was reported.' })).toBeVisible();

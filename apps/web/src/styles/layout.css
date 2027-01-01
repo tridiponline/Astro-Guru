@@ -154,14 +154,19 @@
   }
 }
 
-/* Short viewports (landscape phones, 200–400% zoom): nothing is fixed. */
+/* Short viewports (landscape phones, 200–400% zoom): nothing is fixed.
+   The nav row runs edge to edge, outside the header gutter, so the five tabs
+   (310px in English) fit a 320px viewport (1280px at 400%). min-width: 0
+   lets the list scroll inside the nav, never the page, if it still overflows. */
 @media (max-width: 63.9375rem) and (max-height: 30rem) {
   .site-header__inner {
     flex-wrap: wrap;
   }
   .app-nav {
     order: 3;
-    flex-basis: 100%;
+    flex: 0 0 calc(100% + 2 * var(--ag-gutter));
+    min-width: 0;
+    margin-inline: calc(-1 * var(--ag-gutter));
     border-top: 1px solid var(--ag-color-divider);
   }
   .app-nav__link {

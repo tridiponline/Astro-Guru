@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import type { Page } from '@playwright/test';
 import { expect, seed, test } from './fixtures';
 
 test('month grid marks observance days and links to the day @mobile', async ({ page, consoleErrors }) => {
@@ -37,3 +38,51 @@ test('month navigation and on-device ICS export', async ({ page, consoleErrors }
   expect(ics).toContain('SUMMARY:Ekadashi (Krishna Paksha)');
   await expect(page.getByRole('status')).toHaveText('Calendar file created with 35 events.');
 });
+
+/**
+ * Visible cell content that leaves its day cell, or a cell cut off by the card
+ * edge (MOBILE-09). Measured without the emergency word break
+ * (overflow-wrap: anywhere), so a tithi name split mid-word also counts.
+ */
+const cellOverflow = (page: Page) =>
+  page.evaluate(() => {
+    const noBreak = document.createElement('style');
+    noBreak.textContent = '.month * { overflow-wrap: normal !important; }';
+    document.head.append(noBreak);
+    const card = document.querySelector('.month-card')!.getBoundingClientRect();
+    const out: string[] = [];
+    for (const cell of document.querySelectorAll('a.month__cell')) {
+      const c = cell.getBoundingClientRect();
+      const date = cell.getAttribute('href');
+      if (c.right > card.right + 0.5) out.push(`${date}: cell cut off by the card`);
+      for (const el of cell.querySelectorAll<HTMLElement>('.month__day, .month__paksha-day, .month__tithi, .month__marker')) {
+        const style = getComputedStyle(el);
+        // Visually hidden (clip) or not shown at this width.
+        if (style.position === 'absolute' || style.display === 'none') continue;
+        const r = el.getBoundingClientRect();
+        if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || el.scrollWidth > el.clientWidth + 1) {
+          out.push(`${date}: ${el.className} "${el.textContent}" ${Math.round(r.left)}–${Math.round(r.right)} in a cell at ${Math.round(c.left)}–${Math.round(c.right)}`);
+        }
+      }
+    }
+    noBreak.remove();
+    return out;
+  });
+
+for (const language of ['en', 'hi'] as const) {
+  test(`day cells hold their content from phone to desktop widths (${language})`, async ({ page, consoleErrors }) => {
+    void consoleErrors;
+    await seed(page, { language });
+    // January 2026 has the widest marker ("Amavasya"); February 2027 the widest tithi word ("Chaturdashi,").
+    for (const month of ['2026-01', '2027-02']) {
+      await page.goto(`/calendar?month=${month}`);
+      await page.locator('table.month').waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      // 641–900px are the tablet widths where the full cells used to spill into the next day.
+      for (const width of [320, 412, 641, 700, 768, 834, 900, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await cellOverflow(page), `${month} at ${width}px`).toEqual([]);
+      }
+    }
+  });
+}
