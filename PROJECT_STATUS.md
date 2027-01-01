@@ -36,7 +36,12 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   - An independent security review of the account server found 10 issues
     (5 medium, 5 low), including account takeover paths; fixes are next.
   - Calculation fixes CALC-2 to CALC-12 on review branches.
-  - The navigation and UI redesign on web and mobile branches.
+  - The navigation and UI redesign ("Quiet Sky", task 16) on web and mobile
+    branches. Shared step landed with it: new colour, type-scale, elevation,
+    motion and layout tokens (with contrast tests), the task 16 strings in
+    English and Hindi, `formatRangePartsOnDay` (byte-identical to
+    `formatRangeOnDay`), and the pure `glance()` and `pakshaDayNumber()`
+    helpers in `packages/domain`.
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. CI ran on GitHub (run 53049318787): every job passed except the
   visual job, which differs on fonts; bundled fonts and baselines regenerated

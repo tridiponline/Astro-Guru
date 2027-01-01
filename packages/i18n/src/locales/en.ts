@@ -109,6 +109,10 @@ export const en = {
     shareData: 'Share a copy of my data',
     notificationsBlockedApp: 'Notifications are turned off for Astro Guru. Turn them on in your device settings to get reminders.',
     openSettings: 'Open device settings',
+    // Task 16 (shared): navigation and premium UI refinement.
+    horaSummary: '12 day and 12 night planetary hours',
+    onThisPage: 'On this page',
+    settingsSections: 'Settings sections',
   },
   common: {
     loading: 'Loading…',
@@ -374,6 +378,8 @@ export const en = {
     ephemeris: 'Ephemeris: {{name}}',
     verified: 'Checked against the US Naval Observatory and NASA JPL Horizons; see the accuracy report.',
     day: 'The Hindu day runs from sunrise to the next sunrise.',
+    // Task 16 (shared): navigation and premium UI refinement.
+    summary: '{{system}} ayanamsa · {{zone}}',
   },
   notify: {
     period: {
@@ -488,6 +494,10 @@ export const en = {
       'abhijit-wednesday': 'Abhijit Muhurta does not raise the score on Wednesdays, following tradition.',
       'exact-transitions': 'Tithi and nakshatra filters use the exact moments they change, not only the value at sunrise.',
     },
+    // Task 16 (shared): navigation and premium UI refinement.
+    emptyTitle: 'Matching times will appear here',
+    emptyBody: 'Choose what to look for, then select “{{button}}”.',
+    changeSearch: 'Change search',
   },
   kundli: {
     title: 'Kundli',
@@ -567,6 +577,8 @@ export const en = {
     methodDasha: 'Vimshottari dasha year: {{days}} days.',
     methodVerified: 'Planet and node positions are checked against NASA JPL Horizons; see the accuracy report.',
     disclaimer: 'A chart describes the sky at birth. Astro Guru explains traditional meanings but does not predict events or outcomes.',
+    // Task 16 (shared): navigation and premium UI refinement.
+    keyPlacements: 'Key placements',
   },
   companion: {
     title: 'Companion',
@@ -649,6 +661,19 @@ export const en = {
     needPlace: 'Choose a place first: the companion explains the Panchang for a place and date.',
     askAboutDay: 'Ask the companion about this day',
     askAboutChart: 'Ask the companion about this chart',
+    // Task 16 (shared): navigation and premium UI refinement.
+    offline: 'You are offline. The companion needs an internet connection.',
+  },
+  /** Task 16 (shared): Today "At a glance" card. */
+  glance: {
+    title: 'At a glance',
+    next: 'Next',
+    keyTimes: 'Key times',
+    begins: '{{name}} begins',
+    ends: '{{name}} ends',
+    in: 'in {{duration}}',
+    choghadiyaName: '{{name}} Choghadiya',
+    horaName: 'Hora of {{graha}}',
   },
   grahaShort: {
     sun: 'Su',

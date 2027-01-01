@@ -105,19 +105,41 @@ export function formatTimeOnDay(iso: string, referenceDate: string, opts: TimeFo
   return marker ? `${text} ${marker}` : text;
 }
 
+export interface RangeParts {
+  start: string;
+  end: string;
+  /** Marker for the start alone ("(previous day)"), or ''. */
+  startMarker: string;
+  /** Marker for the end alone ("(next day)"), or ''. */
+  endMarker: string;
+  /** Marker for the whole range when both ends fall on the same other day, or ''. */
+  sharedMarker: string;
+}
+
+/**
+ * The parts of a start–end span on a Panchang day, so a UI can keep each time
+ * and its marker together. Markers follow formatRangeOnDay: when both ends
+ * fall on the same other day only `sharedMarker` is set.
+ */
+export function formatRangePartsOnDay(startIso: string, endIso: string, referenceDate: string, opts: TimeFormatOptions): RangeParts {
+  const start = formatTime(startIso, opts);
+  const end = formatTime(endIso, opts);
+  const ms = dayMarker(startIso, opts.timeZone, referenceDate, opts.locale);
+  const me = dayMarker(endIso, opts.timeZone, referenceDate, opts.locale);
+  if (ms && ms === me) return { start, end, startMarker: '', endMarker: '', sharedMarker: me };
+  return { start, end, startMarker: ms, endMarker: me, sharedMarker: '' };
+}
+
 /**
  * A start–end span on a Panchang day. The day marker is attached once: to
  * the end when only the end crosses midnight, after the whole range when
  * both ends fall on the same other day.
  */
 export function formatRangeOnDay(startIso: string, endIso: string, referenceDate: string, opts: TimeFormatOptions): string {
-  const s = formatTime(startIso, opts);
-  const e = formatTime(endIso, opts);
-  const ms = dayMarker(startIso, opts.timeZone, referenceDate, opts.locale);
-  const me = dayMarker(endIso, opts.timeZone, referenceDate, opts.locale);
+  const p = formatRangePartsOnDay(startIso, endIso, referenceDate, opts);
   const range = (start: string, end: string) => interpolate(lookup(opts.locale, 'common.range'), { start, end });
-  if (ms && ms === me) return `${range(s, e)} ${me}`;
-  return range(ms ? `${s} ${ms}` : s, me ? `${e} ${me}` : e);
+  if (p.sharedMarker) return `${range(p.start, p.end)} ${p.sharedMarker}`;
+  return range(p.startMarker ? `${p.start} ${p.startMarker}` : p.start, p.endMarker ? `${p.end} ${p.endMarker}` : p.end);
 }
 
 /** A whole number of minutes as "1 h 19 min" / "45 min" in the locale. */

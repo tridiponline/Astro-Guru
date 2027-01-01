@@ -106,6 +106,10 @@ export const hi: Messages = {
     shareData: 'मेरे डेटा की प्रति साझा करें',
     notificationsBlockedApp: 'एस्ट्रो गुरु के लिए सूचनाएँ बन्द हैं। अनुस्मारक पाने के लिए उपकरण की सेटिंग में इन्हें चालू करें।',
     openSettings: 'उपकरण की सेटिंग खोलें',
+    // Task 16 (shared): navigation and premium UI refinement.
+    horaSummary: 'दिन और रात की 12-12 होरा',
+    onThisPage: 'इस पृष्ठ पर',
+    settingsSections: 'सेटिंग्स के भाग',
   },
   common: {
     loading: 'लोड हो रहा है…',
@@ -371,6 +375,8 @@ export const hi: Messages = {
     ephemeris: 'पंचांग गणना का आधार: {{name}}',
     verified: 'अमेरिकी नौसेना वेधशाला (USNO) और NASA JPL Horizons से मिलान किया गया है; सटीकता रिपोर्ट देखें।',
     day: 'हिन्दू दिन एक सूर्योदय से अगले सूर्योदय तक चलता है।',
+    // Task 16 (shared): navigation and premium UI refinement.
+    summary: '{{system}} अयनांश · {{zone}}',
   },
   notify: {
     period: {
@@ -485,6 +491,10 @@ export const hi: Messages = {
       'abhijit-wednesday': 'परंपरा के अनुसार बुधवार को अभिजित मुहूर्त से अंक नहीं बढ़ते।',
       'exact-transitions': 'तिथि और नक्षत्र के विकल्प उनके बदलने के सटीक क्षण का उपयोग करते हैं, केवल सूर्योदय के समय का नहीं।',
     },
+    // Task 16 (shared): navigation and premium UI refinement.
+    emptyTitle: 'मेल खाते समय यहाँ दिखेंगे',
+    emptyBody: 'क्या खोजना है चुनें, फिर “{{button}}” चुनें।',
+    changeSearch: 'खोज बदलें',
   },
   kundli: {
     title: 'कुंडली',
@@ -564,6 +574,8 @@ export const hi: Messages = {
     methodDasha: 'विंशोत्तरी दशा वर्ष: {{days}} दिन।',
     methodVerified: 'ग्रहों और पातों की स्थिति NASA JPL Horizons से जाँची गई है; सटीकता रिपोर्ट देखें।',
     disclaimer: 'कुंडली जन्म के समय के आकाश का वर्णन करती है। एस्ट्रो गुरु पारंपरिक अर्थ समझाता है, पर घटनाओं या परिणामों की भविष्यवाणी नहीं करता।',
+    // Task 16 (shared): navigation and premium UI refinement.
+    keyPlacements: 'मुख्य स्थितियाँ',
   },
   companion: {
     title: 'सहायक',
@@ -646,6 +658,19 @@ export const hi: Messages = {
     needPlace: 'पहले एक स्थान चुनें: सहायक किसी स्थान और तारीख का पंचांग समझाता है।',
     askAboutDay: 'इस दिन के बारे में सहायक से पूछें',
     askAboutChart: 'इस कुंडली के बारे में सहायक से पूछें',
+    // Task 16 (shared): navigation and premium UI refinement.
+    offline: 'आप ऑफ़लाइन हैं। सहायक के लिए इंटरनेट कनेक्शन चाहिए।',
+  },
+  /** Task 16 (shared): Today "At a glance" card. */
+  glance: {
+    title: 'एक नज़र में',
+    next: 'आगे',
+    keyTimes: 'मुख्य समय',
+    begins: '{{name}} आरंभ',
+    ends: '{{name}} समाप्त',
+    in: '{{duration}} में',
+    choghadiyaName: '{{name}} चौघड़िया',
+    horaName: '{{graha}} की होरा',
   },
   grahaShort: {
     sun: 'सू',
