@@ -16,6 +16,16 @@ export const VARANASI = {
   geonameId: 1253405,
 };
 
+/** New Delhi at the engine's reference coordinates (test/fixtures/reference-plan.ts), used for the near-boundary case. */
+export const NEW_DELHI = {
+  name: 'New Delhi',
+  region: 'Delhi',
+  countryCode: 'IN',
+  latitude: 28.6139,
+  longitude: 77.209,
+  timeZone: 'Asia/Kolkata',
+};
+
 /** A place typed in by hand (not in the catalog): 69.65° N, with polar night and midnight sun. */
 export const TROMSO = {
   name: 'Tromsø',

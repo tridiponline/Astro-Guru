@@ -84,8 +84,9 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
       boundary less than 40 s from a sunrise (`nearBoundary`), where the
       udaya or kshaya tithi may differ in other almanacs. 40 s is the
       measured sunrise-or-sunset error plus tithi-end error (docs/ACCURACY.md).
-      English and Hindi notes exist and the companion quotes them; the
-      screens do not show them yet (UI branch).
+      English and Hindi notes; the companion quotes them, and Today shows
+      them on web and mobile (E2E: New Delhi 2026-06-30). Not yet on the
+      Calendar grid or in reminders.
     - Partly fixed: CALC-5 (historical local time is flagged; no override
       yet, KUN-03), CALC-7 (table sources are not cited; no printed-almanac
       fixture), CALC-11 (civil dates that never existed in a zone are still

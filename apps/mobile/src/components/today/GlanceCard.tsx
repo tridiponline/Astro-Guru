@@ -156,6 +156,10 @@ export function GlanceCard({ p, nowMs, prev }: { p: Panchang; nowMs: number | nu
             {t(`panchangWarning.${w}`)}
           </Notice>
         ))}
+        {/* A tithi boundary within the engine's measured error of a sunrise (audit CALC-8): guidance, not an alarm. */}
+        {p.nearBoundary.map((f) => (
+          <Notice key={f.key}>{t(`nearBoundary.${f.key}`, { seconds: f.marginSeconds, budget: f.budgetSeconds })}</Notice>
+        ))}
         {groups.map((group, i) => (
           <View key={i} style={{ gap: space[4] }}>
             {i > 0 ? <Divider /> : null}

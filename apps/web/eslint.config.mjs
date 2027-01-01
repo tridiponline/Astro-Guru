@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The source-mapped build scripts/third-party-notices.mjs makes (ASTRO_NOTICES_BUILD=1).
+    ".next-notices/**",
   ]),
 ]);
 

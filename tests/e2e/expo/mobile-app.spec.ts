@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { ASHA, expect, expectNoAxeViolations, seed, STORAGE_KEY, test, TROMSO } from '../fixtures';
+import { ASHA, expect, expectNoAxeViolations, NEW_DELHI, seed, STORAGE_KEY, test, TROMSO } from '../fixtures';
 
 const openTab = (page: Page, name: RegExp) => page.getByRole('tab', { name }).or(page.getByRole('link', { name })).first().click();
 
@@ -275,6 +275,19 @@ test('Today on a polar transition day explains what is missing', async ({ page, 
   await expect(page.getByRole('heading', { name: 'Day', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Night', exact: true })).toHaveCount(0);
   await expectNoAxeViolations(page);
+});
+
+// Audit CALC-8: New Delhi 2026-06-30, Purnima ends 4.1 s after sunrise.
+test('Today notes a tithi change seconds from sunrise, as guidance', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page, { place: NEW_DELHI });
+  await page.goto('/?date=2026-06-30');
+  await expect(page.getByText('Tuesday, 30 June 2026')).toBeVisible();
+  await expect(page.getByText(/^The tithi changes 4\.1 seconds from sunrise, within this app’s measured margin of error \(40 seconds\)/)).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.goto('/?date=2026-07-01');
+  await expect(page.getByText('Wednesday, 1 July 2026')).toBeVisible();
+  await expect(page.getByText(/^The tithi changes/)).toHaveCount(0);
 });
 
 /** Visible elements that run past either edge of the screen, and text cut off with an ellipsis. */

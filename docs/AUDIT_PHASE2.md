@@ -312,7 +312,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
 - **Task 15, calculation:** CALC-1 to CALC-4, CALC-6, CALC-8, CALC-9, CALC-12 and TEST-4 are fixed (see the table above).
   - CALC-5 remainder: per-birth clock override, KUN-03 [medium]
   - CALC-7 remainder: table citations and a printed-almanac fixture [low]
-  - CALC-8 remainder: show the near-boundary notes on Today, Calendar and reminders (UI); share one boundary search between neighbouring days [low]
+  - CALC-8 remainder: Today shows the near-boundary notes on web and mobile; still to do: the Calendar grid and reminders (UI), and sharing one boundary search between neighbouring days [low]
   - CALC-10, CALC-13 [low]
   - CALC-11 remainder: civil dates that never existed in a zone [low]
   - MISS-1: documented; rounding or truncation still to decide [low]

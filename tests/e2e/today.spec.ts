@@ -1,4 +1,4 @@
-import { expect, expectNoAxeViolations, seed, test, STORAGE_KEY, TROMSO } from './fixtures';
+import { expect, expectNoAxeViolations, NEW_DELHI, seed, test, STORAGE_KEY, TROMSO } from './fixtures';
 
 test('first visit: choose a place by its former name, then see today @mobile', async ({ page, consoleErrors }) => {
   void consoleErrors;
@@ -72,4 +72,23 @@ test('a polar transition day explains what is missing and keeps the periods that
   await expect(main.getByRole('note')).toHaveText(/^The Sun rises but does not set again for more than a day \(the midnight sun begins\)/);
   await expect(main.getByRole('row', { name: /Brahma Muhurta/ })).toBeVisible();
   await expect(main.getByRole('row', { name: /Rahu Kaal/ })).toHaveCount(0);
+});
+
+// Audit CALC-8: a tithi boundary within the engine's measured error of the
+// sunrise is noted as guidance. New Delhi 2026-06-30: Purnima ends 4.1 s after
+// sunrise (packages/astrology-engine/test/helpers/pinned.ts).
+test('a tithi change seconds from sunrise is noted, as guidance @mobile', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page, { place: NEW_DELHI });
+  const glance = page.getByRole('region', { name: 'At a glance' });
+  await page.goto('/?date=2026-06-30');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Tuesday, 30 June 2026');
+  await expect(glance.getByRole('note')).toHaveText(
+    /^The tithi changes 4\.1 seconds from sunrise, within this app’s measured margin of error \(40 seconds\)\. Other almanacs may give a different tithi/,
+  );
+  await expectNoAxeViolations(page);
+  // The next day has no such boundary.
+  await page.goto('/?date=2026-07-01');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Wednesday, 1 July 2026');
+  await expect(glance.getByRole('note')).toHaveCount(0);
 });
