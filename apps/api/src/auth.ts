@@ -1,12 +1,12 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { bearer } from 'better-auth/plugins';
 import { VERIFIED_CLIENT_HEADER } from './client-address';
 import type { Database } from './db/client';
 import { authSchema } from './db/schema';
 import { describeError } from './http';
-import { composeMail, mailLocale, noMailer, type MailKind, type Mailer } from './mail';
+import { composeMail, mailLocale, noMailer, RecipientLimiter, type MailKind, type Mailer, type RecipientLimits } from './mail';
 
 export interface AuthConfig {
   secret: string;
@@ -22,6 +22,21 @@ export interface AuthConfig {
   onUserDeleted?: (userId: string) => Promise<void>;
   /** Deleting the account without the password needs a session younger than this. Default 10 minutes. */
   freshAgeSeconds?: number;
+  /** Better Auth's per-client request limits. Default: Better Auth's (on only when NODE_ENV=production). */
+  rateLimit?: boolean;
+  /** Caps on account email per recipient address. */
+  mailLimits?: RecipientLimits;
+  /**
+   * Receives mail deliveries, which never hold up the response (a slow SMTP
+   * server would otherwise reveal which addresses have accounts).
+   */
+  background?: (task: Promise<unknown>) => void;
+  /**
+   * Origins a password-reset link may lead to. The reset token travels in
+   * that URL, so only the web app qualifies; a custom app scheme can be
+   * claimed by any app on Android. Default: `trustedOrigins` that are http(s).
+   */
+  resetRedirectOrigins?: string[];
 }
 
 export const MAX_NAME_LENGTH = 80;
@@ -84,7 +99,37 @@ export function createAuth(db: Database, cfg: AuthConfig) {
   const requireEmailVerification = cfg.requireEmailVerification ?? canMail;
   if (requireEmailVerification && !canMail) throw new Error('Email verification needs a mail transport');
   const appUrl = cfg.appUrl ?? cfg.trustedOrigins[0] ?? cfg.baseURL;
-  const send = (kind: MailKind, to: string, link: string | null, request?: Request) => mailer.send(composeMail(kind, to, mailLocale(request), link));
+  const limiter = new RecipientLimiter(cfg.mailLimits);
+  const background = cfg.background ?? ((task: Promise<unknown>) => void task);
+  // Returns at once: the response must not wait for (or depend on) delivery.
+  const send = async (kind: MailKind, to: string, link: string | null, request?: Request): Promise<void> => {
+    if (!limiter.allow(to)) {
+      safeAuthLog('warn', `Account email (${kind}) not sent: the recipient's limit is reached`);
+      return;
+    }
+    background(
+      mailer.send(composeMail(kind, to, mailLocale(request), link)).catch((e: unknown) => safeAuthLog('error', `Account email (${kind}) failed`, e)),
+    );
+  };
+  const resetOrigins = new Set(
+    (cfg.resetRedirectOrigins ?? cfg.trustedOrigins).filter((o) => /^https?:\/\//.test(o)).map((o) => new URL(o).origin),
+  );
+
+  // Runs before Better Auth looks anything up, so a new and an existing
+  // address get the same answer to the same input (audit SEC-06).
+  const beforeHook = createAuthMiddleware(async (ctx) => {
+    if (ctx.path === '/sign-up/email' || ctx.path === '/update-user') {
+      const body = (ctx.body ?? {}) as { name?: unknown; image?: unknown };
+      const checked = checkAccountFields(body);
+      return { context: { body: { ...ctx.body, ...checked } } };
+    }
+    if (ctx.path === '/request-password-reset') {
+      const to = (ctx.body as { redirectTo?: unknown } | undefined)?.redirectTo;
+      if (to !== undefined && !isAllowedResetRedirect(to, resetOrigins)) {
+        throw new APIError('BAD_REQUEST', { message: 'Password reset links open in the Astro Guru web app', code: 'INVALID_REDIRECT' });
+      }
+    }
+  });
 
   return betterAuth({
     database: drizzleAdapter(db, { provider: 'pg', schema: authSchema }),
@@ -108,7 +153,12 @@ export function createAuth(db: Database, cfg: AuthConfig) {
           emailVerification: {
             sendOnSignUp: true,
             sendOnSignIn: true,
-            autoSignInAfterVerification: true,
+            // Opening the link confirms the address and nothing else. Signing in
+            // whoever opens it would let someone who registered another
+            // person's address (with a password they know) hand that person a
+            // session in an account the registrant can also use, or switch a
+            // signed-in person into the registrant's account.
+            autoSignInAfterVerification: false,
             expiresIn: 24 * 60 * 60,
             sendVerificationEmail: ({ user, url }, request) => send('verify-email', user.email, url, request),
           },
@@ -117,11 +167,14 @@ export function createAuth(db: Database, cfg: AuthConfig) {
     user: {
       deleteUser: {
         enabled: true,
-        afterDelete: async (u) => {
+        // Before, not after: if the cleanup fails the account stays and the
+        // person can try again, instead of a deleted account with leftovers.
+        beforeDelete: async (u) => {
           await cfg.onUserDeleted?.(u.id);
         },
       },
     },
+    hooks: { before: beforeHook },
     session: { freshAge: cfg.freshAgeSeconds ?? 10 * 60 },
     databaseHooks: {
       user: {
@@ -132,10 +185,25 @@ export function createAuth(db: Database, cfg: AuthConfig) {
     secret: cfg.secret,
     baseURL: cfg.baseURL,
     trustedOrigins: cfg.trustedOrigins,
-    advanced: { ipAddress: { ipAddressHeaders: [VERIFIED_CLIENT_HEADER], ipv6Subnet: 64 } },
+    // Better Auth skips its Origin checks under NODE_ENV=test unless told
+    // otherwise; keeping them on means the tests see what production does.
+    advanced: { ipAddress: { ipAddressHeaders: [VERIFIED_CLIENT_HEADER], ipv6Subnet: 64 }, disableOriginCheck: false },
+    ...(cfg.rateLimit !== undefined ? { rateLimit: { enabled: cfg.rateLimit } } : {}),
     logger: { level: 'warn', log: safeAuthLog },
     plugins: [bearer()],
   });
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/** A reset redirect must be a path on the API or an allowed web origin (never a custom scheme). */
+export function isAllowedResetRedirect(to: unknown, origins: ReadonlySet<string>): boolean {
+  if (typeof to !== 'string') return false;
+  if (to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\')) return true;
+  try {
+    const u = new URL(to);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && origins.has(u.origin);
+  } catch {
+    return false;
+  }
+}

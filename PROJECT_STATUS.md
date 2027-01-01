@@ -29,12 +29,21 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   - Account server side: email verification, password reset, deletion with
     re-authentication, data export, a labelled development mailbox instead of
     real email, and an origin check for cookie requests (commit 3cb4184).
+  - Account server security: an independent review found 10 issues (5
+    medium, 5 low), including account takeover paths. All 10 are fixed,
+    each with a test that repeats the attack
+    (`apps/api/test/account-security.test.ts`). Highlights:
+    - Verification links no longer sign anyone in.
+    - Reset tokens stay out of the logs.
+    - A public server URL turns on production rules.
+    - The development mailbox answers this machine only.
+    - Sign-up and reset answers no longer reveal registered addresses.
+    - Account email is capped per recipient.
+    See `docs/AUDIT_PHASE2.md`.
   - Reminder planner (domain): weekday filters, a place per rule, Sankranti
     rules, saved-Muhurat reminders, quiet hours in the device zone, one
     reminder per vriddhi tithi, absolute-time wording and a plan summary.
 - **In progress:**
-  - An independent security review of the account server found 10 issues
-    (5 medium, 5 low), including account takeover paths; fixes are next.
   - Calculation fixes CALC-2 to CALC-12 on review branches.
   - The navigation and UI redesign on web and mobile branches.
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native

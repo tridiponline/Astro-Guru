@@ -32,10 +32,21 @@ export function accountRoutes(cfg: { mailer: Mailer; requireEmailVerification: b
 export const DEV_MAILBOX_NOTICE =
   'Development mailbox: these messages were never sent. They are kept in the API server’s memory (newest first) so account email can be tested without a mail provider. Production uses SMTP.';
 
-/** GET /v1/dev/mailbox?to=<email>. Mounted only when MAIL_TRANSPORT=dev-mailbox, which production refuses. */
+/** Loopback callers only (the developer's own machine). `unknown` is an in-process test request with no socket. */
+export function isLoopbackClient(address: string | undefined): boolean {
+  if (!address) return false;
+  return address === 'unknown' || address === '::1' || address.startsWith('127.') || address.startsWith('::ffff:127.');
+}
+
+/**
+ * GET /v1/dev/mailbox?to=<email>. Mounted only when MAIL_TRANSPORT=dev-mailbox,
+ * which production refuses, and it answers only requests from this machine:
+ * the messages hold live verification and reset links.
+ */
 export function devMailboxRoutes(box: DevMailbox) {
-  const r = new Hono();
+  const r = new Hono<{ Variables: { clientAddress?: string } }>();
   r.get('/', (c) => {
+    if (!isLoopbackClient(c.get('clientAddress'))) return c.json({ error: 'not_found' }, 404);
     c.header('Cache-Control', 'no-store');
     return c.json({ notice: DEV_MAILBOX_NOTICE, messages: box.list(c.req.query('to')) });
   });

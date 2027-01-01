@@ -54,8 +54,8 @@ const EnvSchema = z.object({
   ADMIN_TOKEN: z.string().min(32, 'ADMIN_TOKEN must be at least 32 characters').optional(),
   /**
    * Account email: `smtp` (required in production), `dev-mailbox` (development
-   * only: kept in memory and shown at /v1/dev/mailbox, never sent) or `off`.
-   * Default: `smtp` in production, else `dev-mailbox`.
+   * only: kept in memory and shown at /v1/dev/mailbox to this machine only,
+   * never sent) or `off`. Default: `smtp` in production, else `dev-mailbox`.
    */
   MAIL_TRANSPORT: z.enum(['smtp', 'dev-mailbox', 'off']).optional(),
   /** smtp(s)://user:password@host:port */
@@ -79,6 +79,26 @@ const isLocalOrigin = (origin: string) => {
   }
 };
 
+/**
+ * Loopback or a private network (RFC 1918, link-local, mDNS `.local`): where a
+ * development server runs, including one a phone on the same Wi-Fi can reach.
+ * Anything else is a public address, and the API then runs with production
+ * rules whatever NODE_ENV says (audit of the account server, finding 3).
+ */
+export function isDevelopmentHost(url: string): boolean {
+  let hostname: string;
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    return false;
+  }
+  if (isLocalOrigin(url) || hostname.endsWith('.local')) return true;
+  const m = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(hostname);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
 export type Env = Omit<
   z.infer<typeof EnvSchema>,
   'COMPANION_PROVIDER' | 'COMPANION_ACCESS' | 'COMPANION_DISABLED' | 'COMPANION_REQUIRE_VERIFIED_EMAIL' | 'MAIL_TRANSPORT' | 'AUTH_REQUIRE_EMAIL_VERIFICATION' | 'APP_URL'
@@ -86,6 +106,14 @@ export type Env = Omit<
   MAIL_TRANSPORT: 'smtp' | 'dev-mailbox' | 'off';
   AUTH_REQUIRE_EMAIL_VERIFICATION: boolean;
   APP_URL: string;
+  /**
+   * Production rules apply: NODE_ENV=production, or BETTER_AUTH_URL is a
+   * public address (a deployment that forgot NODE_ENV must not fall back to
+   * development behaviour such as the open dev mailbox).
+   */
+  production: boolean;
+  /** smtp:// must upgrade with STARTTLS (production); smtps:// is TLS anyway. */
+  SMTP_REQUIRE_TLS: boolean;
   /** CORS origins plus the app's URL scheme: where Better Auth may redirect after verification or reset. */
   trustedOrigins: string[];
   BETTER_AUTH_SECRET: string;
@@ -105,19 +133,24 @@ export type Env = Omit<
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
   const parsed = EnvSchema.parse(source);
   const corsOrigins = parsed.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
-  const mailTransport = parsed.MAIL_TRANSPORT ?? (parsed.NODE_ENV === 'production' ? 'smtp' : 'dev-mailbox');
-  if (parsed.NODE_ENV === 'production') {
-    if (!parsed.BETTER_AUTH_SECRET) throw new Error('BETTER_AUTH_SECRET is required in production');
-    if (!parsed.DATABASE_URL) throw new Error('DATABASE_URL is required in production');
+  const publicUrl = !isDevelopmentHost(parsed.BETTER_AUTH_URL);
+  const production = parsed.NODE_ENV === 'production' || publicUrl;
+  const why = parsed.NODE_ENV === 'production' ? 'in production' : 'when BETTER_AUTH_URL is a public address (production rules apply)';
+  const mailTransport = parsed.MAIL_TRANSPORT ?? (production ? 'smtp' : 'dev-mailbox');
+  if (production) {
+    if (!parsed.BETTER_AUTH_SECRET) throw new Error(`BETTER_AUTH_SECRET is required ${why}`);
+    if (!parsed.DATABASE_URL) throw new Error(`DATABASE_URL is required ${why}`);
     // Session cookies and reset links must never travel over plain HTTP, and
     // a forgotten localhost default must not become a trusted origin.
-    if (!parsed.BETTER_AUTH_URL.startsWith('https://')) throw new Error('BETTER_AUTH_URL must be an https:// URL in production');
-    if (source.CORS_ORIGINS === undefined) throw new Error('CORS_ORIGINS must be set explicitly in production');
+    if (!parsed.BETTER_AUTH_URL.startsWith('https://')) throw new Error(`BETTER_AUTH_URL must be an https:// URL ${why}`);
+    if (source.CORS_ORIGINS === undefined || corsOrigins.length === 0) throw new Error(`CORS_ORIGINS must list the web app's origin ${why}`);
     const bad = corsOrigins.find((o) => !o.startsWith('https://') || isLocalOrigin(o));
-    if (bad !== undefined) throw new Error('CORS_ORIGINS must list https:// origins other than localhost in production');
-    if (parsed.APP_URL !== undefined && !parsed.APP_URL.startsWith('https://')) throw new Error('APP_URL must be an https:// URL in production');
-    if (mailTransport !== 'smtp') throw new Error('MAIL_TRANSPORT=smtp is required in production: people must be able to verify their email and reset passwords');
-    if (parsed.AUTH_REQUIRE_EMAIL_VERIFICATION === false) throw new Error('AUTH_REQUIRE_EMAIL_VERIFICATION cannot be turned off in production');
+    if (bad !== undefined) throw new Error(`CORS_ORIGINS must list https:// origins other than localhost ${why}`);
+    if (parsed.APP_URL !== undefined && !parsed.APP_URL.startsWith('https://')) throw new Error(`APP_URL must be an https:// URL ${why}`);
+    if (mailTransport !== 'smtp') {
+      throw new Error(`MAIL_TRANSPORT=smtp is required ${why}: people must be able to verify their email and reset passwords, and the development mailbox must never be reachable`);
+    }
+    if (parsed.AUTH_REQUIRE_EMAIL_VERIFICATION === false) throw new Error(`AUTH_REQUIRE_EMAIL_VERIFICATION cannot be turned off ${why}`);
   }
   if (mailTransport === 'smtp' && (!parsed.SMTP_URL || !parsed.MAIL_FROM)) throw new Error('MAIL_TRANSPORT=smtp needs SMTP_URL and MAIL_FROM');
   const requireEmailVerification = parsed.AUTH_REQUIRE_EMAIL_VERIFICATION ?? mailTransport !== 'off';
@@ -127,7 +160,6 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     secret = randomBytes(32).toString('hex');
     console.warn('[api] BETTER_AUTH_SECRET not set: using a random secret; sessions end when the server restarts.');
   }
-  const production = parsed.NODE_ENV === 'production';
   const companionProvider = parsed.COMPANION_PROVIDER ?? (production ? 'off' : 'offline');
   const companionAccess = parsed.COMPANION_ACCESS ?? (production ? 'signed-in' : 'open');
   if (production && companionProvider === 'anthropic' && companionAccess === 'open') {
@@ -145,6 +177,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     COMPANION_REQUIRE_VERIFIED_EMAIL: parsed.COMPANION_REQUIRE_VERIFIED_EMAIL ?? production,
     BETTER_AUTH_SECRET: secret,
     MAIL_TRANSPORT: mailTransport,
+    production,
+    SMTP_REQUIRE_TLS: production && (parsed.SMTP_URL?.startsWith('smtp://') ?? false),
     AUTH_REQUIRE_EMAIL_VERIFICATION: requireEmailVerification,
     APP_URL: parsed.APP_URL ?? corsOrigins[0] ?? 'http://localhost:3000',
     corsOrigins,

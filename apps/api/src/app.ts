@@ -40,6 +40,19 @@ function nodePeerAddress(c: Context): string | null {
 }
 
 /**
+ * A request path safe to log. Better Auth puts the password-reset token in
+ * the path (/api/auth/reset-password/<token>), and anyone holding a live one
+ * can take over the account; any other long opaque segment is treated the same.
+ */
+export function redactPath(pathname: string): string {
+  return pathname
+    .replace(/(\/reset-password\/)[^/]+/, '$1:token')
+    .split('/')
+    .map((seg) => (/^[A-Za-z0-9_-]{20,}$/.test(seg) ? ':token' : seg))
+    .join('/');
+}
+
+/**
  * Builds the HTTP application. Logging is deliberately minimal: method, path
  * (no query string — it can contain coordinates), status and duration.
  */
@@ -52,7 +65,7 @@ export function createApp(opts: AppOptions): Hono<{ Variables: ClientVars }> {
     const started = Date.now();
     await next();
     if (process.env.NODE_ENV !== 'test') {
-      console.info(`[api] ${c.req.method} ${new URL(c.req.url).pathname} ${c.res.status} ${Date.now() - started}ms`);
+      console.info(`[api] ${c.req.method} ${redactPath(new URL(c.req.url).pathname)} ${c.res.status} ${Date.now() - started}ms`);
     }
   });
   // Who is calling, decided once: rate limits, abuse blocks and Better Auth use this.

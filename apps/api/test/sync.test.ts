@@ -163,7 +163,9 @@ describe('environment', () => {
   it('production refuses plain-HTTP or localhost defaults and requires real email (audit SEC-11, SEC-06)', () => {
     expect(() => loadEnv({ ...PROD, BETTER_AUTH_URL: undefined })).toThrow(/https/);
     expect(() => loadEnv({ ...PROD, BETTER_AUTH_URL: 'http://api.example.org' })).toThrow(/https/);
-    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: undefined })).toThrow(/CORS_ORIGINS must be set/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: undefined })).toThrow(/CORS_ORIGINS must list the web app/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: '' })).toThrow(/CORS_ORIGINS must list the web app/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: ' , ' })).toThrow(/CORS_ORIGINS must list the web app/);
     expect(() => loadEnv({ ...PROD, CORS_ORIGINS: 'https://app.example.org,http://localhost:3000' })).toThrow(/localhost/);
     expect(() => loadEnv({ ...PROD, CORS_ORIGINS: 'https://localhost' })).toThrow(/localhost/);
     expect(() => loadEnv({ ...PROD, APP_URL: 'http://app.example.org' })).toThrow(/APP_URL/);
@@ -172,6 +174,28 @@ describe('environment', () => {
     expect(() => loadEnv({ ...PROD, SMTP_URL: undefined })).toThrow(/SMTP_URL/);
     expect(() => loadEnv({ ...PROD, AUTH_REQUIRE_EMAIL_VERIFICATION: 'false' })).toThrow(/cannot be turned off/);
     expect(loadEnv(PROD).trustedOrigins).toEqual(['https://app.example.org', 'astroguru://']);
+  });
+
+  it('a public BETTER_AUTH_URL means production rules even without NODE_ENV (security review, finding 3)', () => {
+    const { NODE_ENV: _n, ...deployed } = PROD;
+    expect(loadEnv(deployed)).toMatchObject({ production: true, MAIL_TRANSPORT: 'smtp', COMPANION_REQUIRE_VERIFIED_EMAIL: true });
+    expect(() => loadEnv({ ...deployed, MAIL_TRANSPORT: 'dev-mailbox' })).toThrow(/public address.*development mailbox must never be reachable/);
+    expect(() => loadEnv({ ...deployed, DATABASE_URL: undefined })).toThrow(/DATABASE_URL is required when BETTER_AUTH_URL is a public address/);
+    expect(() => loadEnv({ BETTER_AUTH_URL: 'https://api.example.org', BETTER_AUTH_SECRET: 'y'.repeat(32) })).toThrow(/public address/);
+    // A development server on this machine or the local network (a phone on the same Wi-Fi) keeps development rules.
+    for (const url of ['http://localhost:8787', 'http://127.0.0.1:8787', 'http://192.168.1.20:8787', 'http://10.0.2.2:8787', 'http://172.20.0.5:8787', 'http://devbox.local:8787']) {
+      expect(loadEnv({ BETTER_AUTH_URL: url, BETTER_AUTH_SECRET: 'y'.repeat(32) })).toMatchObject({ production: false, MAIL_TRANSPORT: 'dev-mailbox' });
+    }
+    for (const url of ['http://172.32.0.5:8787', 'http://8.8.8.8', 'http://api.example.org']) {
+      expect(() => loadEnv({ BETTER_AUTH_URL: url, BETTER_AUTH_SECRET: 'y'.repeat(32) })).toThrow(/public address/);
+    }
+  });
+
+  it('production SMTP must be encrypted: smtp:// has to upgrade with STARTTLS (security review, finding 9)', () => {
+    expect(loadEnv(PROD).SMTP_REQUIRE_TLS).toBe(false); // smtps:// is TLS from the start
+    expect(loadEnv({ ...PROD, SMTP_URL: 'smtp://user:pass@smtp.example.org:587' }).SMTP_REQUIRE_TLS).toBe(true);
+    const dev = { BETTER_AUTH_SECRET: 'y'.repeat(32), MAIL_TRANSPORT: 'smtp', SMTP_URL: 'smtp://localhost:1025', MAIL_FROM: 'dev <dev@localhost>' };
+    expect(loadEnv(dev).SMTP_REQUIRE_TLS).toBe(false); // a local mail catcher
   });
 
   it('development defaults to the labelled dev mailbox; turning email off turns verification off', () => {

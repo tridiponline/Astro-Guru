@@ -411,7 +411,7 @@ export const en = {
     },
     existing: {
       subject: 'Your Astro Guru account',
-      body: 'Someone tried to create a new Astro Guru account with this email address, which already has an account. If that was you, sign in, or reset your password from the sign-in screen: {{link}}',
+      body: 'Someone tried to create a new Astro Guru account with this email address, which already has an account. If that was you, sign in. If you do not know the password, or did not create this account, reset your password from the sign-in screen: {{link}}\n\nA reset makes the account yours alone: any earlier password stops working and every device is signed out.',
     },
     changed: {
       subject: 'Your Astro Guru password was changed',
