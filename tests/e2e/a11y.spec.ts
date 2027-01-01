@@ -54,3 +54,57 @@ test('keyboard: skip link moves focus to main content', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('main')).toBeFocused();
 });
+
+/**
+ * Forced colours (Windows High Contrast, docs/DESIGN.md §6). The browser drops
+ * author backgrounds and box-shadows there, so the current-page markers, the
+ * calendar's today circle and the now-row bar are redrawn with system colours.
+ * Each must resolve to Highlight, which differs from the Canvas behind it.
+ */
+const systemColours = (page: Page) =>
+  page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'background: Highlight; color: Canvas';
+    document.body.append(probe);
+    const s = getComputedStyle(probe);
+    const out = { highlight: s.backgroundColor, canvas: s.color };
+    probe.remove();
+    return out;
+  });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`forced colours keep the current page, today and now visible (${colorScheme} palette)`, async ({ page, consoleErrors }) => {
+    void consoleErrors;
+    await seed(page);
+    await page.emulateMedia({ forcedColors: 'active', colorScheme });
+
+    // Below 64rem: the active tab's pill, today's circle (with its number readable) and the now row.
+    await page.setViewportSize({ width: 412, height: 900 });
+    await page.goto('/calendar');
+    await page.locator('table.month').waitFor();
+    const { highlight, canvas } = await systemColours(page);
+    expect(highlight).not.toBe(canvas);
+    const pill = page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"] .app-nav__icon');
+    await expect(pill).toHaveCSS('background-color', highlight);
+    const today = page.locator('.month__today .month__day');
+    await expect(today).toHaveCSS('background-color', highlight);
+    // Without this, Chromium paints a Canvas backplate over the number.
+    await expect(today).toHaveCSS('forced-color-adjust', 'none');
+
+    await page.goto('/');
+    const nowRow = page.locator('#sec-periods tr.is-now');
+    await expect(nowRow).toHaveCount(1);
+    await expect(nowRow).toHaveCSS('outline-style', 'solid');
+    await expect(nowRow).toHaveCSS('outline-color', highlight);
+    await expect(nowRow).toHaveCSS('outline-width', '2px');
+
+    // 64rem and above: the underline under the current header item.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const current = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Today' });
+    const underline = await current.evaluate((el) => {
+      const s = getComputedStyle(el, '::after');
+      return { content: s.content, background: s.backgroundColor, height: s.height };
+    });
+    expect(underline).toEqual({ content: '""', background: highlight, height: '2px' });
+  });
+}

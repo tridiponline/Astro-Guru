@@ -1,0 +1,98 @@
+/* Forced colours, e.g. Windows High Contrast (docs/DESIGN.md §6).
+ *
+ * In forced colours the browser replaces author colours with the user's
+ * palette: backgrounds become Canvas and box-shadow is dropped. System colours
+ * (Canvas, CanvasText, Highlight, HighlightText) are kept, so every marker that
+ * is otherwise drawn with a background or a box-shadow is redrawn here with a
+ * system colour, a border or an outline.
+ *
+ * Text on a Highlight fill also needs forced-color-adjust: none, or Chromium
+ * paints its Canvas "readability backplate" behind the glyphs and hides them.
+ *
+ * This file is imported last (app/layout.tsx): its rules must win over the
+ * rules of the same specificity in the other sheets. In base.css they lost to
+ * layout.css, and the active tab pill and the header underline disappeared.
+ */
+
+@media (forced-colors: active) {
+  /* Shapes that would otherwise be a background only. */
+  .badge,
+  .chip,
+  .segmented__option:has(input:checked),
+  .segmented__tab[aria-selected='true'] {
+    border: 1px solid CanvasText;
+  }
+  .notice,
+  .companion__message--user {
+    border: 1px solid CanvasText;
+  }
+  .notice--attention {
+    border-inline-start-width: 3px;
+  }
+  progress.progress {
+    border: 1px solid CanvasText;
+  }
+  progress.progress::-webkit-progress-value {
+    background: Highlight;
+  }
+  progress.progress::-moz-progress-bar {
+    background: Highlight;
+  }
+
+  /* The active option of the place combobox. */
+  .combo__option[aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .combo__option[aria-selected='true'] .muted {
+    color: HighlightText;
+  }
+
+  /* Current page: the tab-bar pill (below 64rem) and the header underline (64rem and above). */
+  .app-nav__link[aria-current='page'] .app-nav__icon {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .app-nav__link[aria-current='page']::after {
+    background: Highlight;
+  }
+  .header-settings[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Saffron marks (brand, observance glyphs) keep their author colour in SVG,
+     which can be unreadable on the user's Canvas: use the text colour.
+     !important because several components colour them with more specific
+     selectors (.month__marker .moon-glyph, .companion__speaker .sun-mark). */
+  .sun-mark,
+  .moon-glyph {
+    color: CanvasText !important;
+  }
+
+  /* Calendar: today's circle. */
+  .month__today .month__day {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  /* The row in force now: its 3px bar is a box-shadow, so the whole row is
+     outlined instead (the same in table and list modes). The Now badge stays. */
+  .rtable tr.is-now {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .sky {
+    background: Canvas !important;
+    color: CanvasText;
+  }
+
+  :focus-visible,
+  .segmented__option:has(input:focus-visible),
+  .chip:has(input:focus-visible) {
+    outline-color: Highlight;
+  }
+}

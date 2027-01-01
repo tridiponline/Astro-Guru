@@ -78,6 +78,16 @@ describe('glance before sunrise', () => {
     expect(glance(p, now).now).toEqual([]);
   });
 
+  it('after midnight, periods of the previous day still in force are listed once', () => {
+    const p = day('2026-01-16');
+    const prev = day('2026-01-15');
+    const now = ist('2026-01-16T00:10:00');
+    const g = glance(p, now, prev);
+    expect(g.now.filter((x) => x.kind === 'period').map((x) => x.key)).toEqual(['nishita-muhurta']);
+    const doubled = glance(p, now, { ...prev, periods: [...prev.periods, ...prev.periods] });
+    expect(doubled.now).toEqual(g.now);
+  });
+
   it('just before sunrise the next change is the sunrise itself, with the first choghadiya', () => {
     const p = day('2026-01-16');
     const g = glance(p, ist('2026-01-16T06:30:00'), day('2026-01-15'));
@@ -102,11 +112,23 @@ describe('glance on a polar day', () => {
   });
 });
 
+describe('glance in a polar day (midnight sun)', () => {
+  it('has no periods or key times, and reports limb changes only', () => {
+    const polar = computePanchang({ date: '2026-06-21', location: { latitude: 78.22, longitude: 15.65 }, timeZone: 'Arctic/Longyearbyen' });
+    expect(polar.warnings.length).toBeGreaterThan(0);
+    const g = glance(polar, Date.parse('2026-06-21T00:30:00+02:00'));
+    expect(g.now).toEqual([]);
+    expect(g.keyTimes).toEqual([]);
+    for (const e of g.next?.events ?? []) expect(['tithi', 'nakshatra']).toContain(e.kind);
+  });
+});
+
 describe('pakshaDayNumber', () => {
   it('numbers tithis within their paksha', () => {
     expect(pakshaDayNumber(1)).toBe(1);
     expect(pakshaDayNumber(15)).toBe(15);
     expect(pakshaDayNumber(16)).toBe(1);
+    expect(pakshaDayNumber(26)).toBe(11);
     expect(pakshaDayNumber(27)).toBe(12);
     expect(pakshaDayNumber(30)).toBe(15);
   });

@@ -40,6 +40,19 @@ describe('design tokens', () => {
     });
   }
 
+  it('declares the Quiet Sky contrast pairs', () => {
+    const has = (fg: string, bg: string) => CONTRAST_PAIRS.some(([f, b]) => f === fg && b === bg);
+    for (const [fg, bg] of [
+      ['text', 'surfaceSunken'],
+      ['accent', 'accentSoft'],
+      ['onNightMuted', 'nightDeep'],
+      ['focusOnNight', 'night'],
+      ['accentOnNight', 'nightDeep'],
+    ]) {
+      expect(has(fg!, bg!), `${fg} on ${bg}`).toBe(true);
+    }
+  });
+
   it('every native text style uses a bundled font family', () => {
     const families = new Set<string>(Object.values(font.native).flatMap((group) => Object.values(group)));
     for (const role of Object.keys(typeScale) as TypeRole[]) {
@@ -67,11 +80,15 @@ describe('design tokens', () => {
       const css = cssVariables(theme);
       expect(css).toContain('--ag-color-divider:');
       expect(css).toContain('--ag-color-surface-sunken:');
+      expect(css).toContain('--ag-color-night-deep:');
+      expect(css).toContain('--ag-color-on-night-muted:');
+      expect(css).toContain('--ag-color-accent-on-night:');
       expect(css).toContain('--ag-color-focus-on-night:');
       expect(css).toContain('--ag-shadow-1:');
       expect(css).toContain('--ag-shadow-2:');
       expect(css).toContain('--ag-font-size-4xl: 2.75rem;');
       expect(css).toContain('--ag-font-display-hi:');
+      expect(css).toContain('--ag-motion-fast: 120ms;');
       expect(css).toContain('--ag-ease: cubic-bezier(0.2, 0, 0, 1);');
       expect(css).toContain('--ag-container: 72rem;');
       expect(css).toContain('--ag-measure: 44rem;');

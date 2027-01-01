@@ -7,7 +7,12 @@ import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/fraunces/wght.css';
 import '@fontsource-variable/noto-sans-devanagari/wght.css';
 import './tokens.css';
-import './globals.css';
+import '../styles/base.css';
+import '../styles/layout.css';
+import '../styles/components.css';
+import '../styles/screens.css';
+// Last: its forced-colours overrides must win over the sheets above.
+import '../styles/forced-colors.css';
 
 export const metadata: Metadata = {
   title: { default: 'Astro Guru — Panchang you can verify', template: '%s · Astro Guru' },
@@ -17,6 +22,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // Lets env(safe-area-inset-*) keep the bottom tab bar clear of the iOS home indicator.
+  viewportFit: 'cover',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#FBF8F3' },
     { media: '(prefers-color-scheme: dark)', color: '#14121A' },

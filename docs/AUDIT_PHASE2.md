@@ -221,7 +221,7 @@ These are fixed in `packages/domain` and covered by `test/notifications-plan.tes
 
 ## Task 16 progress (mobile app)
 
-Fixed in `apps/mobile` on the mobile branch of task 16 and covered by the Expo E2E tests (react-native-web, with axe). The web findings of task 16 (PROD-11, MOBILE-05, 06, 08, 09 and 10) are handled on the web branch.
+Fixed in `apps/mobile` on the mobile branch of task 16 and covered by the Expo E2E tests (react-native-web, with axe). The web findings of task 16 (PROD-11, MOBILE-05, 06, 08, 09 and 10) are fixed on web (next section).
 
 | ID | Finding | Fix and test |
 | --- | --- | --- |
@@ -245,6 +245,19 @@ An independent review of `ui/mobile` probed every Expo screen at 320, 360, 375, 
 | Companion suggestions centred their wrapped lines; "Try again" while offline was silent | Suggestions align to the start; the offline check is announced ("Checking…", then the offline message again) and the button is busy while it runs; on iOS and Android the check also runs when the app returns to the foreground. Test: "Companion: offline notice; Try again says whether the connection is back". |
 | The web header's Back button was 30×30 | 44×44. Test: the MOBILE-02 tab bar test measures it. |
 
+## Task 16 progress (web)
+
+The "Quiet Sky" design (`docs/DESIGN.md`) on web, from branches `ui/web` and `ui/web-fix`, covered by the web E2E tests (with axe). The native findings (MOBILE-02, MOBILE-03, MOBILE-11) are in the mobile section above. Both apps use one implementation of the shared tokens, strings, range parts and `glance()` helper.
+
+| ID | Finding | Status | Evidence |
+| --- | --- | --- | --- |
+| PROD-11 | Phone web: nav on two rows, Rahu Kaal far down, Kundli tables clipped | Fixed (web) | A bottom tab bar of five below 64rem; an "At a glance" card at the top of Today with what is in effect now, the next change and the key times (Rahu Kaal, Abhijit); Kundli positions and houses become cards. `tests/e2e/navigation.spec.ts` (one row of five at 320–412px in en and hi; no horizontal scroll at 320px on Today, Calendar, Muhurat results, Kundli and Settings), `today.spec.ts` (glance region). The D9 chart labels were not moved; the chart drawing is unchanged. |
+| MOBILE-05 | Kundli positions hid 4 of 7 columns on phones | Fixed | `rtable--cards`: below a 40rem container each graha is a card showing all 7 fields with labels; the table semantics stay (explicit roles). Reflow test for Kundli at 320px; `kundli.spec.ts` row assertions unchanged and passing. |
+| MOBILE-06 | Period and Choghadiya times broke across lines; "now" missed the name | Fixed | `TimeRange` keeps each time and its day marker on one line and breaks only between start and end; below a 34rem container the tables become two-line lists with the badge under it. `tr.is-now` tints every cell, with a 3px bar and a Now badge. `today.spec.ts` ("Yamaganda" row with "Now"), axe on Today at desktop, Pixel 7 and 320px. |
+| MOBILE-08 | Choghadiya grid overflowed at 320px | Fixed | Every grid uses `minmax(min(Xrem, 100%), 1fr)` or container queries. `narrow` Playwright project (320×640) runs every `@mobile` test including axe; `navigation.spec.ts` reflow checks. |
+| MOBILE-09 | Calendar observance labels wider than the cells on phones | Fixed | Below a 52rem grid (phones and tablets up to about 880px wide) a cell shows the day, the paksha day number and a moon glyph; the marker name and tithi are visually hidden (clip), so the accessible names are unchanged. A list of observance days follows the grid. The first web pass switched at 34rem, which left tithi names and marker pills spilling into the next day between 641px and about 880px; the threshold now follows the measured widest content. `calendar.spec.ts` (names unchanged; no cell content outside its cell and no cell cut off by the card at 320, 412, 641, 700, 768, 834, 900, 1024 and 1280px in en and hi, for January 2026 and February 2027), `navigation.spec.ts` (observance list rows). |
+| MOBILE-10 | Web header nav wrapped to two rows on phones | Fixed | One `nav` element: a 64px header row at 64rem and above; below it a 56px header with a Settings link and a bottom bar of five. On short viewports (400% zoom) the row is static and runs edge to edge, so the five tabs fit 320px. In forced colours the current item keeps a `Highlight` pill or underline. `navigation.spec.ts` (phone and desktop rows, header height, `aria-current`, 320×256 and 320×480 with no horizontal scroll in en and hi, axe), `a11y.spec.ts` (forced colours). |
+
 ## Remaining backlog (open)
 
 These are grouped by the task that will cover them. Severity is shown in brackets.
@@ -265,7 +278,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-2 to MISS-4 (accuracy and vriddhi)
   - TEST-5 [medium]
   - TEST-6, TEST-13 [low]
-- **Task 16, UI/UX:** MOBILE-02, MOBILE-03 and MOBILE-11 are fixed on mobile (table above). MOBILE-05, MOBILE-06, PROD-11 [medium] and MOBILE-08, MOBILE-09, MOBILE-10 [low] are the web findings, handled on the web branch. LIC-2 [medium] and MISSED-01 [low]: fixed. Every icon is rendered from one original mark (`packages/design-tokens/brand/mark.svg`, register UI-05); a test fails if a template icon returns, and the web app has Apple touch, SVG and manifest icons.
+- **Task 16, UI/UX:** all fixed (tables above): MOBILE-02, MOBILE-03 and MOBILE-11 on mobile; PROD-11, MOBILE-05, MOBILE-06 [medium] and MOBILE-08, MOBILE-09, MOBILE-10 [low] on web. LIC-2 [medium] and MISSED-01 [low]: fixed. Every icon is rendered from one original mark (`packages/design-tokens/brand/mark.svg`, register UI-05); a test fails if a template icon returns, and the web app has Apple touch, SVG and manifest icons.
 - **Task 17, notifications and Muhurat:**
   - NOTIF-01 to NOTIF-10 [medium]
   - NOTIF-11 to NOTIF-14 [low]
@@ -292,7 +305,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-3 [medium]
 - **Licensing and policy:** LIC-1 [medium]: partly fixed. Notices for every npm package the web browser build and the iOS and Android JavaScript bundles contain are generated from their source maps and checked in CI (register LEG-01). Open: the About links (after the task 16 web merge) and native-library notices, which need native builds. LIC-5 [low]; LIC-6 [low]: fixed (license policy and an inventory by target in docs/THIRD_PARTY.md); LIC-7 [low]: fixed (`scripts/license-gate.mjs`, CI job "License gate"; a planted GPL package, an AGPL package inside an AND, a package with no license and Swiss Ephemeris as a dev dependency each fail it); LIC-8 [low]; LIC-9 [future]; LIC-M3 [low]: fixed with LIC-2 (the Expo web favicon is replaced too).
 - **Security headers:** SEC-10 [medium]: fixed (register WEB-10). One gap is deliberate: `script-src` keeps `'unsafe-inline'`, because Next.js streams page data in inline scripts and prerendered pages (cacheComponents) cannot carry per-request nonces; without it every page fails. The policy still confines script files to this origin and all connections to this origin and the API. Nonces would mean rendering every page per request; hashes would mean hashing each build's inline scripts. HSTS is sent without includeSubDomains; an operator can extend it.
-- **Testing infrastructure:** TEST-3, TEST-9 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future]. Four visual baselines (web `about-light`, `companion-light`, `phone-companion-light`, Expo `companion-light`) predate the "Report reply" button and the Anthropic privacy text from 33d9883 and need a reviewed refresh.
+- **Testing infrastructure:** TEST-3, TEST-9 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future]. Every web visual baseline predates the task 16 redesign, and the Expo `companion-light` baseline predates the "Report reply" button and the Anthropic privacy text from 33d9883; they need a reviewed refresh in the pinned container.
 - **Product:** PROD-6, PROD-13 [low], PROD-8 to PROD-10 [medium], PROD-14 [future].
 - **AI:**
   - AI-04 [high]: harness done; the real-model run needs authorization to spend (docs/AI_EVAL.md).
