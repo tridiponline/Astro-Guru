@@ -451,7 +451,7 @@ export const en = {
     methodHeading: 'Method',
     accuracyHeading: 'Accuracy',
     accuracySun: 'Sunrise, sunset, moonrise and moonset match the US Naval Observatory’s published times (given to the minute) for 16 places worldwide, including polar locations.',
-    accuracyLimbs: 'Tithi, nakshatra, yoga and karana changes match NASA JPL’s DE441 ephemeris to within 20 seconds.',
+    accuracyLimbs: 'Tithi, nakshatra, yoga and karana changes match NASA JPL’s DE441 ephemeris to within 15 seconds.',
     accuracyPlanets: 'Sun, Moon and planet positions match NASA JPL Horizons to within 25 arcseconds from 1900 to 2050.',
     accuracyTests: 'These checks run as automated tests on every change, against reference data stored with the source code.',
     traditionHeading: 'Traditional rules',

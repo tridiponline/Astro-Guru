@@ -27,7 +27,7 @@ commit as the feature.
 
 | ID | Feature | Status | Evidence / notes |
 | --- | --- | --- | --- |
-| PAN-01 | Tithi with paksha, start/end (incl. kshaya/vriddhi naturally) | verified | `test/reference-panchang-transitions.test.ts` (≤ 10 s vs DE441) |
+| PAN-01 | Tithi with paksha, start/end (incl. kshaya/vriddhi naturally) | verified | `test/reference-panchang-transitions.test.ts` (measured ≤ 9.3 s, tested ≤ 15 s vs DE441) |
 | PAN-02 | Nakshatra with lord and pada at sunrise | verified | same. The boundaries are verified relative to the engine's own Lahiri ayanamsa (the DE441 check applies it to the JPL longitudes), so they check lunar motion and root finding; the ayanamsa is ENG-03 |
 | PAN-03 | Yoga | verified | same, relative to the engine's ayanamsa as for PAN-02 |
 | PAN-04 | Karana (fixed + movable cycle) | verified | same; names unit-tested |

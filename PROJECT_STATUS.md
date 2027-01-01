@@ -210,7 +210,7 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
 - **Reference verification**: USNO and JPL Horizons fixtures committed;
   measured agreement is in `docs/ACCURACY.md` (sunrise within USNO's own
   rounding; day boundaries on polar transition days, 27 instants, max
-  28.8 s against a 45 s tolerance; tithi/nakshatra boundaries within 10 s of DE441). The
+  28.8 s against a 45 s tolerance; tithi, nakshatra, yoga and karana boundaries measured within 9.9 s of DE441, tested to 15 s). The
   calculation verification register
   ([docs/CALCULATION_VERIFICATION.md](docs/CALCULATION_VERIFICATION.md)) has
   one row per verified calculation: 22 independently validated against USNO

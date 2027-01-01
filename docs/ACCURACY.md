@@ -46,10 +46,10 @@ Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
 | Mercury / Venus / Mars | 30 each | 6.9″ / 11.8″ / 6.9″ | 2.3″ / 2.7″ / 1.6″ | 10″ / 15″ / 10″ | |
 | Jupiter / Saturn | 30 each | 6.9″ / 10.2″ | 2.9″ / 2.8″ | 10″ / 15″ | |
 | Uranus / Neptune / Pluto | 30 each | 10.8″ / 18.0″ / 4.8″ | 3.4″ / 9.1″ / 2.1″ | 15″ / 25″ / 10″ | |
-| Tithi ends vs DE441 | 23 | 9.3 s | 6.8 s | 20 s | Engine boundary instant evaluated with interpolated JPL Sun/Moon. |
-| Karana ends vs DE441 | 34 | 9.9 s | 7.0 s | 20 s | |
-| Nakshatra ends vs DE441 | 23 | 6.4 s | 5.0 s | 20 s | Uses the engine's Lahiri ayanamsa on JPL longitudes. |
-| Yoga ends vs DE441 | 23 | 6.5 s | 3.7 s | 20 s | Same. |
+| Tithi ends vs DE441 | 23 | 9.3 s | 6.8 s | 15 s | Engine boundary instant evaluated with interpolated JPL Sun/Moon. |
+| Karana ends vs DE441 | 34 | 9.9 s | 7.0 s | 15 s | The four limb tolerances were 20 s until 2027-01-01; tightened to 15 s (measured worst 9.9 s) so that a regression towards 20 s fails (audit TEST-13). |
+| Nakshatra ends vs DE441 | 23 | 6.4 s | 5.0 s | 15 s | Uses the engine's Lahiri ayanamsa on JPL longitudes. |
+| Yoga ends vs DE441 | 23 | 6.5 s | 3.7 s | 15 s | Same. |
 | Moon osculating node vs DE441 | 30 | 10.4″ | — | 15″ | True (osculating) Rahu, compared on the J2000 ecliptic (Horizons' frame for elements); the of-date rotation is the same one the longitude checks above exercise. |
 | Mean node vs Meeus Ex. 22.a | 1 | 0.00001° | — | 0.0001° | Meeus gives four decimals. Pinned (published worked example). |
 | Ascendant / midheaven | 1,000 random + 500 polar | < 0.0001° altitude | — | 0.0001° | Property tests: the computed ascendant lies on the eastern horizon (azimuth between 0° and 180°) and the midheaven on the meridian, by astronomy-engine's own horizon transform, at random instants 1900–2100 and latitudes uniform in ±85° (about a fifth of them inside a polar circle), plus 500 instants at 67°–85° N and S where the polar-circle rule below is exercised. |

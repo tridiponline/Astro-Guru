@@ -64,7 +64,11 @@ export const TOLERANCE = {
     neptune: 25,
     pluto: 10,
   } satisfies Record<Body, number>,
-  transitionSeconds: 20,
+  /**
+   * Measured worst case 9.9 s (karana). 15 s leaves margin over that and
+   * still catches a regression the old 20 s let through (audit TEST-13).
+   */
+  transitionSeconds: 15,
   osculatingNodeArcsec: 15,
   /** Meeus gives Ω to four decimals. */
   meanNodeDeg: 0.0001,

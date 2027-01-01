@@ -15,7 +15,7 @@ describe('Panchang transitions vs JPL Horizons DE441', () => {
   const results = transitionsVsHorizons();
 
   for (const limb of LIMBS) {
-    it(`${limb} boundaries agree with DE441 within 20 s`, () => {
+    it(`${limb} boundaries agree with DE441 within ${TOLERANCE.transitionSeconds} s`, () => {
       const s = results[limb];
       console.info(
         `[accuracy] ${limb} boundaries: n=${s.count} max=${s.maxAbs.toFixed(1)}s mean=${s.meanAbs.toFixed(1)}s worst=${s.worst}`,
