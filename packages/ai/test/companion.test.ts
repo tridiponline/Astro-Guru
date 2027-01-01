@@ -13,6 +13,7 @@ import {
   type CompanionRequestInput,
 } from '../src';
 import { coarsePlace } from '@astro-guru/domain';
+import { lookup } from '@astro-guru/i18n';
 import { getCity, distanceKm, searchCities, cityToPlace } from '@astro-guru/domain/cities';
 import { anthropicProvider, CompanionStreamError, DEFAULT_COMPANION_MODEL, DEFAULT_MAX_TOKENS } from '../src/anthropic';
 import { catalogPlaceLabel, defuseTags } from '../src';
@@ -77,6 +78,9 @@ describe('grounding', () => {
   });
 
   it('quotes every period and limb boundary exactly as the engine computed it (random places and dates)', async () => {
+    // The expected lines are rebuilt here from an independent engine call and the English strings,
+    // so a period that is dropped, relabelled, swapped or given the wrong end fails (audit TEST-6).
+    const en = (key: string) => lookup('en', key);
     await fc.assert(
       fc.property(
         fc.record({
@@ -91,11 +95,39 @@ describe('grounding', () => {
           const { text } = buildCompanionContext({ date, place, settings: SETTINGS, chart: null }, NOW, { comingDays: 0 });
           // An independent engine call, not the context's own copy, at the position rounded to about 1 km as the context documents.
           const p = computePanchang({ date, location: coarsePlace({ latitude: lat, longitude: lon }), timeZone: zone });
-          const hm = (iso: string) => iso.slice(11, 16);
-          for (const t of p.periods) expect(text).toContain(`${hm(t.start)}`);
-          for (const t of p.tithi) expect(text).toContain(hm(t.end));
-          for (const n of p.nakshatra) expect(text).toContain(hm(n.end));
-          if (p.sun.sunrise) expect(text).toContain(`Sunrise ${hm(p.sun.sunrise)}`);
+          const at = (iso: string | null) => (iso === null ? 'none' : iso.slice(0, 10) === date ? iso.slice(11, 16) : `${iso.slice(11, 16)} (${iso.slice(0, 10)})`);
+          const lines = text.split('\n');
+
+          // Every period as one whole line, and nothing else under "Time periods".
+          const expected = p.periods.map((t) => {
+            const note = t.note ? `; ${en(`periodNote.${t.note}`).toLowerCase()}` : '';
+            return `- ${en(`period.${t.key}`)} (${en(`quality.${t.quality}`).toLowerCase()}${note}): ${at(t.start)}–${at(t.end)}`;
+          });
+          const from = lines.indexOf('Time periods (traditional guidance):');
+          expect(from).toBeGreaterThan(-1);
+          const listed = lines.slice(from + 1).filter((_, i, rest) => rest.slice(0, i + 1).every((l) => l.startsWith('- ')));
+          expect(listed).toEqual(expected);
+          for (const key of ['rahu-kaal', 'yamaganda', 'gulika-kaal'] as const) expect(p.periods.some((t) => t.key === key)).toBe(true);
+
+          // Each limb as its whole line: every value with its end, in order.
+          const chain = <T extends { start: string; end: string }>(list: readonly T[], label: (x: T) => string) =>
+            list.map((x, i) => `${label(x)} ${i === 0 ? `from ${at(x.start)} ` : ''}until ${at(x.end)}`).join('; then ');
+          expect(lines).toContain(`- Tithi: ${chain(p.tithi, (t) => `${en(`paksha.${t.paksha}`)} ${en(`tithi.${t.key}`)} (tithi ${t.number} of 30)`)}`);
+          expect(lines).toContain(
+            `- Nakshatra: ${chain(p.nakshatra, (n) => `${en(`nakshatra.${n.key}`)} (lord ${en(`graha.${n.lord}`)})`)}; pada at sunrise ${p.nakshatraPadaAtSunrise}`,
+          );
+          expect(lines).toContain(`- Yoga: ${chain(p.yoga, (y) => en(`yoga.${y.key}`))}`);
+          expect(lines).toContain(`- Karana: ${chain(p.karana, (k) => en(`karana.${k.key}`))}`);
+          expect(lines).toContain(`- Sunrise ${at(p.sun.sunrise)}; sunset ${at(p.sun.sunset)}; next sunrise ${at(p.sun.nextSunrise)}`);
+
+          // Choghadiya, each part as one line.
+          for (const part of ['day', 'night'] as const) {
+            const list = p.choghadiya.filter((c) => c.part === part);
+            if (list.length === 0) continue;
+            expect(lines).toContain(
+              `Choghadiya (${part}): ${list.map((c) => `${en(`choghadiya.${c.key}`)} (${en(`quality.${c.quality}`).toLowerCase()}) ${at(c.start)}–${at(c.end)}`).join('; ')}`,
+            );
+          }
         },
       ),
       { numRuns: 25 },

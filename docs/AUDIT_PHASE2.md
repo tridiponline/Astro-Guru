@@ -325,7 +325,8 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-1: documented; rounding or truncation still to decide [low]
   - MISS-2 to MISS-4 (accuracy and vriddhi)
   - TEST-5: fixed, with two planner bugs it found (see "Muhurat property test" above). The repeated local midnight it found is fixed too.
-  - TEST-6, TEST-13 [low]
+  - TEST-6: fixed. The grounding property test rebuilds every period line, each limb line, the sunrise line and the Choghadiya lines from an independent engine call and the English strings, and requires the period list to match exactly. Mutation-checked in `grounding.ts`: dropping Rahu Kaal, swapping the Rahu and Gulika labels, writing a period's start as its end, and dropping a tithi each fail it (the old test passed the first two).
+  - TEST-13: fixed. The limb-boundary tolerance is 15 s (measured worst 9.9 s), and the docs and the About text state the measured figure and the tested bound.
 - **Task 16, UI/UX:** all fixed (tables above): MOBILE-02, MOBILE-03 and MOBILE-11 on mobile; PROD-11, MOBILE-05, MOBILE-06 [medium] and MOBILE-08, MOBILE-09, MOBILE-10 [low] on web. LIC-2 [medium] and MISSED-01 [low]: fixed. Every icon is rendered from one original mark (`packages/design-tokens/brand/mark.svg`, register UI-05); a test fails if a template icon returns, and the web app has Apple touch, SVG and manifest icons.
 - **Task 17, notifications and Muhurat:**
   - NOTIF-01 to NOTIF-10 [medium]
