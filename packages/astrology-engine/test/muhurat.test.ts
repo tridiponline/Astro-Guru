@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
+import { Settings } from 'luxon';
 import {
   addDays,
   computePanchang,
   findMuhurat,
-  localDateOf,
   rankWindows,
   tithiNumbersInGroup,
-  NAKSHATRA_KEYS,
-  VARA_KEYS,
-  type Panchang,
-  type Quality,
+  utcOffsetStretches,
 } from '../src';
 import { intersect, normalize, splitAt, subtract, type Span } from '../src/muhurat/intervals';
 import { BRAHMA_IN_SPAN, brahmaInSpanDelhi, brahmaInSpanVardo, creditedBrahma, OPEN_CRITERIA } from './helpers/pinned';
@@ -21,8 +18,9 @@ describe('interval arithmetic', () => {
   const spanArb = fc.tuple(fc.integer({ min: 0, max: 100 }), fc.integer({ min: 0, max: 30 })).map(([s, len]): Span => ({ start: s, end: s + len }));
   const inAny = (spans: Span[], t: number) => spans.some((s) => s.start <= t && t < s.end);
 
-  it('intersect, subtract and split agree with point membership', () => {
-    fc.assert(
+  it('intersect, subtract and split agree with point membership', async () => {
+    // fast-check 5 reports a failure by rejecting the promise fc.assert returns, so it is awaited.
+    await fc.assert(
       fc.property(fc.array(spanArb, { maxLength: 6 }), fc.array(spanArb, { maxLength: 6 }), fc.array(fc.integer({ min: 0, max: 130 }), { maxLength: 5 }), (a, b, cuts) => {
         const I = intersect(a, b);
         const D = subtract(a, b);
@@ -155,85 +153,78 @@ describe('Muhurat planner', () => {
     expect(avoided.windows.map((w) => [w.start, w.end])).toEqual([['2026-05-14T00:28:56+02:00', V.credited[0]]]);
   });
 
+  // Found by the brute-force oracle (muhurat-property.test.ts, audit TEST-5): the API accepts repeated
+  // qualities, and three entries were read as "all three", so nothing was restricted.
+  it('restricts to the named Choghadiya qualities even when they are repeated', () => {
+    const base = { startDate: '2026-01-15', days: 2, location: DELHI, timeZone: 'Asia/Kolkata' };
+    const once = findMuhurat({ ...base, criteria: { choghadiyaQualities: ['auspicious'] } });
+    const repeated = findMuhurat({ ...base, criteria: { choghadiyaQualities: ['auspicious', 'auspicious', 'auspicious'] } });
+    expect(once.windows.length).toBeGreaterThan(0);
+    expect(repeated.windows).toEqual(once.windows);
+    for (const s of repeated.windows.flatMap((w) => w.segments)) expect(s.choghadiya?.quality).toBe('auspicious');
+    const twoOfThree = findMuhurat({ ...base, criteria: { choghadiyaQualities: ['neutral', 'auspicious', 'neutral'] } });
+    expect(twoOfThree.windows.flatMap((w) => w.segments).every((s) => s.choghadiya?.quality !== 'inauspicious')).toBe(true);
+  });
+
+  // Found by the brute-force oracle (audit TEST-5): on daylight-saving days the clock window used
+  // Luxon's reading of a local time, which moves a skipped time an hour later and picks one of the
+  // two readings of a repeated time. The window now holds the instants whose local clock reads
+  // inside it.
+  describe('local clock window on daylight-saving days', () => {
+    const NEW_YORK = { location: { latitude: 40.7128, longitude: -74.006 }, timeZone: 'America/New_York' };
+    const open = { avoidPeriods: [], choghadiyaQualities: [], excludeTithis: [], preferPeriods: [], minDurationMinutes: 1 };
+    const spans = (startDate: string, window: { start: string; end: string }, place = NEW_YORK) =>
+      findMuhurat({ startDate, days: 1, ...place, criteria: { ...open, localTimeWindow: window } }).windows.map((w) => [w.start, w.end]);
+
+    it('clocks jump from 02:00 to 03:00 (New York, 2026-03-08, in the Hindu day of 03-07)', () => {
+      // Before the fix: 03:30–05:00, missing 03:00–03:30, when the clock reads 03:00–03:29.
+      expect(spans('2026-03-07', { start: '02:30', end: '05:00' })).toEqual([['2026-03-08T03:00:00-04:00', '2026-03-08T05:00:00-04:00']]);
+      // Before the fix: until 03:30, including 03:00–03:30, when the clock reads 03:00–03:29.
+      expect(spans('2026-03-07', { start: '22:00', end: '02:30' })).toEqual([['2026-03-07T22:00:00-05:00', '2026-03-08T03:00:00-04:00']]);
+      // The hour the clock skips is never inside.
+      expect(spans('2026-03-07', { start: '02:00', end: '02:45' })).toEqual([]);
+      const sydney = { location: { latitude: -33.8688, longitude: 151.2093 }, timeZone: 'Australia/Sydney' };
+      expect(spans('2026-10-03', { start: '02:15', end: '04:00' }, sydney)).toEqual([['2026-10-04T03:00:00+11:00', '2026-10-04T04:00:00+11:00']]);
+    });
+
+    it('clocks go back from 02:00 to 01:00 (New York, 2026-11-01, in the Hindu day of 10-31): the repeated hour counts twice', () => {
+      // Before the fix: only one of the two, and which one depended on the date the search ran:
+      // Luxon reads a repeated local time with the zone's UTC offset at the current moment.
+      const realNow = Settings.now;
+      try {
+        for (const today of ['2026-07-01T12:00:00Z', '2027-01-01T12:00:00Z']) {
+          Settings.now = () => Date.parse(today);
+          expect(spans('2026-10-31', { start: '01:00', end: '01:30' }), `run on ${today}`).toEqual([
+            ['2026-11-01T01:00:00-04:00', '2026-11-01T01:30:00-04:00'],
+            ['2026-11-01T01:00:00-05:00', '2026-11-01T01:30:00-05:00'],
+          ]);
+        }
+      } finally {
+        Settings.now = realNow;
+      }
+      // Before the fix: one span 00:30 EDT–01:30 EST, including 01:30–02:00 EDT, when the clock reads 01:30–01:59.
+      expect(spans('2026-10-31', { start: '00:30', end: '01:30' })).toEqual([
+        ['2026-11-01T00:30:00-04:00', '2026-11-01T01:30:00-04:00'],
+        ['2026-11-01T01:00:00-05:00', '2026-11-01T01:30:00-05:00'],
+      ]);
+    });
+
+    it('splits time where the zone changes its UTC offset', () => {
+      const from = Date.parse('2026-03-08T05:00:00Z');
+      const to = Date.parse('2026-03-09T05:00:00Z');
+      expect(utcOffsetStretches(from, to, 'America/New_York')).toEqual([
+        { start: from, end: Date.parse('2026-03-08T07:00:00Z'), offsetMs: -5 * 3_600_000 },
+        { start: Date.parse('2026-03-08T07:00:00Z'), end: to, offsetMs: -4 * 3_600_000 },
+      ]);
+      expect(utcOffsetStretches(from, to, 'Asia/Kolkata')).toEqual([{ start: from, end: to, offsetMs: 5.5 * 3_600_000 }]);
+      expect(utcOffsetStretches(to, from, 'Asia/Kolkata')).toEqual([]);
+    });
+  });
+
   it('rejects invalid input', () => {
     expect(() => findMuhurat({ startDate: '2026-01-15', days: 0, location: DELHI, timeZone: 'Asia/Kolkata' })).toThrow(RangeError);
     expect(() => findMuhurat({ startDate: '2026-01-15', days: 63, location: DELHI, timeZone: 'Asia/Kolkata' })).toThrow(RangeError);
     expect(() => findMuhurat({ startDate: '2026-01-15', days: 1, location: DELHI, timeZone: 'Asia/Kolkata', criteria: { localTimeWindow: { start: '6', end: '21:00' } } })).toThrow(RangeError);
     expect(() => findMuhurat({ startDate: '2026-01-15', days: 1, location: DELHI, timeZone: 'Asia/Kolkata', criteria: { excludeTithis: [31] } })).toThrow(RangeError);
   });
-
-  it('every window satisfies every criterion (property test against an independent Panchang)', () => {
-    const places = [
-      { location: DELHI, timeZone: 'Asia/Kolkata' },
-      { location: { latitude: 40.7128, longitude: -74.006 }, timeZone: 'America/New_York' },
-      { location: { latitude: -33.8688, longitude: 151.2093 }, timeZone: 'Australia/Sydney' },
-    ];
-    const qualities: Quality[] = ['auspicious', 'neutral', 'inauspicious'];
-    const hhmm = fc.tuple(fc.integer({ min: 0, max: 23 }), fc.constantFrom(0, 15, 30, 45)).map(([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
-    const criteriaArb = fc.record({
-      avoidPeriods: fc.subarray(['rahu-kaal', 'yamaganda', 'gulika-kaal', 'dur-muhurtam', 'abhijit-muhurta', 'brahma-muhurta'] as const).map((x) => [...x]),
-      choghadiyaQualities: fc.subarray(qualities).map((x) => [...x]),
-      localTimeWindow: fc.option(fc.record({ start: hhmm, end: hhmm }), { nil: null }),
-      excludeTithis: fc.subarray(Array.from({ length: 30 }, (_, i) => i + 1), { maxLength: 10 }).map((x) => [...x]),
-      includeNakshatras: fc.subarray([...NAKSHATRA_KEYS], { maxLength: 6 }).map((x) => [...x]),
-      excludeNakshatras: fc.subarray([...NAKSHATRA_KEYS], { maxLength: 4 }).map((x) => [...x]),
-      excludeWeekdays: fc.subarray([...VARA_KEYS], { maxLength: 2 }).map((x) => [...x]),
-      preferPeriods: fc.subarray(['abhijit-muhurta', 'vijaya-muhurta', 'brahma-muhurta'] as const).map((x) => [...x]),
-      minDurationMinutes: fc.integer({ min: 1, max: 120 }),
-    });
-    const dateArb = fc.integer({ min: 0, max: 3650 }).map((d) => new Date(Date.UTC(2020, 0, 1) + d * 86_400_000).toISOString().slice(0, 10));
-
-    fc.assert(
-      fc.property(fc.constantFrom(...places), dateArb, criteriaArb, (place, startDate, criteria) => {
-        const r = findMuhurat({ startDate, days: 2, ...place, criteria });
-        const panchangs = new Map<string, Panchang>();
-        const panchang = (date: string) => {
-          if (!panchangs.has(date)) panchangs.set(date, computePanchang({ date, location: place.location, timeZone: place.timeZone }));
-          return panchangs.get(date)!;
-        };
-        for (const w of r.windows) {
-          const p = panchang(w.date);
-          const ws = Date.parse(w.start);
-          const we = Date.parse(w.end);
-          expect(we - ws).toBeGreaterThanOrEqual(criteria.minDurationMinutes * 60_000 - 1000);
-          expect(ws).toBeGreaterThanOrEqual(Date.parse(p.sun.sunrise!) - 1000);
-          expect(we).toBeLessThanOrEqual(Date.parse(p.sun.nextSunrise!) + 1000);
-          expect(criteria.excludeWeekdays).not.toContain(w.vara);
-          // The day's periods: this date's Panchang, except Brahma Muhurta, which is the one of the day's own night.
-          // Outside the polar regions the next date begins at this day's next sunrise (the same instant) and lists it.
-          const next = panchang(addDays(w.date, 1));
-          expect(next.sun.sunrise).toBe(p.sun.nextSunrise);
-          const dayPeriods = [...p.periods.filter((x) => x.key !== 'brahma-muhurta'), ...next.periods.filter((x) => x.key === 'brahma-muhurta')];
-          const preferred = dayPeriods.filter((x) => x.note !== 'not-observed-on-wednesday' && (criteria.preferPeriods as string[]).includes(x.key));
-          for (const s of w.segments) {
-            const mid = (Date.parse(s.start) + Date.parse(s.end)) / 2;
-            const inside = preferred.filter((x) => Date.parse(x.start) <= mid && mid < Date.parse(x.end)).map((x) => x.key);
-            const credited = s.factors.filter((f) => f.kind === 'period').map((f) => f.key);
-            expect(credited.sort()).toEqual(inside.sort());
-          }
-          // Probe instants across the window, away from second-rounding at the edges.
-          for (let k = 0; k <= 8; k++) {
-            const t = ws + 1000 + ((we - ws - 2000) * k) / 8;
-            const at = <T extends { start: string; end: string }>(xs: T[]) => xs.filter((x) => Date.parse(x.start) <= t && t < Date.parse(x.end));
-            for (const x of at(dayPeriods)) expect(criteria.avoidPeriods).not.toContain(x.key);
-            if (criteria.choghadiyaQualities.length > 0 && criteria.choghadiyaQualities.length < 3) {
-              expect(criteria.choghadiyaQualities).toContain(at(p.choghadiya)[0]!.quality);
-            }
-            const tithi = at(p.tithi)[0]!;
-            expect(criteria.excludeTithis).not.toContain(tithi.number);
-            const nak = at(p.nakshatra)[0]!;
-            expect(criteria.excludeNakshatras).not.toContain(nak.key);
-            if (criteria.includeNakshatras.length) expect(criteria.includeNakshatras).toContain(nak.key);
-            if (criteria.localTimeWindow) {
-              const local = new Date(t).toLocaleTimeString('en-GB', { timeZone: place.timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
-              const { start, end } = criteria.localTimeWindow;
-              const inside = end <= start ? local >= start || local < end : local >= start && local < end;
-              expect(inside, `${local} in ${start}-${end} on ${localDateOf(t, place.timeZone)}`).toBe(true);
-            }
-          }
-        }
-      }),
-      { numRuns: 40 },
-    );
-  }, 120_000);
 });

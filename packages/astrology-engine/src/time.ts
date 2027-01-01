@@ -97,6 +97,53 @@ export function offsetMinutes(ms: number, timeZone: string): number {
   return DateTime.fromMillis(ms, { zone: timeZone }).offset;
 }
 
+/** A stretch of time [start, end) over which a zone's UTC offset stays the same. */
+export interface OffsetStretch {
+  start: number;
+  end: number;
+  offsetMs: number;
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * [from, to) cut wherever `timeZone` changes its UTC offset (daylight saving,
+ * a change of standard time), with each stretch's offset in milliseconds. The
+ * offset is probed every hour and each change is located to the millisecond
+ * by bisection. Several changes within an hour are all found, unless the
+ * offset returns to its earlier value within that hour.
+ */
+export function utcOffsetStretches(from: number, to: number, timeZone: string): OffsetStretch[] {
+  assertValidZone(timeZone);
+  if (!(to > from)) return [];
+  const offsetAt = (t: number) => Math.round(offsetMinutes(t, timeZone) * 60_000);
+  const out: OffsetStretch[] = [];
+  let start = from;
+  let offset = offsetAt(from);
+  let probe = from;
+  while (probe < to - 1) {
+    const next = Math.min(probe + HOUR_MS, to - 1);
+    if (offsetAt(next) === offset) {
+      probe = next;
+      continue;
+    }
+    // The first millisecond in (probe, next] with another offset.
+    let lo = probe;
+    let hi = next;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (offsetAt(mid) === offset) lo = mid;
+      else hi = mid;
+    }
+    out.push({ start, end: hi, offsetMs: offset });
+    start = hi;
+    offset = offsetAt(hi);
+    probe = hi;
+  }
+  out.push({ start, end: to, offsetMs: offset });
+  return out;
+}
+
 /** An instant long before any tz database transition: the zone's first (local mean time) offset applies. */
 const BEFORE_TZDB_MS = Date.UTC(1000, 0, 1);
 /** Instants by which every geographic zone has left local mean time. */

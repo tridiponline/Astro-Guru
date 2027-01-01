@@ -3,7 +3,8 @@ import { computePanchang, type Panchang, type PanchangOptions, type TimedPeriod 
 import { brahmaMuhurta, type PeriodKey } from '../panchang/periods';
 import type { ChoghadiyaKey, NakshatraKey, Quality, TithiKey, VaraKey } from '../panchang/tables';
 import type { GeoLocation } from '../riseSet';
-import { addDays, localToUtcMs, toLocalIso } from '../time';
+import { MS_PER_DAY } from '../math';
+import { addDays, toLocalIso, utcOffsetStretches } from '../time';
 import { assertValidPlaceAndDate } from '../validate';
 import { contains, intersect, normalize, splitAt, subtract, type Span } from './intervals';
 import { tithiNumbersInGroup } from './tables';
@@ -17,7 +18,7 @@ export interface MuhuratCriteria {
   avoidPeriods: PeriodKey[];
   /** Choghadiya qualities allowed; an empty list means no Choghadiya restriction. */
   choghadiyaQualities: Quality[];
-  /** Local clock window on every civil day, "HH:MM"; end ≤ start crosses midnight. null = any time. */
+  /** Local clock window, "HH:MM": the times the local clock reads from start to end; end ≤ start crosses midnight (equal: all day). null = any time. */
   localTimeWindow: { start: string; end: string } | null;
   /** Tithi numbers 1–30 to exclude. */
   excludeTithis: number[];
@@ -120,6 +121,8 @@ export interface MuhuratResult {
 export const MUHURAT_RULES = ['hindu-day', 'period-tables', 'choghadiya-table', 'abhijit-wednesday', 'exact-transitions', 'brahma-before-next-sunrise'] as const;
 export type MuhuratRuleKey = (typeof MUHURAT_RULES)[number];
 
+const CHOGHADIYA_QUALITIES: readonly Quality[] = ['auspicious', 'neutral', 'inauspicious'];
+
 export const MAX_SEARCH_DAYS = 62;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -131,17 +134,32 @@ function spansOf<T extends { start: string; end: string }>(items: T[], keep: (x:
   return items.filter(keep).map((x) => ({ start: ms(x.start), end: ms(x.end) }));
 }
 
-/** The local clock window on each civil date that overlaps [from, to). */
-function clockWindows(window: { start: string; end: string }, from: number, to: number, timeZone: string, firstDate: string): Span[] {
+/**
+ * The instants in [from, to) at which the local clock reads a time inside the
+ * window: from `start` (included) to `end` (excluded), across midnight when
+ * end ≤ start (equal: the whole day). Worked out on each stretch of constant
+ * UTC offset, where the clock is the instant plus the offset, so
+ * daylight-saving days are exact (audit TEST-5): when the clock skips the
+ * start (02:05 on a day it jumps from 02:00 to 03:00) the window begins at the
+ * jump, when it skips the end the window ends at the jump, and a clock time
+ * that occurs twice (the repeated hour) is inside the window both times.
+ */
+function clockWindows(window: { start: string; end: string }, from: number, to: number, timeZone: string): Span[] {
+  const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  const startMs = minutes(window.start) * 60_000;
+  const lengthMs = ((minutes(window.end) - minutes(window.start) + 1440) % 1440 || 1440) * 60_000;
   const out: Span[] = [];
-  // Civil dates from the day before the Hindu day through two days after cover any overlap.
-  for (let i = -1; i <= 2; i++) {
-    const d = addDays(firstDate, i);
-    const start = localToUtcMs(d, window.start, timeZone);
-    const end = window.end <= window.start ? localToUtcMs(addDays(d, 1), window.end, timeZone) : localToUtcMs(d, window.end, timeZone);
-    if (end > from && start < to) out.push({ start, end });
+  for (const piece of utcOffsetStretches(from, to, timeZone)) {
+    // Local clock days (in ms of clock time) that can reach into this piece.
+    const firstDay = Math.floor((piece.start + piece.offsetMs) / MS_PER_DAY) - 1;
+    const lastDay = Math.floor((piece.end + piece.offsetMs) / MS_PER_DAY);
+    for (let d = firstDay; d <= lastDay; d++) {
+      const start = d * MS_PER_DAY + startMs - piece.offsetMs;
+      const span = { start: Math.max(start, piece.start), end: Math.min(start + lengthMs, piece.end) };
+      if (span.end > span.start) out.push(span);
+    }
   }
-  return out;
+  return normalize(out);
 }
 
 /**
@@ -187,7 +205,9 @@ export function findMuhurat(input: MuhuratInput): MuhuratResult {
   const windows: MuhuratWindow[] = [];
   const skippedDays: MuhuratResult['skippedDays'] = [];
   let panchangMethod: Panchang['method'] | null = null;
-  const allQualities = criteria.choghadiyaQualities.length === 0 || criteria.choghadiyaQualities.length === 3;
+  // No restriction when the list is empty or names all three qualities. Counting entries is
+  // not enough: the API accepts repeats, and ['auspicious' ×3] must still restrict (audit TEST-5).
+  const allQualities = criteria.choghadiyaQualities.length === 0 || CHOGHADIYA_QUALITIES.every((q) => criteria.choghadiyaQualities.includes(q));
   const usesBrahma = criteria.preferPeriods.includes('brahma-muhurta') || criteria.avoidPeriods.includes('brahma-muhurta');
   // The next date's Panchang (needed for Brahma Muhurta) is kept for the next iteration.
   let cached: Panchang | null = null;
@@ -219,7 +239,7 @@ export function findMuhurat(input: MuhuratInput): MuhuratResult {
 
     if (!allQualities) allowed = intersect(allowed, spansOf(p.choghadiya, (c) => criteria.choghadiyaQualities.includes(c.quality)));
     allowed = subtract(allowed, spansOf(periods, (x) => criteria.avoidPeriods.includes(x.key)));
-    if (criteria.localTimeWindow) allowed = intersect(allowed, clockWindows(criteria.localTimeWindow, day.start, day.end, input.timeZone, date));
+    if (criteria.localTimeWindow) allowed = intersect(allowed, clockWindows(criteria.localTimeWindow, day.start, day.end, input.timeZone));
     if (criteria.excludeTithis.length) allowed = subtract(allowed, spansOf(p.tithi, (x) => criteria.excludeTithis.includes(x.number)));
     if (criteria.includeNakshatras.length) allowed = intersect(allowed, spansOf(p.nakshatra, (x) => criteria.includeNakshatras.includes(x.key)));
     if (criteria.excludeNakshatras.length) allowed = subtract(allowed, spansOf(p.nakshatra, (x) => criteria.excludeNakshatras.includes(x.key)));
