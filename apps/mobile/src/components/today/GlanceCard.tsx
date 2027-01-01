@@ -150,7 +150,12 @@ export function GlanceCard({ p, nowMs, prev }: { p: Panchang; nowMs: number | nu
   return (
     <View role="region" accessibilityLabel={t('glance.title')}>
       <Card>
-        {p.warnings.length > 0 ? <Notice tone="attention">{t('ui.noSunriseWarning')}</Notice> : null}
+        {/* Polar dates: one note for each day boundary that does not exist. */}
+        {p.warnings.map((w) => (
+          <Notice key={w} tone="attention">
+            {t(`panchangWarning.${w}`)}
+          </Notice>
+        ))}
         {groups.map((group, i) => (
           <View key={i} style={{ gap: space[4] }}>
             {i > 0 ? <Divider /> : null}

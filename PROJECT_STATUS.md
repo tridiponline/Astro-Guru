@@ -29,12 +29,37 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   - Account server side: email verification, password reset, deletion with
     re-authentication, data export, a labelled development mailbox instead of
     real email, and an origin check for cookie requests (commit 3cb4184).
+  - Account server security: an independent review found 10 issues (5
+    medium, 5 low), including account takeover paths. All 10 are fixed,
+    each with a test that repeats the attack
+    (`apps/api/test/account-security.test.ts`). Highlights:
+    - Verification links no longer sign anyone in.
+    - Reset tokens stay out of the logs.
+    - A public server URL turns on production rules.
+    - The development mailbox answers this machine only.
+    - Sign-up and reset answers no longer reveal registered addresses.
+    - Account email is capped per recipient.
+    See `docs/AUDIT_PHASE2.md`.
+  - Local data safety (domain):
+    - Browser tabs no longer overwrite each other's data.
+    - A failed save is reported and retried instead of stopping all saves.
+    - "Delete all" removes backups too.
+    - Documents from newer app versions are kept, not emptied, including
+      ones this build cannot validate.
+    - An independent review of the rewrite confirmed 9 findings; all are
+      fixed with regression tests (docs/AUDIT_PHASE2.md): late tab events,
+      export/import of newer fields, profile edits keeping birth fields,
+      failed and async delete-all, sync uploads Postgres cannot store.
+    - The apps still need to show these states (after the UI merge).
   - Reminder planner (domain): weekday filters, a place per rule, Sankranti
     rules, saved-Muhurat reminders, quiet hours in the device zone, one
     reminder per vriddhi tithi, absolute-time wording and a plan summary.
+  - Reminder delivery:
+    - A reminder sync that serializes runs and plans before cancelling, used by the mobile app.
+    - The Android channel is created at launch.
+    - Calendar export with alarms, including saved Muhurats with the reasons they qualified.
+    - Not yet run on a device.
 - **In progress:**
-  - An independent security review of the account server found 10 issues
-    (5 medium, 5 low), including account takeover paths; fixes are next.
   - Calculation fixes CALC-2 to CALC-12 on review branches.
   - The navigation and UI redesign ("Quiet Sky", task 16) on web and mobile
     branches. Shared step landed with it: new colour, type-scale, elevation,
@@ -136,8 +161,8 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
    sign-in/sync UI; device verification of the mobile app (MOB-06)
 6. ~~Muhurat planner~~ (engine, web, mobile, API)
 7. ~~Kundli~~ (engine, web, mobile; no API endpoint, so birth details stay on the device)
-8. ~~AI companion~~ (package, API, web, mobile); next: evaluate real replies
-   once API credentials are available (AI-02)
+8. ~~AI companion~~ (package, API, web, mobile); evaluation harness done
+   (docs/AI_EVAL.md); next: a real-model run once spending is authorized (AI-02)
 9. ~~End-to-end and visual QA~~ (live API round trips, visual baselines);
    next: CI (QA-03) and on-device runs of the mobile app (MOB-06)
 
@@ -167,7 +192,9 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
   storage and notifications. Android 12+ exact alarms are not requested.
 - AI companion:
   - No live model call has run: this environment has no Anthropic
-    credentials. The request shape is tested with a stub client. To try it,
+    credentials, and spending was not authorized. The evaluation harness
+    (docs/AI_EVAL.md) is ready for that run and refuses to spend without an
+    explicit `--max-usd` ceiling. The request shape is tested with a stub client. To try it,
     run the API with `COMPANION_PROVIDER=anthropic` and `ant auth login` (or
     `ANTHROPIC_API_KEY`) on the server.
   - The default model, `claude-opus-5-6`, needs 30-day data retention on the

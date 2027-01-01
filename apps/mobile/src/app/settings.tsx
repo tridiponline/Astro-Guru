@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'expo-router';
 import { Alert, Linking, Share, StyleSheet, View } from 'react-native';
-import { appDataOf, exportAppData, type NotificationRule } from '@astro-guru/domain';
+import { type NotificationRule } from '@astro-guru/domain';
 import { LOCALE_NAMES, SUPPORTED_LOCALES } from '@astro-guru/i18n';
 import { SwitchRow, TimeField } from '@/components/fields';
 import { PlacePicker } from '@/components/PlacePicker';
@@ -98,11 +98,10 @@ function Reminders() {
 function DataSection() {
   const t = useT();
   const actions = useActions();
-  const state = useAppStore((s) => s);
   const [status, setStatus] = useState('');
 
   function onShare() {
-    const json = exportAppData(appDataOf(state));
+    const json = actions.exportData();
     void Share.share({ title: t('ui.exportData'), message: json });
   }
 
@@ -113,7 +112,10 @@ function DataSection() {
         text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
-          void actions.resetAll().then(() => setStatus(t('ui.deleted')));
+          actions.resetAll().then(
+            () => setStatus(t('ui.deleted')),
+            () => setStatus(t('ui.deleteFailed')),
+          );
         },
       },
     ]);

@@ -39,14 +39,20 @@ export const PlaceSchema = z.object({
   geonameId: z.number().int().positive().optional(),
 });
 export type Place = z.infer<typeof PlaceSchema>;
+/**
+ * A place inside the stored app document. Unlike `PlaceSchema` (used for
+ * request input, where unknown keys are dropped) it keeps fields a newer app
+ * version added; see "Compatibility" above `AppDataSchema`.
+ */
+export const StoredPlaceSchema = PlaceSchema.loose();
 
 export const BirthDetailsSchema = z
-  .object({
+  .looseObject({
     date: CivilDateSchema.refine((d) => d >= '1800-01-01' && d <= '2100-12-31', 'Birth dates from 1800 to 2100 are supported'),
     /** Local clock time at the birth place; null when unknown. */
     time: z.string().regex(HHMM_OPT_SS, 'Expected HH:MM or HH:MM:SS').nullable(),
     timeAccuracy: z.enum(['exact', 'approximate', 'unknown']),
-    place: PlaceSchema,
+    place: StoredPlaceSchema,
   })
   .refine((b) => (b.time === null) === (b.timeAccuracy === 'unknown'), {
     message: 'Time must be empty exactly when accuracy is "unknown"',
@@ -54,7 +60,7 @@ export const BirthDetailsSchema = z
   });
 export type BirthDetails = z.infer<typeof BirthDetailsSchema>;
 
-export const ProfileSchema = z.object({
+export const ProfileSchema = z.looseObject({
   id: z.string().min(1).max(64),
   name: z.string().trim().min(1).max(80),
   relation: z.enum(['self', 'family', 'friend', 'other']),
@@ -67,17 +73,17 @@ export type Profile = z.infer<typeof ProfileSchema>;
 export const LANGUAGES = ['en', 'hi'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
-export const PreferencesSchema = z.object({
+export const PreferencesSchema = z.looseObject({
   language: z.enum(LANGUAGES),
   /** Default place for the daily Panchang. */
-  place: PlaceSchema.nullable(),
+  place: StoredPlaceSchema.nullable(),
   lunarMonthSystem: z.enum(['amanta', 'purnimanta']),
   riseSet: z.enum(['upper-limb-refracted', 'center-unrefracted']),
   nodeType: z.enum(['mean', 'true']),
   timeFormat: z.enum(['12h', '24h']),
   theme: z.enum(['system', 'light', 'dark']),
   /** Notifications that would fire inside this local window are skipped. */
-  quietHours: z.object({ start: TimeOfDaySchema, end: TimeOfDaySchema }).nullable(),
+  quietHours: z.looseObject({ start: TimeOfDaySchema, end: TimeOfDaySchema }).nullable(),
   /** Kundli drawing style. Added after version 1 shipped, so it has a default. */
   chartStyle: z.enum(['north', 'south']).default('north'),
   /**
@@ -126,19 +132,19 @@ const RuleBase = {
    * A fixed place for this rule, e.g. the home city while travelling. Absent:
    * the default place in preferences, which follows the place being viewed.
    */
-  place: PlaceSchema.optional(),
+  place: StoredPlaceSchema.optional(),
   /** Fire even inside quiet hours (e.g. Brahma Muhurta for early risers). */
   ignoreQuietHours: z.boolean().optional(),
 };
 
 export const NotificationRuleSchema = z.discriminatedUnion('kind', [
-  z.object({
+  z.looseObject({
     ...RuleBase,
     kind: z.literal('period'),
     period: z.enum(NOTIFIABLE_PERIODS),
     minutesBefore: z.number().int().min(0).max(180),
   }),
-  z.object({
+  z.looseObject({
     ...RuleBase,
     kind: z.literal('tithi'),
     tithi: z.enum(TITHI_KEYS),
@@ -146,13 +152,13 @@ export const NotificationRuleSchema = z.discriminatedUnion('kind', [
     daysBefore: z.union([z.literal(0), z.literal(1)]),
     at: TimeOfDaySchema,
   }),
-  z.object({
+  z.looseObject({
     ...RuleBase,
     kind: z.literal('sun'),
     event: z.enum(['sunrise', 'sunset']),
     minutesBefore: z.number().int().min(0).max(180),
   }),
-  z.object({
+  z.looseObject({
     ...RuleBase,
     kind: z.literal('daily-summary'),
     at: TimeOfDaySchema,
@@ -163,7 +169,7 @@ export const NotificationRuleSchema = z.discriminatedUnion('kind', [
    * absent means all twelve. The reminder fires at `at` on the civil date of
    * the ingress, or the day before.
    */
-  z.object({
+  z.looseObject({
     ...RuleBase,
     kind: z.literal('sankranti'),
     signs: z
@@ -184,7 +190,7 @@ export type NotificationRule = z.infer<typeof NotificationRuleSchema>;
  * the engine change; `facts` keeps what made it qualify.
  */
 export const SavedMuhuratSchema = z
-  .object({
+  .looseObject({
     id: z.string().min(1).max(64),
     /** The person's label for the occasion, e.g. "Griha pravesh". */
     title: z.string().trim().min(1).max(80),
@@ -192,8 +198,8 @@ export const SavedMuhuratSchema = z
     end: z.iso.datetime({ offset: true }),
     /** Hindu (sunrise-based) day the window belongs to. */
     date: CivilDateSchema,
-    place: PlaceSchema,
-    facts: z.object({
+    place: StoredPlaceSchema,
+    facts: z.looseObject({
       vara: z.enum(VARA_KEYS),
       tithis: z.array(z.enum(TITHI_KEYS)).max(4),
       nakshatras: z.array(z.enum(NAKSHATRA_KEYS)).max(4),
@@ -209,11 +215,39 @@ export const SavedMuhuratSchema = z
   .refine((m) => Date.parse(m.end) > Date.parse(m.start), { message: 'End must be after start', path: ['end'] });
 export type SavedMuhurat = z.infer<typeof SavedMuhuratSchema>;
 
+/** The document format this build writes. Raise it with a migration in storage.ts. */
 export const APP_DATA_VERSION = 1 as const;
 
+/**
+ * Compatibility of the stored app document across app versions. The web app
+ * updates before the mobile apps, a synced copy is written by whichever
+ * device saved last, and an export can be imported into an older build.
+ *
+ * - `schemaVersion` is the format of the build that last wrote the document.
+ *   Older documents are upgraded by the migrations in storage.ts.
+ * - Every stored object is loose: a field this build does not know is kept
+ *   and written back unchanged, so an older build never deletes what a newer
+ *   one added. Unknown top-level fields are kept beside the data (see
+ *   `parseAppDocument`).
+ * - `minReaderVersion` (absent: 1) is the oldest build that may read and
+ *   write the document. A newer build raises it when older builds would
+ *   misread, reject or damage the document: a field whose meaning changed, a
+ *   removed or renamed field, a new value in an existing enum, a new rule
+ *   kind, or any relaxed rule (a longer maximum, a wider range or format, a
+ *   field that becomes optional or nullable). Adding an optional field, or a
+ *   top-level field with a default, does not raise it.
+ * - A build opens a document only when `minReaderVersion <= APP_DATA_VERSION`.
+ *   Otherwise the document is "too new": the app says so, asks for an update
+ *   and never overwrites it. A document with a higher `schemaVersion` that
+ *   fails this build's validation is also treated as too new, in case its
+ *   writer forgot to raise `minReaderVersion`.
+ * - A build that writes a document from a newer build keeps its
+ *   `schemaVersion` and `minReaderVersion`.
+ */
 export const AppDataSchema = z
   .object({
-    schemaVersion: z.literal(APP_DATA_VERSION),
+    schemaVersion: z.number().int().min(1),
+    minReaderVersion: z.number().int().min(1).optional(),
     profiles: z.array(ProfileSchema).max(50),
     activeProfileId: z.string().nullable(),
     preferences: PreferencesSchema,
@@ -224,6 +258,14 @@ export const AppDataSchema = z
   .refine((d) => d.activeProfileId === null || d.profiles.some((p) => p.id === d.activeProfileId), {
     message: 'Active profile must exist',
     path: ['activeProfileId'],
+  })
+  .refine((d) => (d.minReaderVersion ?? 1) <= d.schemaVersion, {
+    message: 'minReaderVersion must not exceed schemaVersion',
+    path: ['minReaderVersion'],
+  })
+  .refine((d) => (d.minReaderVersion ?? 1) <= APP_DATA_VERSION, {
+    message: 'Saved by a newer version of Astro Guru',
+    path: ['minReaderVersion'],
   });
 export type AppData = z.infer<typeof AppDataSchema>;
 

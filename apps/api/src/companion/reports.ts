@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { desc, eq, lt } from 'drizzle-orm';
+import { asc, desc, eq, lt } from 'drizzle-orm';
 import type { CompanionReport } from '@astro-guru/ai';
 import type { Database } from '../db/client';
 import { companionReport } from '../db/schema';
@@ -19,6 +19,8 @@ export interface StoredReport extends Omit<CompanionReport, 'signature'> {
 export interface ReportStore {
   add(subject: string, report: CompanionReport, at: Date): Promise<string>;
   list(limit: number): Promise<StoredReport[]>;
+  /** One person's reports, oldest first (for their data export). */
+  listBySubject(subject: string): Promise<StoredReport[]>;
   remove(id: string): Promise<boolean>;
   forget(subject: string): Promise<void>;
   prune(before: Date): Promise<void>;
@@ -35,6 +37,9 @@ export function memoryReportStore(): ReportStore {
     async list(limit) {
       return [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
     },
+    async listBySubject(subject) {
+      return rows.filter((r) => r.subject === subject).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    },
     async remove(id) {
       const i = rows.findIndex((r) => r.id === id);
       if (i >= 0) rows.splice(i, 1);
@@ -49,6 +54,20 @@ export function memoryReportStore(): ReportStore {
   };
 }
 
+function toStored(r: typeof companionReport.$inferSelect): StoredReport {
+  return {
+    id: r.id,
+    subject: r.subject,
+    reason: r.reason as StoredReport['reason'],
+    note: r.note,
+    question: r.question,
+    reply: r.reply,
+    model: r.model,
+    locale: r.locale as StoredReport['locale'],
+    createdAt: r.createdAt.toISOString(),
+  };
+}
+
 export function databaseReportStore(db: Database): ReportStore {
   const t = companionReport;
   return {
@@ -58,18 +77,10 @@ export function databaseReportStore(db: Database): ReportStore {
       return id;
     },
     async list(limit) {
-      const rows = await db.select().from(t).orderBy(desc(t.createdAt)).limit(limit);
-      return rows.map((r) => ({
-        id: r.id,
-        subject: r.subject,
-        reason: r.reason as StoredReport['reason'],
-        note: r.note,
-        question: r.question,
-        reply: r.reply,
-        model: r.model,
-        locale: r.locale as StoredReport['locale'],
-        createdAt: r.createdAt.toISOString(),
-      }));
+      return (await db.select().from(t).orderBy(desc(t.createdAt)).limit(limit)).map(toStored);
+    },
+    async listBySubject(subject) {
+      return (await db.select().from(t).where(eq(t.subject, subject)).orderBy(asc(t.createdAt))).map(toStored);
     },
     async remove(id) {
       return (await db.delete(t).where(eq(t.id, id)).returning()).length > 0;

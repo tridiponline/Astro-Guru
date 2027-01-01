@@ -434,7 +434,7 @@ export function planRemindersForData(data: AppData, opts: ReminderOptions): Remi
   };
   for (const r of enabled) {
     const place = r.place ?? prefs.place;
-    if (place) need(place, 'daysBefore' in r ? r.daysBefore : 0);
+    if (place) need(place, r.kind === 'tithi' || r.kind === 'sankranti' ? r.daysBefore : 0);
   }
 
   const computed = new Map<string, Panchang[]>();

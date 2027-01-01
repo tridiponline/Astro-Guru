@@ -1,4 +1,4 @@
-import { expect, seed, test, STORAGE_KEY } from './fixtures';
+import { expect, expectNoAxeViolations, seed, test, STORAGE_KEY, TROMSO } from './fixtures';
 
 test('first visit: choose a place by its former name, then see today @mobile', async ({ page, consoleErrors }) => {
   void consoleErrors;
@@ -49,3 +49,27 @@ for (const bad of ['2026-13-45', '2026-02-30', '1850-01-01', 'yesterday']) {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Thursday, 15 January 2026');
   });
 }
+
+// Audit CALC-2: on a polar transition day each missing day boundary is
+// explained, and only the periods that need it are left out.
+test('a polar transition day explains what is missing and keeps the periods that exist', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page, { place: TROMSO });
+  const main = page.getByRole('main');
+
+  // Last sunrise before the polar night: daytime periods, no night.
+  await page.goto('/?date=2026-11-27');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Friday, 27 November 2026');
+  await expect(main.getByRole('note')).toHaveText(/^The Sun sets but does not rise again for more than a day \(the polar night begins\)/);
+  await expect(main.getByRole('row', { name: /Rahu Kaal/ })).toBeVisible();
+  await expect(main.getByRole('row', { name: /Nishita Muhurta/ })).toHaveCount(0);
+  await expect(main.getByRole('table', { name: 'Day' })).toBeVisible();
+  await expect(main.getByRole('table', { name: 'Night' })).toHaveCount(0);
+  await expectNoAxeViolations(page);
+
+  // The midnight sun begins: no sunset after the sunrise, so only the Brahma Muhurta before it.
+  await page.goto('/?date=2026-05-18');
+  await expect(main.getByRole('note')).toHaveText(/^The Sun rises but does not set again for more than a day \(the midnight sun begins\)/);
+  await expect(main.getByRole('row', { name: /Brahma Muhurta/ })).toBeVisible();
+  await expect(main.getByRole('row', { name: /Rahu Kaal/ })).toHaveCount(0);
+});

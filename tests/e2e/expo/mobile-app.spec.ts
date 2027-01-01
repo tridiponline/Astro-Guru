@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { ASHA, expect, expectNoAxeViolations, seed, test } from '../fixtures';
+import { ASHA, expect, expectNoAxeViolations, seed, test, TROMSO } from '../fixtures';
 
 const openTab = (page: Page, name: RegExp) => page.getByRole('tab', { name }).or(page.getByRole('link', { name })).first().click();
 
@@ -233,4 +233,20 @@ test('List rows are links to the screens they name', async ({ page, consoleError
   await page.getByRole('link', { name: 'Ask the companion about this day' }).click();
   await expect(page).toHaveURL(/\/companion\?date=2026-01-14$/);
   await expect(page.getByRole('tab', { name: /Companion/ })).toHaveAttribute('aria-selected', 'true');
+});
+
+// Audit CALC-2: the mobile Today screen names each missing day boundary.
+test('Today on a polar transition day explains what is missing', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page, { place: TROMSO });
+  await page.goto('/?date=2026-11-27');
+  await expect(page.getByText('Friday, 27 November 2026')).toBeVisible();
+  await expect(page.getByText(/^The Sun sets but does not rise again for more than a day \(the polar night begins\)/)).toBeVisible();
+  // Rahu Kaal is listed twice: in the glance's key times and in the periods list.
+  await expect(page.getByRole('region', { name: 'At a glance' }).getByText('Rahu Kaal', { exact: true })).toBeVisible();
+  await expect(page.getByText('Rahu Kaal', { exact: true })).toHaveCount(2);
+  // Only daytime Choghadiya exist, so the part is a heading instead of a Day/Night switch.
+  await expect(page.getByRole('heading', { name: 'Day', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Night', exact: true })).toHaveCount(0);
+  await expectNoAxeViolations(page);
 });

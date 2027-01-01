@@ -10,7 +10,7 @@ import { databaseUsageStore } from './companion/usage-store';
 import type { DatabaseHandle } from './db/client';
 import { companionUsage, verification } from './db/schema';
 import type { Env } from './env';
-import { devMailbox, noMailer, smtpMailer, type Mailer } from './mail';
+import { devMailbox, noMailer, smtpMailer, type Mailer, type RecipientLimits } from './mail';
 import { accountRoutes, devMailboxRoutes } from './routes/account';
 import { adminRoutes } from './routes/admin';
 import { companionKeys } from './routes/companion';
@@ -23,10 +23,21 @@ export interface ServerDeps {
   /** Overrides the provider chosen by COMPANION_PROVIDER (tests pass a fake). */
   companionProvider?: CompanionProvider | null;
   peerAddress?: AppOptions['peerAddress'];
+  /**
+   * Minimum response time for sign-up, reset and verification requests, so
+   * their timing says nothing about whether an address has an account.
+   * Default: 400 ms with production rules, else 0.
+   */
+  authResponseFloorMs?: number;
+  /** Caps on account email per recipient (tests lower them). */
+  mailLimits?: RecipientLimits;
 }
 
+/** Auth endpoints whose work differs for known and unknown addresses. */
+const FLOORED_AUTH_PATHS = new Set(['/api/auth/sign-up/email', '/api/auth/request-password-reset', '/api/auth/send-verification-email']);
+
 export function mailerFromEnv(env: Env): Mailer {
-  if (env.MAIL_TRANSPORT === 'smtp') return smtpMailer({ url: env.SMTP_URL!, from: env.MAIL_FROM! });
+  if (env.MAIL_TRANSPORT === 'smtp') return smtpMailer({ url: env.SMTP_URL!, from: env.MAIL_FROM!, requireTLS: env.SMTP_REQUIRE_TLS });
   if (env.MAIL_TRANSPORT === 'dev-mailbox') return devMailbox();
   return noMailer;
 }
@@ -58,6 +69,17 @@ export function buildServer(env: Env, deps: ServerDeps) {
   const reportStore = databaseReportStore(db);
   const companionRefs = companionKeys(env.BETTER_AUTH_SECRET);
 
+  // Mail deliveries run in the background; tests (and shutdown) can wait for them.
+  const pending = new Set<Promise<unknown>>();
+  const background = (task: Promise<unknown>) => {
+    pending.add(task);
+    void task.finally(() => pending.delete(task));
+  };
+  const settled = async () => {
+    while (pending.size) await Promise.allSettled([...pending]);
+  };
+  const floorMs = deps.authResponseFloorMs ?? (env.production ? 400 : 0);
+
   // Data about an account kept outside the user table's cascade.
   const onUserDeleted = async (userId: string) => {
     await usageStore.forget(`user:${userId}`);
@@ -74,6 +96,10 @@ export function buildServer(env: Env, deps: ServerDeps) {
     requireEmailVerification: env.AUTH_REQUIRE_EMAIL_VERIFICATION,
     appUrl: env.APP_URL,
     onUserDeleted,
+    rateLimit: env.production,
+    mailLimits: deps.mailLimits,
+    background,
+    resetRedirectOrigins: [...env.corsOrigins, env.APP_URL],
   });
 
   const model = env.COMPANION_MODEL ?? DEFAULT_COMPANION_MODEL;
@@ -119,7 +145,15 @@ export function buildServer(env: Env, deps: ServerDeps) {
       timeoutMs: env.COMPANION_TIMEOUT_MS,
     },
     extraRoutes: (a) => {
-      a.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(withVerifiedClientAddress(c.req.raw, c.get('clientAddress'))));
+      a.on(['GET', 'POST'], '/api/auth/*', async (c) => {
+        const started = Date.now();
+        const res = await auth.handler(withVerifiedClientAddress(c.req.raw, c.get('clientAddress')));
+        if (floorMs > 0 && c.req.method === 'POST' && FLOORED_AUTH_PATHS.has(new URL(c.req.url).pathname)) {
+          const wait = floorMs - (Date.now() - started);
+          if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        }
+        return res;
+      });
       a.route('/v1/account', accountRoutes({ mailer, requireEmailVerification: env.AUTH_REQUIRE_EMAIL_VERIFICATION }));
       if (mailer.transport === 'dev-mailbox' && 'list' in mailer) a.route('/v1/dev/mailbox', devMailboxRoutes(mailer as ReturnType<typeof devMailbox>));
       a.route(
@@ -132,6 +166,8 @@ export function buildServer(env: Env, deps: ServerDeps) {
               inputTokens: Number(u.inputTokens),
               outputTokens: Number(u.outputTokens),
             })),
+            // Replies the person reported, with their question and note (deleted with the account).
+            companionReports: (await reportStore.listBySubject(companionRefs.ref(`user:${userId}`))).map(({ subject: _s, ...r }) => r),
           }),
         }),
       );
@@ -146,5 +182,5 @@ export function buildServer(env: Env, deps: ServerDeps) {
     await reportStore.prune(cutoff);
   };
 
-  return { app, auth, mailer, guard, provider, prune, trustedProxies };
+  return { app, auth, mailer, guard, provider, prune, trustedProxies, settled };
 }

@@ -60,7 +60,7 @@ describe('account client', () => {
     const doc = defaultAppData();
     const fetch = vi.fn(async () => reply(409, { error: 'conflict', message: 'changed', data: doc, revision: 4 }));
     const client = createAccountClient({ baseUrl: 'https://api.test', auth: { kind: 'cookie' }, fetch });
-    expect(await client.putSyncData(doc, 3)).toEqual({ ok: false, conflict: { data: doc, revision: 4 } });
+    expect(await client.putSyncData(doc, 3)).toEqual({ ok: false, conflict: { document: { ok: true, data: doc, extras: {}, migrated: false }, revision: 4 } });
     expect(new Headers((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].headers).get('if-match')).toBe('"3"');
   });
 

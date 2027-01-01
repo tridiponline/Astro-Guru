@@ -16,11 +16,23 @@ export const VARANASI = {
   geonameId: 1253405,
 };
 
+/** A place typed in by hand (not in the catalog): 69.65° N, with polar night and midnight sun. */
+export const TROMSO = {
+  name: 'Tromsø',
+  region: 'Troms',
+  countryCode: 'NO',
+  latitude: 69.6492,
+  longitude: 18.9553,
+  timeZone: 'Europe/Oslo',
+};
+
+type SeedPlace = Omit<typeof VARANASI, 'geonameId'> & { geonameId?: number };
+
 type Prefs = Partial<{
   language: 'en' | 'hi';
   theme: 'system' | 'light' | 'dark';
   timeFormat: '12h' | '24h';
-  place: typeof VARANASI | null;
+  place: SeedPlace | null;
   chartStyle: 'north' | 'south';
   companionConsent: number | null;
 }>;

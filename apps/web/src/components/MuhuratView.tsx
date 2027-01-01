@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
   localDateOf,
+  MUHURAT_SKIP_REASONS,
   NAKSHATRA_KEYS,
   PREFERRABLE_PERIODS,
   rankWindows,
@@ -277,7 +278,10 @@ function MuhuratResults({ run, place }: { run: Run; place: Place }) {
   const [shown, setShown] = useState(PAGE);
   const { result } = run;
   const ordered = order === 'score' ? rankWindows(result.windows) : result.windows;
-  const noSunrise = result.skippedDays.filter((d) => d.reason === 'no-sunrise').map((d) => d.date);
+  // Polar days that could not be searched, one notice per reason (excluded weekdays are the person's own choice).
+  const skipped = MUHURAT_SKIP_REASONS.filter((r) => r !== 'weekday-excluded')
+    .map((reason) => ({ reason, dates: result.skippedDays.filter((d) => d.reason === reason).map((d) => d.date) }))
+    .filter((s) => s.dates.length > 0);
   const method = result.method.panchang;
 
   return (
@@ -297,16 +301,16 @@ function MuhuratResults({ run, place }: { run: Run; place: Place }) {
         )}
       </div>
       <p className="muted">{t('muhurat.scoreHelp')}</p>
-      {noSunrise.length > 0 && (
-        <p className="notice">
-          {t('muhurat.noSunrise', {
+      {skipped.map(({ reason, dates }) => (
+        <p key={reason} className="notice">
+          {t(`muhurat.skipped.${reason}`, {
             dates:
-              noSunrise.length <= 3
-                ? noSunrise.map((d) => formatDate(d, 'medium')).join(', ')
-                : t('common.range', { start: formatDate(noSunrise[0]!, 'medium'), end: formatDate(noSunrise.at(-1)!, 'medium') }),
+              dates.length <= 3
+                ? dates.map((d) => formatDate(d, 'medium')).join(', ')
+                : t('common.range', { start: formatDate(dates[0]!, 'medium'), end: formatDate(dates.at(-1)!, 'medium') }),
           })}
         </p>
-      )}
+      ))}
       {result.windows.length === 0 ? (
         <p className="notice">{t('muhurat.noResults')}</p>
       ) : (

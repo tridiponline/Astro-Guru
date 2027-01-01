@@ -69,17 +69,17 @@ function Limb({ term, children, wide }: { term: string; children: ReactNode; wid
 }
 
 /** Weekday across the top, then Tithi, Nakshatra, Yoga and Karana (two columns on tablets). */
-export function LimbGrid({ p, inDay }: { p: Panchang; inDay: <T extends { start: string; end: string }>(list: T[]) => T[] }) {
+export function LimbGrid({ p }: { p: Panchang }) {
   const t = useT();
   const c = useColors();
   const fmt = useTimeFormatter(p.timeZone, p.date);
   const { width } = useWindowDimensions();
   const twoColumns = width >= 700;
   const limbs = [
-    { term: 'term.tithi', spans: inDay(p.tithi), ns: 'tithi', extra: (s: LimbSpan<string>) => `(${t(`paksha.${(s as Panchang['tithi'][number]).paksha}`)})` },
-    { term: 'term.nakshatra', spans: inDay(p.nakshatra), ns: 'nakshatra' },
-    { term: 'term.yoga', spans: inDay(p.yoga), ns: 'yoga' },
-    { term: 'term.karana', spans: inDay(p.karana), ns: 'karana' },
+    { term: 'term.tithi', spans: p.tithi, ns: 'tithi', extra: (s: LimbSpan<string>) => `(${t(`paksha.${(s as Panchang['tithi'][number]).paksha}`)})` },
+    { term: 'term.nakshatra', spans: p.nakshatra, ns: 'nakshatra' },
+    { term: 'term.yoga', spans: p.yoga, ns: 'yoga' },
+    { term: 'term.karana', spans: p.karana, ns: 'karana' },
   ];
   return (
     <Card padding="flush">

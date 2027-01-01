@@ -101,9 +101,24 @@ describe('accounts and opt-in sync', () => {
 
   it('rejects invalid documents', async () => {
     const { bearer } = await signUp();
-    const res = await put(bearer, { ...defaultAppData(), schemaVersion: 99 });
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
+    for (const bad of [{ ...defaultAppData(), profiles: 'x' }, { ...defaultAppData(), schemaVersion: 0 }, [1, 2]]) {
+      const res = await put(bearer, bad);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps what a newer app added, and refuses a document that needs a newer server (audit ARCH-02)', async () => {
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const newer = { ...doc, schemaVersion: 2, futureTopLevel: [1], preferences: { ...doc.preferences, futurePref: 'x' } };
+    expect((await put(bearer, newer)).status).toBe(200);
+    const got = (await (await app.request(`${BASE}/v1/me/data`, { headers: bearer })).json()) as { data: Record<string, unknown> };
+    expect(got.data).toMatchObject({ schemaVersion: 2, futureTopLevel: [1], preferences: { futurePref: 'x' } });
+
+    const tooNew = await put(bearer, { ...doc, schemaVersion: 99, minReaderVersion: 99, profiles: 'new shape' }, '1');
+    expect(tooNew.status).toBe(422);
+    expect(await tooNew.json()).toMatchObject({ error: 'document_too_new' });
   });
 
   it('rejects text Postgres cannot store, without logging the document', async () => {
@@ -115,6 +130,46 @@ describe('accounts and opt-in sync', () => {
     expect(await res.json()).toMatchObject({ message: 'Text must not contain NUL characters' });
     expect(JSON.stringify(log.mock.calls)).not.toContain('Bad');
     log.mockRestore();
+  });
+
+  it('rejects lone surrogates and deep nesting with a fixed message, in known and unknown fields (data-layer review)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const profile = { id: 'p1', relation: 'self', birth: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+    const deep = (n: number) => {
+      let v: unknown = 'leaf';
+      for (let i = 0; i < n; i++) v = { v };
+      return v;
+    };
+    const cases: Array<[unknown, string]> = [
+      [{ ...doc, profiles: [{ ...profile, name: 'Bad\uD800Name' }] }, 'Text must be valid Unicode'],
+      [{ ...doc, preferences: { ...doc.preferences, futurePref: 'x\uDC00' } }, 'Text must be valid Unicode'],
+      [{ ...doc, ['key\uD800']: 1 }, 'Text must be valid Unicode'],
+      [{ ...doc, future: deep(40) }, 'The document is nested more than 32 levels deep'],
+    ];
+    for (const [body, message] of cases) {
+      const res = await put(bearer, body);
+      expect([res.status, await res.json()]).toEqual([400, expect.objectContaining({ message })]);
+    }
+    // 20,000 levels: too deep for JSON.stringify, so the body is written by hand.
+    const n = 20_000;
+    const raw = `${JSON.stringify(doc).slice(0, -1)},"future":${'{"v":'.repeat(n)}"leaf"${'}'.repeat(n)}}`;
+    const res = await app.request(`${BASE}/v1/me/data`, { method: 'PUT', headers: { 'content-type': 'application/json', ...bearer }, body: raw });
+    expect([res.status, await res.json()]).toEqual([400, expect.objectContaining({ message: 'The document is nested more than 32 levels deep' })]);
+    expect(log).not.toHaveBeenCalled();
+    // A backslash followed by "u0000" is ordinary text.
+    expect((await put(bearer, { ...doc, profiles: [{ ...profile, name: 'C:\\u0000' }], activeProfileId: null })).status).toBe(200);
+    log.mockRestore();
+  });
+
+  it('answers 422 for a newer document that fails this server’s validation, instead of calling it invalid', async () => {
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const profile = { id: 'p1', name: 'N'.repeat(90), relation: 'self', birth: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+    const res = await put(bearer, { ...doc, schemaVersion: 2, profiles: [profile], activeProfileId: 'p1' });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ error: 'document_too_new' });
   });
 
   it('keeps users isolated', async () => {
@@ -163,7 +218,9 @@ describe('environment', () => {
   it('production refuses plain-HTTP or localhost defaults and requires real email (audit SEC-11, SEC-06)', () => {
     expect(() => loadEnv({ ...PROD, BETTER_AUTH_URL: undefined })).toThrow(/https/);
     expect(() => loadEnv({ ...PROD, BETTER_AUTH_URL: 'http://api.example.org' })).toThrow(/https/);
-    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: undefined })).toThrow(/CORS_ORIGINS must be set/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: undefined })).toThrow(/CORS_ORIGINS must list the web app/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: '' })).toThrow(/CORS_ORIGINS must list the web app/);
+    expect(() => loadEnv({ ...PROD, CORS_ORIGINS: ' , ' })).toThrow(/CORS_ORIGINS must list the web app/);
     expect(() => loadEnv({ ...PROD, CORS_ORIGINS: 'https://app.example.org,http://localhost:3000' })).toThrow(/localhost/);
     expect(() => loadEnv({ ...PROD, CORS_ORIGINS: 'https://localhost' })).toThrow(/localhost/);
     expect(() => loadEnv({ ...PROD, APP_URL: 'http://app.example.org' })).toThrow(/APP_URL/);
@@ -172,6 +229,28 @@ describe('environment', () => {
     expect(() => loadEnv({ ...PROD, SMTP_URL: undefined })).toThrow(/SMTP_URL/);
     expect(() => loadEnv({ ...PROD, AUTH_REQUIRE_EMAIL_VERIFICATION: 'false' })).toThrow(/cannot be turned off/);
     expect(loadEnv(PROD).trustedOrigins).toEqual(['https://app.example.org', 'astroguru://']);
+  });
+
+  it('a public BETTER_AUTH_URL means production rules even without NODE_ENV (security review, finding 3)', () => {
+    const { NODE_ENV: _n, ...deployed } = PROD;
+    expect(loadEnv(deployed)).toMatchObject({ production: true, MAIL_TRANSPORT: 'smtp', COMPANION_REQUIRE_VERIFIED_EMAIL: true });
+    expect(() => loadEnv({ ...deployed, MAIL_TRANSPORT: 'dev-mailbox' })).toThrow(/public address.*development mailbox must never be reachable/);
+    expect(() => loadEnv({ ...deployed, DATABASE_URL: undefined })).toThrow(/DATABASE_URL is required when BETTER_AUTH_URL is a public address/);
+    expect(() => loadEnv({ BETTER_AUTH_URL: 'https://api.example.org', BETTER_AUTH_SECRET: 'y'.repeat(32) })).toThrow(/public address/);
+    // A development server on this machine or the local network (a phone on the same Wi-Fi) keeps development rules.
+    for (const url of ['http://localhost:8787', 'http://127.0.0.1:8787', 'http://192.168.1.20:8787', 'http://10.0.2.2:8787', 'http://172.20.0.5:8787', 'http://devbox.local:8787']) {
+      expect(loadEnv({ BETTER_AUTH_URL: url, BETTER_AUTH_SECRET: 'y'.repeat(32) })).toMatchObject({ production: false, MAIL_TRANSPORT: 'dev-mailbox' });
+    }
+    for (const url of ['http://172.32.0.5:8787', 'http://8.8.8.8', 'http://api.example.org']) {
+      expect(() => loadEnv({ BETTER_AUTH_URL: url, BETTER_AUTH_SECRET: 'y'.repeat(32) })).toThrow(/public address/);
+    }
+  });
+
+  it('production SMTP must be encrypted: smtp:// has to upgrade with STARTTLS (security review, finding 9)', () => {
+    expect(loadEnv(PROD).SMTP_REQUIRE_TLS).toBe(false); // smtps:// is TLS from the start
+    expect(loadEnv({ ...PROD, SMTP_URL: 'smtp://user:pass@smtp.example.org:587' }).SMTP_REQUIRE_TLS).toBe(true);
+    const dev = { BETTER_AUTH_SECRET: 'y'.repeat(32), MAIL_TRANSPORT: 'smtp', SMTP_URL: 'smtp://localhost:1025', MAIL_FROM: 'dev <dev@localhost>' };
+    expect(loadEnv(dev).SMTP_REQUIRE_TLS).toBe(false); // a local mail catcher
   });
 
   it('development defaults to the labelled dev mailbox; turning email off turns verification off', () => {

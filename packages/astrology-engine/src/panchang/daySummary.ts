@@ -1,13 +1,16 @@
 import { elongation, moonSidereal } from '../lunar';
-import { nextSunrise, riseSetOnLocalDay, type GeoLocation, type RiseSetConvention } from '../riseSet';
-import { addDays, startOfLocalDay, toLocalIso, weekdayOf } from '../time';
+import type { GeoLocation, RiseSetConvention } from '../riseSet';
+import { addDays, toLocalIso, weekdayOf } from '../time';
+import { hinduDayBounds } from './dayBoundaries';
 import { NAKSHATRA_KEYS, VARA_KEYS, tithiKey, type NakshatraKey, type TithiKey, type VaraKey } from './tables';
 
 /**
  * Light-weight per-day summary for month grids: sunrise, the tithi(s)
  * observed that day (udaya tithi plus any kshaya tithi), and the nakshatra at
  * sunrise. About 20× cheaper than computePanchang because it needs no
- * transition searches; tests check it agrees with the full Panchang.
+ * transition searches; tests check it agrees with the full Panchang. It uses
+ * the Panchang's own day boundaries (hinduDayBounds), so polar transition days
+ * start at the same sunrise in both.
  */
 export interface DaySummary {
   date: string;
@@ -24,9 +27,11 @@ export function computeDaySummary(
   timeZone: string,
   convention: RiseSetConvention = 'upper-limb-refracted',
 ): DaySummary {
-  const rise = riseSetOnLocalDay('sun', date, timeZone, location, convention).rise;
-  const ref = rise ?? startOfLocalDay(date, timeZone);
-  const next = rise !== null ? nextSunrise(location, rise + 60_000, 2, convention) : null;
+  // Validates the input (the same check as computePanchang and computeKundli).
+  const day = hinduDayBounds(date, timeZone, location, convention, { previousSunset: false });
+  const rise = day.sunrise;
+  const ref = day.start;
+  const next = day.nextSunrise;
   const t0 = Math.floor(elongation(ref) / 12);
   const tithiNumbers = [t0 + 1];
   if (next !== null) {

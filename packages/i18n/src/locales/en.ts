@@ -40,7 +40,6 @@ export const en = {
     time: 'Time',
     guidance: 'Traditional guidance',
     noMoonEvent: 'Not on this date',
-    noSunriseWarning: 'The Sun does not rise or set here on this date (polar day or night). Daily periods are not shown, and the limbs are listed for the civil day.',
     monthNavigation: 'Choose month',
     previousMonth: 'Previous month',
     nextMonth: 'Next month',
@@ -85,6 +84,7 @@ export const en = {
     deleteData: 'Delete all my data from this device',
     deleteConfirm: 'Delete all profiles, birth details and settings from this device? This cannot be undone.',
     deleted: 'All data was deleted from this device.',
+    deleteFailed: 'Could not delete everything from this device. Try again.',
     saved: 'Saved',
     aboutTitle: 'How Astro Guru calculates',
     aboutLede: 'Every number in Astro Guru comes from a documented astronomical calculation that you can check.',
@@ -342,6 +342,18 @@ export const en = {
   periodNote: {
     'not-observed-on-wednesday': 'Traditionally not used on Wednesdays',
   },
+  /** Day boundaries that do not exist on a date (polar regions); one note per engine warning key. */
+  panchangWarning: {
+    'no-sunrise':
+      'The Sun does not rise here on this date (polar night or midnight sun), so daily periods such as Rahu Kaal, Choghadiya and Hora are not shown. The Panchang is reckoned from midnight instead of sunrise and runs until the next date’s Panchang begins: at its sunrise, or at midnight if the Sun does not rise on that date either.',
+    'no-sunset': 'The Sun does not set here on this date either.',
+    'no-sunset-after-sunrise':
+      'The Sun rises but does not set again for more than a day (the midnight sun begins), so periods that need a sunset, such as Rahu Kaal, Choghadiya and Hora, are not shown. The Panchang runs from sunrise to midnight.',
+    'no-next-sunrise':
+      'The Sun sets but does not rise again for more than a day (the polar night begins), so night periods, such as the night Choghadiya and Hora and Nishita Muhurta, are not shown. The Panchang runs from sunrise to midnight.',
+    'no-previous-sunset':
+      'This is the first sunrise after more than a day without the Sun (the polar night ends), so the night before it cannot be divided and Brahma Muhurta is not shown.',
+  },
   choghadiya: {
     udveg: 'Udveg',
     char: 'Char',
@@ -417,7 +429,7 @@ export const en = {
     },
     existing: {
       subject: 'Your Astro Guru account',
-      body: 'Someone tried to create a new Astro Guru account with this email address, which already has an account. If that was you, sign in, or reset your password from the sign-in screen: {{link}}',
+      body: 'Someone tried to create a new Astro Guru account with this email address, which already has an account. If that was you, sign in. If you do not know the password, or did not create this account, reset your password from the sign-in screen: {{link}}\n\nA reset makes the account yours alone: any earlier password stops working and every device is signed out.',
     },
     changed: {
       subject: 'Your Astro Guru password was changed',
@@ -445,6 +457,8 @@ export const en = {
   },
   muhurat: {
     title: 'Muhurat planner',
+    /** Calendar export: the preferred periods a saved window falls within. */
+    preferredIn: 'Falls within',
     lede: 'Find times in the coming days that avoid the periods you choose. Each result shows the Panchang details behind it.',
     formHeading: 'What to look for',
     startDate: 'Starting on',
@@ -485,7 +499,11 @@ export const en = {
     parts: 'Parts of this time',
     noFactors: 'no preferred factor',
     showMore: 'Show more',
-    noSunrise: 'The Sun does not rise at this place on {{dates}}, so those days were not searched.',
+    skipped: {
+      'no-sunrise': 'The Sun does not rise at this place on {{dates}}, so those days were not searched.',
+      'no-sunset-after-sunrise': 'On {{dates}} the Sun rises here but does not set again for more than a day (the midnight sun begins), so the day cannot be divided into periods and was not searched.',
+      'no-next-sunrise': 'On {{dates}} the Sun sets here but does not rise again for more than a day (the polar night begins), so the night cannot be divided into periods and was not searched.',
+    },
     activityNote: 'Rules for particular ceremonies, such as marriage or house-warming, are not applied. For those, follow your family or temple tradition.',
     rule: {
       'hindu-day': 'Each day is searched from sunrise to the next sunrise.',
@@ -493,6 +511,7 @@ export const en = {
       'choghadiya-table': 'Choghadiya: Amrit, Shubh and Labh are favourable; Char is neutral; Udveg, Rog and Kaal are usually avoided.',
       'abhijit-wednesday': 'Abhijit Muhurta does not raise the score on Wednesdays, following tradition.',
       'exact-transitions': 'Tithi and nakshatra filters use the exact moments they change, not only the value at sunrise.',
+      'brahma-before-next-sunrise': 'Brahma Muhurta, when you prefer or avoid it, is the one in the day’s own night, before the next sunrise (the 14th of that night’s 15 muhurtas). When the next date’s Panchang begins at that sunrise, as it does everywhere outside the polar regions, it shows the same time.',
     },
     // Task 16 (shared): navigation and premium UI refinement.
     emptyTitle: 'Matching times will appear here',
@@ -563,12 +582,14 @@ export const en = {
     noTime: 'Without a birth time there is no ascendant, so the houses, navamsa ascendant and dasha are not calculated. The Moon chart counts houses from the Moon’s sign instead.',
     warning: {
       'birth-time-unknown': 'Birth time not known: only time-independent results are shown.',
-      'birth-time-approximate': 'The birth time is approximate. The ascendant moves about one sign every two hours, so the houses may differ.',
+      'birth-time-approximate': 'The birth time is approximate. On average the ascendant changes sign about every two hours and the navamsa (D9) ascendant about every 13 minutes, so the houses and the navamsa chart may differ.',
       'ascendant-sign-sensitive': 'The ascendant is within 10 minutes of changing sign. If the birth time is not exact, the ascendant and houses may differ.',
+      'navamsa-ascendant-sensitive': 'The navamsa (D9) ascendant changes sign within 5 minutes of this birth time. If the birth time is not exact to the minute, the navamsa ascendant and its houses may differ.',
       'moon-nakshatra-sensitive': 'The Moon is within an hour of changing nakshatra. If the birth time is not exact, the dasha periods may differ.',
       'nonexistent-local-time': 'This clock time did not exist on that date because clocks moved forward. It was read using the offset in force just before the change.',
       'ambiguous-local-time': 'This clock time happened twice on that date because clocks moved back. The earlier occurrence was used.',
-      'high-latitude': 'Far from the equator the ascendant changes unevenly; compare it with another source.',
+      'historical-local-time': 'At this date and place, the clock time used then may differ from what the time-zone database assumes (for example Bombay Time, Calcutta Time or local mean time). If the birth time was recorded on a different clock, the ascendant, houses and dasha dates may shift.',
+      'high-latitude': 'Near and inside the polar circles the ascendant can change very quickly and can jump to the opposite sign. Astro Guru always uses the ecliptic point rising on the eastern horizon at the birth time; where the usual formula gives the setting point, the opposite point is used. Other software may handle this differently.',
     },
     methodNodes: 'Rahu and Ketu: {{type}} node',
     nodeType: { mean: 'mean', true: 'true (osculating)' },

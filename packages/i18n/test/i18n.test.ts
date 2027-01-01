@@ -5,8 +5,10 @@ import {
   KARANA_KEYS,
   LUNAR_MONTH_KEYS,
   MUHURAT_RULES,
+  MUHURAT_SKIP_REASONS,
   KUNDLI_WARNINGS,
   NAKSHATRA_KEYS,
+  PANCHANG_WARNINGS,
   PERIOD_KEYS,
   RASHI_KEYS,
   RITU_KEYS,
@@ -73,6 +75,9 @@ describe('locale catalogs', () => {
       ['muhurat.rule', MUHURAT_RULES],
       ['grahaShort', GRAHAS],
       ['kundli.warning', KUNDLI_WARNINGS],
+      ['panchangWarning', PANCHANG_WARNINGS],
+      // Shown as notices; days of an excluded weekday are the person's own choice and get none.
+      ['muhurat.skipped', MUHURAT_SKIP_REASONS.filter((r) => r !== 'weekday-excluded')],
       ['paksha', ['shukla', 'krishna']],
       ['quality', ['auspicious', 'neutral', 'inauspicious']],
       ['ayana', ['uttarayana', 'dakshinayana']],
@@ -85,6 +90,16 @@ describe('locale catalogs', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it('the approximate-birth-time note covers the navamsa (D9) ascendant as well as the houses (CALC-12)', () => {
+    // The engine raises 'navamsa-ascendant-sensitive' only for a computed D9 change
+    // within ±5 minutes; an approximate time is disclosed by this note alone.
+    expect(en.kundli.warning['birth-time-approximate']).toMatch(/ascendant changes sign about every two hours/);
+    expect(en.kundli.warning['birth-time-approximate']).toMatch(/navamsa \(D9\) ascendant about every 13 minutes/);
+    expect(en.kundli.warning['birth-time-approximate']).toMatch(/the houses and the navamsa chart may differ/);
+    expect(hi.kundli.warning['birth-time-approximate']).toMatch(/नवांश \(D9\) लग्न लगभग हर 13 मिनट/);
+    expect(hi.kundli.warning['birth-time-approximate']).toMatch(/भाव और नवांश चक्र अलग हो सकते हैं/);
   });
 
   it('Hindi labels for engine keys are in Devanagari', () => {

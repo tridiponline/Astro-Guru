@@ -75,6 +75,11 @@ function HoraRow({ h, p, now }: { h: Panchang['hora'][number]; p: Panchang; now:
   );
 }
 
+/** The parts a list has: a polar day with no next sunrise has daytime Choghadiya and Hora only. */
+function parts(list: readonly { part: 'day' | 'night' }[]): ('day' | 'night')[] {
+  return (['day', 'night'] as const).filter((x) => list.some((y) => y.part === x));
+}
+
 /** Day or night part holding now (today only); before sunrise it is night, otherwise day. */
 function initialPart(p: Panchang, nowMs: number | null): 'day' | 'night' {
   if (nowMs === null || !p.sun.sunrise || !p.sun.sunset) return 'day';
@@ -120,10 +125,6 @@ function HinduCalendar({ p }: { p: Panchang }) {
 export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | null; prev?: Panchang | null }) {
   const t = useT();
   const router = useRouter();
-  const sunriseMs = p.sun.sunrise ? Date.parse(p.sun.sunrise) : null;
-  const nextSunriseMs = p.sun.nextSunrise ? Date.parse(p.sun.nextSunrise) : null;
-  const inDay = <T extends { end: string; start: string }>(list: T[]) =>
-    sunriseMs === null || nextSunriseMs === null ? list : list.filter((s) => Date.parse(s.end) > sunriseMs && Date.parse(s.start) < nextSunriseMs);
   const part = initialPart(p, nowMs);
   const dayCaption = p.sun.sunrise && p.sun.sunset ? <TimeRange start={p.sun.sunrise} end={p.sun.sunset} referenceDate={p.date} timeZone={p.timeZone} variant="bodySm" tone="muted" /> : null;
   const nightCaption =
@@ -133,10 +134,10 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
   return (
     <>
       <GlanceCard p={p} nowMs={nowMs} prev={prev} />
-      <SkyPanel p={p} inDay={inDay} />
+      <SkyPanel p={p} />
 
       <Section title={t('ui.panchang')}>
-        <LimbGrid p={p} inDay={inDay} />
+        <LimbGrid p={p} />
         <HinduCalendar p={p} />
       </Section>
 
@@ -164,9 +165,10 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
       {p.choghadiya.length > 0 && (
         <Section title={t('term.choghadiya')}>
           <SegmentedTabs
+            key={p.date}
             label={t('term.choghadiya')}
             initial={part}
-            tabs={(['day', 'night'] as const).map((x) => ({
+            tabs={parts(p.choghadiya).map((x) => ({
               value: x,
               label: t(`term.${x}`),
               caption: caption(x),
@@ -198,9 +200,10 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
         <Card padding="flush">
           <Disclosure title={t('term.hora')} summary={t('ui.horaSummary')}>
             <SegmentedTabs
+              key={p.date}
               label={t('term.hora')}
               initial={part}
-              tabs={(['day', 'night'] as const).map((x) => ({
+              tabs={parts(p.hora).map((x) => ({
                 value: x,
                 label: t(`term.${x}`),
                 caption: caption(x),

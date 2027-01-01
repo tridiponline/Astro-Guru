@@ -74,18 +74,18 @@ passed 40 of 40 runs. Native builds use one bundle and were never affected.
 | AI-02, LIC-3, SEC-07 | Privacy text hid Anthropic and its retention | Fixed | New texts (en, hi) name Anthropic and state 30-day deletion, up to 2 years for content flagged under its usage policy, and legal holds. Source: Anthropic privacy centre and API data-retention docs, read 2026-12-31. Shown in the companion, the consent notice and About. |
 | LIC-M1 | No explicit consent before data goes to a third-party AI | Fixed | Consent notice before the first question when the provider is Anthropic. The accepted version is stored in `preferences.companionConsent`, and a new version asks again. E2E: `companion.spec.ts`, `expo/companion.spec.ts`. |
 | LIC-M2 | No in-app report for AI replies (Google Play) | Fixed | "Report reply" on web and mobile, `POST /v1/companion/reports`. Only server-signed replies can be reported. Reports are limited per day, kept 90 days and listed at `/v1/admin/companion/reports`. Tests: API, client and E2E. |
-| AI-04 | Tone safeguards never checked against a real model | Open | Needs a paid API run, which was not authorized in this phase. An evaluation harness is planned; it will be documented as the outstanding real test. |
+| AI-04 | Tone safeguards never checked against a real model | Partly fixed | The prompt now says how to answer distress (care first, the chart does not decide, someone trusted, emergency services or a crisis line; never the timing of death or danger). An evaluation harness (docs/AI_EVAL.md) asks 18 fixed questions in English and Hindi, screens each reply and writes a review sheet; its screens are tested, and each was broken once on purpose to confirm a test fails. **Outstanding:** the run against a real model, which costs money and was not authorized. The runner refuses a paid model unless `--max-usd` covers its worst case. |
 | CALC-1 | Purnimanta month wrong in the Krishna paksha of adhika months | Fixed | `panchang.ts`: an adhika month keeps its name and flag in both halves. 15 pinned dates for 2023 and 2026 in `test/panchang.test.ts`. |
-| PROD-1 | No sign-in or sync UI | Open (task 13) | |
+| PROD-1 | No sign-in or sync UI | Open (task 13) | The server side is done (commit 3cb4184 and the security fixes after it); the web and mobile UI are next. |
 | PROD-3 | No festivals or named vrat days | Partly fixed | Sankranti reminder rules (astronomical ingress). Named Ekadashis and festivals need a cited day-selection rule per tradition first (rule 5). |
 | NOTIF-02 | Mobile reminders stop after about 7 days | Partly fixed | Planner side: `planReminders` can end the queue with a notice to open the app and reports how far reminders are planned (`summary.coveredUntilMs`). Test: `notifications-plan.test.ts`. **Remaining:** use it in the mobile app, background refresh. |
 | MOBILE-01 | No keyboard avoidance in the native app | Open (task 18) | |
 | TEST-1 | No CI | Partly fixed | `.github/workflows/ci.yml` has separate jobs: install, unit, integration, typecheck, web lint, mobile lint, web build plus a client-bundle secret scan, Expo exports (web, Android, iOS), E2E, visual in a pinned Playwright container, and a vulnerability gate. Not yet run on GitHub. |
-| TEST-2, SEC-08, ARCH-06 | Delete-all leaves corrupt-data backups | Open (task 15 follow-up) | |
+| TEST-2, SEC-08, ARCH-06 | Delete-all leaves corrupt-data backups | Fixed (domain); UI part open | Backups live under one key (at most 3, no duplicates). Delete-all removes every `astro-guru:` key, including backups from older builds. Test: `storage-store.test.ts` "delete-all leaves no astro-guru key". **Remaining:** the apps do not yet tell the person that data was recovered, or offer the backup for export. |
 | TEST-7 | Native code and web reminders untested | Open (task 18) | |
-| ARCH-01 | Web tabs overwrite each other's data | Open | |
-| ARCH-02 | Stored-document versioning breaks across app versions | Open | New fields are optional with defaults (for example `companionConsent`), which avoids the problem for this phase's change only. |
-| ARCH-05 | The store never saves again after one failed save | Open | |
+| ARCH-01 | Web tabs overwrite each other's data | Fixed | Saves are operations. Before writing, a tab reads the stored copy and replays only its own unsaved changes on top of another tab's write; stale changes that no longer apply are dropped. Tabs follow each other through `storage` events, and a deletion in one tab clears the others. Tests: `storage-store.test.ts` "several tabs on one storage". **Limit:** the read and the write are not atomic across tabs, so two saves within the same few milliseconds can still lose one. |
+| ARCH-02 | Stored-document versioning breaks across app versions | Fixed (domain and API); UI part open | Compatibility policy above `AppDataSchema`. Stored objects keep unknown fields, top-level ones included. `minReaderVersion` marks breaking changes. A document that needs a newer build loads as `too-new`: read-only and never overwritten. The sync API uses the same parser: it keeps unknown fields and answers 422 `document_too_new`. Tests: `storage-store.test.ts` "documents from other app versions" and `sync.test.ts`. **Remaining:** the apps do not yet show the `too-new` notice. |
+| ARCH-05 | The store never saves again after one failed save | Fixed (domain); UI part open | A failed save is recorded as `saveError`, and the changes are kept and retried (1 s, 5 s, then every 30 s). `flush()` never rejects; it reports whether everything was saved. Delete-all works after a failure. Tests: `storage-store.test.ts` "failed saves". **Remaining:** the apps do not yet show the notice. |
 
 ## Medium and low items fixed in this phase
 
@@ -107,6 +107,74 @@ passed 40 of 40 runs. Native builds use one bundle and were never affected.
 | SEC-14, LIC-4 | 2 high npm advisories | npm override `css-select@^7` (only used by `react-native-svg/css`, which the app never imports). `npm audit --omit=dev --audit-level=high` now passes. 7 moderate advisories remain in development tools (drizzle-kit's esbuild, Expo's minimatch); they have no fix without a major downgrade. |
 | ARCH-11 (part) | — | The migration for usage, settings and reports is generated by drizzle-kit and runs at startup, as before. |
 
+## Security review of the account server (commit 3cb4184)
+
+An independent reviewer attacked the account server with scratch tests. They
+confirmed 10 defects: 5 medium and 5 low. They also found a test-suite gap:
+Vitest sets `TEST`, and Better Auth then skips its own origin and callback
+checks. The fixes are in the commit that follows 3cb4184. Each attack is
+repeated in `apps/api/test/account-security.test.ts`, which must now fail to
+succeed. The reviewer's original attack files were re-run against the fixes:
+every attack now fails.
+
+| # | Severity | Finding | Fix | Test |
+| --- | --- | --- | --- | --- |
+| Gap | — | Better Auth skipped its origin and callback checks under Vitest, so the suite never exercised them | `advanced.disableOriginCheck: false` is set explicitly | The redirect tests below now see Better Auth's 403s |
+| 1 | medium | Password-reset tokens were written to the request log (the token is in the link path) | The request log redacts `/reset-password/<token>` and any path segment of 20 or more token characters (`redactPath`, `app.ts`) | "finding 1" (opens the emailed link with logging on) |
+| 2 | medium | The verification link signed in whoever opened it: account pre-hijacking and login CSRF | `autoSignInAfterVerification: false`; the person signs in with the password. The existing-account email says a reset makes the account theirs alone | "finding 2" (pre-registration; signed-in person opening someone else's link) |
+| 3 | medium | With `NODE_ENV` unset, a public server used the development mailbox, readable by anyone | Production rules now also apply when `BETTER_AUTH_URL` is not a development host (`isDevelopmentHost`, `env.ts`). The development mailbox is refused under those rules and answers only loopback clients | "finding 3"; `sync.test.ts` "a public BETTER_AUTH_URL means production" |
+| 4 | medium | Sign-up still revealed registered addresses through name and image validation | A Better Auth `before` hook validates and trims name and image before the account lookup, for `/sign-up/email` and `/update-user` | "finding 4" (new and existing addresses give identical answers) |
+| 5 | medium | Reset response time revealed registered addresses (about 250 ms more with a slow mail server) | Mail is sent in the background and never awaited by the request. Under production rules, sign-up, reset and resend-verification answers take at least 400 ms | "finding 5" |
+| 6 | low | Reset links could be sent to the `astroguru://` scheme, which any Android app can claim | `/request-password-reset` accepts only relative paths or the web app's own origins (`isAllowedResetRedirect`) | "finding 6" |
+| 7 | low | If cleanup after deletion failed, the account was gone and the cleanup never ran | Cleanup runs in `beforeDelete`, so a failure aborts the deletion (500, account kept) | "finding 7" |
+| 8 | low | The export left out companion reports | Reports made by the account are in the export, without the internal subject key | "finding 8" |
+| 9 | low | Production accepted an empty `CORS_ORIGINS` and plain `smtp://` without TLS | Production requires at least one origin. An `smtp://` URL must upgrade to TLS (`requireTLS`) | `sync.test.ts` |
+| 10 | low | No limit on account email per recipient (mail bombing from many addresses) | At most 5 messages per address per hour and 20 per day, dropped silently so the answer does not change (`RecipientLimiter`, `mail.ts`) | "finding 10" |
+
+Confirmed unchanged after the fixes (reviewer's production-mode checks re-run):
+- Better Auth origin checks: 403 for a foreign or missing origin.
+- Bad `redirectTo` and `callbackURL`: 403.
+- Cookie writes to `/v1/me` from a foreign origin: refused.
+- A foreign-origin preflight gets no `Access-Control-Allow-Origin`.
+- Cookies are `__Secure-`, HttpOnly, Secure, SameSite=Lax.
+- Rate limiting answers 429 after repeated failed sign-ins under production rules.
+
+Limits that remain:
+- The per-recipient mail limit and Better Auth's rate limits are kept per process. Several instances need a shared store or an edge limit.
+- Development mode still defaults to the in-memory mailbox. It is safe only because it now answers loopback clients alone.
+
+## Review of the local-data store rewrite (commit 7e476d5)
+
+Two independent reviewers attacked the rewritten store with scratch tests:
+one looked at concurrency and data loss, the other at compatibility and
+privacy. Verifiers then re-ran every finding with their own tests. All nine
+distinct findings were confirmed (two only in part). Each now has a
+regression test in `packages/domain/test/storage-store.test.ts` (block "data-layer
+review of commit 7e476d5"), `apps/api/test/sync.test.ts` or
+`tests/e2e/tabs.spec.ts`. The reviewers' and verifiers' scripts were re-run
+against the fixes and now show the fixed behaviour.
+
+| # | Severity | Finding | Fix | Test |
+| --- | --- | --- | --- | --- |
+| 1 | Medium | A newer build's document that this build cannot validate (say, a longer name limit, with no `minReaderVersion`) was treated as damaged: backed up out of sight and overwritten with stale data at version 1; the sync API answered 400 | `parseAppDocument` treats a failing document with a higher `schemaVersion` as too new (read-only, never written; 422 from the API). The policy now lists relaxed limits among the changes that raise `minReaderVersion` | Unit: read-only on event and on save, stored text unchanged, no backup. API: 422 |
+| 2 | Medium | Editing a profile rebuilt the birth details from the form: fields a newer build added were lost, and HH:MM:SS became HH:MM even when only the name changed | `updateProfile` merges birth details (`mergeBirthDetails`): unknown fields stay, and a time with seconds stays when the form's HH:MM is unchanged | Unit: rename keeps seconds and unknown fields; a changed time replaces it |
+| 3 | Medium | Export dropped a newer version's top-level fields; import kept the replaced document's fields, and could write a v1 body beside v2 fields | `actions.exportData` exports the document with its unknown fields; `importAppDocument` returns them; `replaceAll(data, extras)` replaces them, also when merged onto another tab's write. Both apps use these | Unit: export/import round trips, v1 import leaves no v2 fields, merge keeps the import's fields |
+| 4 | Low | In read-only mode, export wrote empty defaults labelled as the person's data | A read-only store exports the stored document unchanged | Unit |
+| 5 | Low | A storage event arriving after the tab had already merged that change rolled the tab back to an old copy; a late deletion event dropped changes made after it | The store re-reads storage on every event instead of trusting the event's value, and ignores it when nothing changed since its own write. Events, saves and deletions run one at a time | Unit: held events released late. E2E: a real browser tab whose events are held, then delivered. Both fail with the old behaviour |
+| 6 | Low | `flush()` reported success after changes were dropped (failed delete-all, switch to read-only) | `flush()` resolves false once when changes were dropped, and waits for work queued while it waits. A failed delete-all keeps the changes if the document is still stored | Unit |
+| 7 | Low | With an async adapter, a save could run during delete-all and write the data back; a deletion during a write was undone in memory | Delete-all runs in the save queue; saves wait while it runs; a generation counter makes a save abandon its result when the document was replaced meanwhile. Both shipped adapters are synchronous, so this was latent | Unit, with a timed async adapter. Breaking the sequencing and the guard together fails 2 tests; each alone is covered by the other |
+| 8 | Low | If keys could not be listed, delete-all deleted nothing; the apps showed no error | The known keys (document, backups) are deleted anyway and the failure is reported. Web and mobile show "Could not delete everything from this device. Try again." | Unit |
+| 9 | Low | Sync upload answered 500 for lone UTF-16 surrogates (now also in unknown fields) and echoed a stack-overflow message for deep nesting | An iterative check before validation rejects NUL, lone surrogates (keys and values) and nesting deeper than 32 levels with fixed 400 messages. A literal backslash-u0000 is no longer refused | API: 5 cases plus 20,000 levels |
+| Gap | — | The two-tab E2E test's "writes nothing back" check passed with the old store | Tab B now makes a change after the deletion and the stored document must hold only that change; a second test covers late events | Both tests fail against the old behaviour |
+
+Decision: a document that is damaged (not JSON, or invalid at this build's
+own version) is still backed up and replaced by what the tab shows, as before.
+With finding 1 fixed, that path no longer applies to newer documents.
+
+Mutation check: twelve deliberate breaks of the fixes were run against the new
+unit tests. Eight were caught on their own. Four are overlapping guards, each
+covered by another guard; breaking the overlapping pairs is caught.
+
 ## Task 17 progress (domain layer)
 
 These are fixed in `packages/domain` and covered by `test/notifications-plan.test.ts`; the app wiring and rule editor UI are still open.
@@ -121,6 +189,10 @@ These are fixed in `packages/domain` and covered by `test/notifications-plan.tes
 | NOTIF-11 | Quiet hours silently swallowed rules | Suppressions are counted per rule, rules can opt out, and `clockTimeInQuietHours` lets editors warn. |
 | NOTIF-12 | Eve-of-tithi reminder lost at the horizon edge | Fixed in `planRemindersForData`: days cover the horizon plus the largest lead. |
 | PROD-7 (data part) | Muhurat windows could not be saved or reminded | `savedMuhurats` in the app document with an optional reminder; planned with the other reminders. UI open. |
+| NOTIF-05, ARCH-12 | Overlapping mobile reschedules left stale notifications; reschedules ran on unrelated changes | Fixed: `createReminderSync` serializes runs, a newer request overtakes an older one (including an OS call still in flight), and an unchanged plan touches nothing. The mobile app uses it. Tests: `reminder-sync.test.ts`. Not yet run on a device. |
+| NOTIF-09 (platform part) | Everything cancelled before replanning; errors swallowed | Fixed: the plan is computed first, and a failure keeps the current reminders. Every run reports its outcome and summary (`lastReminderSync` in the mobile app). Showing it in Settings is UI work. |
+| NOTIF-14 (channel part) | The Android channel was created only when asking for permission | Fixed: the channel is created once per launch, before any prompt or schedule. The stale "blocked" notice is UI work. |
+| NOTIF-15 (ICS part), PROD-7 (export part) | ICS had no alarms; Muhurat windows could not be exported | Fixed in the domain: VALARM support and `savedMuhuratToEvent` (stable UID, alarm, reasons). Tests: `ics-muhurat.test.ts`. The export button is UI work. |
 
 ## Task 16 progress (mobile app)
 
@@ -136,7 +208,13 @@ Fixed in `apps/mobile` on the mobile branch of task 16 and covered by the Expo E
 
 These are grouped by the task that will cover them. Severity is shown in brackets.
 
-- **Task 13, auth and accounts:** PROD-1 [high], SEC-06 [medium], SEC-12 [low], ARCH-08 [medium], PROD-2 [medium], SEC-11 [low], SEC-15 [future].
+- **Task 13, auth and accounts:** PROD-1 [high], PROD-2 [medium], SEC-15 [future].
+  - Server side fixed in commit 3cb4184 and hardened after the security review above:
+    - SEC-06: verification, reset and identical sign-up answers.
+    - SEC-11: production requires https URLs and explicit origins.
+    - SEC-12: deletion needs the password or a fresh session, and cookie writes need a trusted origin.
+    - ARCH-08: the shared `@astro-guru/api-client` package.
+  - The UI half of ARCH-08 (telling a signed-in user apart) is still open.
 - **Task 15, calculation:**
   - CALC-1 [high]
   - CALC-3, CALC-5 [medium]
@@ -160,9 +238,8 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - SEC-09 [low]
   - MISSED-02 to MISSED-04 [low]
 - **Data layer:**
-  - ARCH-01, ARCH-02, ARCH-05 [high]
-  - TEST-2, SEC-08 [high/medium]
-  - ARCH-06, ARCH-07 [medium]
+  - ARCH-01, ARCH-02, ARCH-05, TEST-2, SEC-08, ARCH-06: fixed in the domain (see the table above). The app notices are still open.
+  - ARCH-07 [medium]
   - ARCH-12, ARCH-M3 [low]
   - PROD-12 [medium]
   - MISS-3 [medium]
@@ -171,6 +248,6 @@ These are grouped by the task that will cover them. Severity is shown in bracket
 - **Testing infrastructure:** TEST-3, TEST-9 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future].
 - **Product:** PROD-6, PROD-13 [low], PROD-8 to PROD-10 [medium], PROD-14 [future].
 - **AI:**
-  - AI-04 [high], which needs an authorized paid run.
+  - AI-04 [high]: harness done; the real-model run needs authorization to spend (docs/AI_EVAL.md).
   - AI-11 [low]
   - AI-M1, AI-M2, SEC-M1 [medium]: exact device coordinates still reach the server, which uses them for the Panchang. The model sees them rounded to 0.1°.

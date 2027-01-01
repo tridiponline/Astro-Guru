@@ -24,7 +24,7 @@ function SkyTime({ icon, term, children }: { icon: IconName; term: string; child
 }
 
 /** Sunrise, sunset, moonrise and moonset on the night gradient, then the Moon and Sun signs. */
-export function SkyPanel({ p, inDay }: { p: Panchang; inDay: <T extends { start: string; end: string }>(list: T[]) => T[] }) {
+export function SkyPanel({ p }: { p: Panchang }) {
   const t = useT();
   const c = useColors();
   const fmt = useTimeFormatter(p.timeZone, p.date);
@@ -79,7 +79,7 @@ export function SkyPanel({ p, inDay }: { p: Panchang; inDay: <T extends { start:
           <AppText variant="eyebrow" tone="onNightMuted">
             {t('term.moonSign')}
           </AppText>
-          <SpanList spans={inDay(p.moonSign)} ns="rashi" fmt={fmt} night />
+          <SpanList spans={p.moonSign} ns="rashi" fmt={fmt} night />
         </View>
         <View style={{ gap: space[1] }}>
           <AppText variant="eyebrow" tone="onNightMuted">

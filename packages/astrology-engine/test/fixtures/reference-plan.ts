@@ -32,6 +32,47 @@ export const REFERENCE_LOCATIONS: ReferenceLocation[] = [
   { id: 'tromso', latitude: 69.6492, longitude: 18.9553, timeZone: 'Europe/Oslo', note: 'polar day / polar night' },
 ];
 
+/**
+ * Polar transition days at Tromsø (audit CALC-2): the first sunrise after the
+ * polar night (2026-01-15), the start (2026-05-18) and end (2026-07-26) of the
+ * midnight sun and the last sunrise before the polar night (2026-11-27), each
+ * with its neighbouring dates. The Panchang's day boundaries on these dates
+ * are checked against every rise and set USNO lists for them.
+ */
+export const POLAR_TRANSITION_LOCATION_ID = 'tromso';
+export const POLAR_TRANSITION_DATES = [
+  '2026-01-14',
+  '2026-01-15',
+  '2026-01-16',
+  '2026-05-17',
+  '2026-05-18',
+  '2026-05-19',
+  '2026-07-25',
+  '2026-07-26',
+  '2026-07-27',
+  '2026-07-28',
+  '2026-11-26',
+  '2026-11-27',
+  '2026-11-28',
+];
+
+/**
+ * Two more polar places, for cases found when reviewing the CALC-2 and CALC-3
+ * fixes. Utqiagvik: the first sunrise after the polar night (2026-01-22)
+ * follows a date without one, whose Panchang must reach that sunrise.
+ * Vardø: on 2026-05-14 a night of under ten minutes ends on the same civil
+ * date (the midnight sun follows), so the next date has no sunrise. Not
+ * reference locations for the main rise/set test.
+ */
+export const POLAR_EDGE_LOCATIONS: ReferenceLocation[] = [
+  { id: 'utqiagvik', latitude: 71.2906, longitude: -156.7886, timeZone: 'America/Anchorage', note: 'first sunrise after the polar night' },
+  { id: 'vardo', latitude: 70.3705, longitude: 31.1107, timeZone: 'Europe/Oslo', note: 'sunset and sunrise on one date before the midnight sun' },
+];
+export const POLAR_EDGE_DATES: Record<string, string[]> = {
+  utqiagvik: ['2026-01-21', '2026-01-22', '2026-01-23'],
+  vardo: ['2026-05-13', '2026-05-14', '2026-05-15', '2026-05-16'],
+};
+
 export const REFERENCE_DATES = [
   '2025-12-21',
   '2026-01-15',

@@ -411,7 +411,12 @@ export function SegmentedControl<V extends string>({
   );
 }
 
-/** Tabs with the segmented look (Day / Night), each with its own panel. */
+/**
+ * Tabs with the segmented look (Day / Night), each with its own panel.
+ * `initial` is read on mount only: key the component by whatever should
+ * reset it (the date). With a single tab there is nothing to switch, so the
+ * tab's name is shown as a heading above its panel instead.
+ */
 export function SegmentedTabs<V extends string>({
   label,
   initial,
@@ -424,6 +429,17 @@ export function SegmentedTabs<V extends string>({
   const c = useColors();
   const [value, setValue] = useState<V>(initial);
   const current = tabs.find((x) => x.value === value) ?? tabs[0]!;
+  if (tabs.length === 1) {
+    return (
+      <View style={{ gap: space[3] }}>
+        <AppText variant="eyebrow" tone="muted" {...headingProps(3)}>
+          {current.label}
+        </AppText>
+        {current.caption ? <View>{current.caption}</View> : null}
+        {current.panel}
+      </View>
+    );
+  }
   return (
     <View style={{ gap: space[3] }}>
       <View accessibilityRole="tablist" accessibilityLabel={label} style={[styles.track, { backgroundColor: c.surfaceSunken }]}>
