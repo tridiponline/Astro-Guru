@@ -525,7 +525,7 @@ export const en = {
     noTime: 'Without a birth time there is no ascendant, so the houses, navamsa ascendant and dasha are not calculated. The Moon chart counts houses from the Moon’s sign instead.',
     warning: {
       'birth-time-unknown': 'Birth time not known: only time-independent results are shown.',
-      'birth-time-approximate': 'The birth time is approximate. The ascendant moves about one sign every two hours, so the houses may differ.',
+      'birth-time-approximate': 'The birth time is approximate. On average the ascendant changes sign about every two hours and the navamsa (D9) ascendant about every 13 minutes, so the houses and the navamsa chart may differ.',
       'ascendant-sign-sensitive': 'The ascendant is within 10 minutes of changing sign. If the birth time is not exact, the ascendant and houses may differ.',
       'navamsa-ascendant-sensitive': 'The navamsa (D9) ascendant changes sign within 5 minutes of this birth time. If the birth time is not exact to the minute, the navamsa ascendant and its houses may differ.',
       'moon-nakshatra-sensitive': 'The Moon is within an hour of changing nakshatra. If the birth time is not exact, the dasha periods may differ.',

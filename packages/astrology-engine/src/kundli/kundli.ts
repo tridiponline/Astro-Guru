@@ -306,6 +306,10 @@ export function computeKundli(input: KundliInput): Kundli {
   } else {
     const resolved = resolveLocalTime(input.date, input.time, input.timeZone);
     ms = resolved.ms;
+    // An approximate time is disclosed once, as affecting both the ascendant and the
+    // navamsa (D9) ascendant (the 'birth-time-approximate' text says so; CALC-12).
+    // 'navamsa-ascendant-sensitive' is kept for the computed fact that the D9 lagna
+    // changes within ±5 minutes, so its text stays true for every chart that shows it.
     if (input.timeAccuracy === 'approximate') warnings.push('birth-time-approximate');
     if (resolved.warning) warnings.push(resolved.warning);
     if (historicalLocalTime(input.date, ms, input.timeZone)) warnings.push('historical-local-time');
@@ -397,7 +401,7 @@ export function computeKundli(input: KundliInput): Kundli {
         'Sidereal longitude = apparent geocentric tropical longitude − true ayanamsa.',
         'Ascendant: the ecliptic point rising on the eastern horizon at the birth place (true obliquity, apparent sidereal time). Inside the polar circles, where the standard formula can give the setting point on the western horizon, the opposite point is used, as in the Swiss Ephemeris.',
         'Houses: whole-sign; the ascendant’s sign is the 1st house.',
-        'Navamsa: each sign in nine parts of 3°20′, counted per Brihat Parashara Hora Shastra. Flagged when the navamsa ascendant changes sign within 5 minutes either side of the birth time.',
+        'Navamsa: each sign in nine parts of 3°20′, counted per Brihat Parashara Hora Shastra. Flagged when the navamsa ascendant changes sign within 5 minutes either side of the birth time; a birth time marked approximate is flagged as affecting the navamsa ascendant as well as the houses.',
         'Vimshottari: 120 years in the order Ketu, Venus, Sun, Moon, Mars, Rahu, Jupiter, Saturn, Mercury; the first period is set by the Moon’s nakshatra.',
         'Birth time is converted to UTC with the IANA time-zone database’s historical offsets; a clock time repeated by a daylight-saving change is taken as its earlier occurrence. Births in South Asian zones before 1956, and births the database reads as local mean time, are flagged because the clock in use may have differed.',
       ],

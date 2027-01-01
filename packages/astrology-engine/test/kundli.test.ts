@@ -316,6 +316,23 @@ describe('computeKundli', () => {
       expect(k.warnings).toEqual([]);
     });
 
+    it('discloses an approximate birth time through birth-time-approximate, which covers the D9 lagna', () => {
+      // Same chart marked approximate: the D9 lagna is Meena at 23:59 the day before,
+      // Mesha from 00:00 to 00:14 and Vrishabha from 00:15, so a time off by 8 minutes
+      // changes it, though no change falls within ±5 minutes. The approximate-time text
+      // names the navamsa ascendant (checked in the i18n tests); the navamsa key stays
+      // for the computed ±5-minute change, so its text is never false (docs/ACCURACY.md).
+      const k = computeKundli({ ...base, time: '00:07', timeAccuracy: 'approximate' });
+      expect(k.navamsa.ascendant).toBe('mesha');
+      expect(computeKundli({ ...base, date: '1999-12-31', time: '23:59' }).navamsa.ascendant).toBe('meena');
+      expect(d9At(0)).toBe('mesha');
+      expect(d9At(14)).toBe('mesha');
+      expect(d9At(15)).toBe('vrishabha');
+      expect(k.warnings).toEqual(['birth-time-approximate']);
+      // A time that is both approximate and within 5 minutes of a D9 change gets both notes.
+      expect(computeKundli({ ...base, timeAccuracy: 'approximate' }).warnings).toEqual(['birth-time-approximate', 'navamsa-ascendant-sensitive']);
+    });
+
     it('is raised exactly when the D9 lagna one to five whole minutes away differs (two hours, minute by minute)', () => {
       const from = 23 * 60 + 50; // 2000-01-01 23:50 to the next day's 01:50: Kanya, then Tula rising
       const sign = new Map<number, string | null>();

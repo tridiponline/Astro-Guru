@@ -141,3 +141,16 @@ navamsa signs repeat, so minute sampling cannot miss a change. At Delhi on
 the audit's 71–76% for 1990-08-15. A test checks minute by minute over two
 hours that the warning appears exactly when a neighbouring minute's D9 lagna
 differs.
+
+A birth time marked approximate is covered by `birth-time-approximate`, whose
+text names the navamsa (D9) ascendant as well as the houses: on average the
+ascendant changes sign about every two hours (1,436 minutes / 12) and the D9
+lagna about every 13 minutes (1,436 / 108), so any approximate time leaves the
+D9 chart uncertain. The audit suggested also raising
+`navamsa-ascendant-sensitive` for approximate times; it is not, because that
+text states the computed fact that the D9 lagna changes within 5 minutes of
+the given time, which is false for many approximate times (Delhi 2000-01-01
+00:07: Mesha from 00:00 to 00:14), and one note per cause avoids repeating
+the same advice. A test checks that an approximate birth gets
+`birth-time-approximate` alone when the D9 lagna holds for ±5 minutes, and the
+i18n tests check that both locales' text names the navamsa ascendant.
