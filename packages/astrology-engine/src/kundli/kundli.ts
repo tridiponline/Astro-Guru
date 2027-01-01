@@ -16,7 +16,7 @@ import {
   type RashiKey,
 } from '../panchang/tables';
 import type { GeoLocation } from '../riseSet';
-import { assertValidZone, endOfLocalDay, localToUtcMs, offsetMinutes, parseCivilDate, startOfLocalDay, toLocalIso } from '../time';
+import { assertValidZone, endOfLocalDay, isLocalMeanTime, localToUtcMs, offsetMinutes, parseCivilDate, startOfLocalDay, toLocalIso } from '../time';
 import { DASHA_YEAR_DAYS, navamsaSign, type DashaYear } from './tables';
 
 const NAKSHATRA_SPAN = 360 / 27;
@@ -93,12 +93,61 @@ export const KUNDLI_WARNINGS = [
   'birth-time-unknown',
   'birth-time-approximate',
   'ascendant-sign-sensitive',
+  'navamsa-ascendant-sensitive',
   'moon-nakshatra-sensitive',
   'nonexistent-local-time',
   'ambiguous-local-time',
+  'historical-local-time',
   'high-latitude',
 ] as const;
 export type KundliWarning = (typeof KUNDLI_WARNINGS)[number];
+
+/**
+ * Births for which the clock time actually in use may differ from the offset
+ * the IANA time-zone database (tzdb) assigns, so 'historical-local-time' is
+ * raised. Source: tzdb `asia` file, India section (release 2026f, retrieved
+ * 2026-12-31 from data.iana.org). It quotes that when Madras time became
+ * railway time in 1870, Calcutta, Bombay and Karachi "were to be allowed to
+ * continue with their local time for civil purposes"; that after railways
+ * and telegraphs moved to +05:30 on 1906-01-01 "some municipalities retained
+ * their former time" and the time in Calcutta depended on "whether you were
+ * at the railway station or at government offices"; that the "Battle of the
+ * Clocks" over abolishing local time, starting in Bombay in 1906, "lasted
+ * nearly half a century"; and that its 1941–1945 Indian offsets rest on one
+ * source it calls dubious. tzdb deliberately records railway time, so it
+ * cannot say which clock a given birth record used. The cut-off covers that
+ * half century (to the end of 1955) for the zones of former British India
+ * and its neighbours, listed with their tzdb aliases. Separately, any birth
+ * the tzdb reads as local mean time (`isLocalMeanTime`) is flagged, anywhere
+ * in the world.
+ */
+export const HISTORICAL_LOCAL_TIME = {
+  zones: [
+    'Asia/Kolkata',
+    'Asia/Calcutta',
+    'Asia/Dhaka',
+    'Asia/Dacca',
+    'Asia/Karachi',
+    'Asia/Colombo',
+    'Asia/Kathmandu',
+    'Asia/Katmandu',
+    'Asia/Thimphu',
+    'Asia/Thimbu',
+    'Asia/Yangon',
+    'Asia/Rangoon',
+  ],
+  /** Local civil dates before this one are flagged in the zones above. */
+  before: '1956-01-01',
+} as const;
+
+function historicalLocalTime(date: string, ms: number, timeZone: string): boolean {
+  const zone = timeZone.toLowerCase();
+  const southAsia = HISTORICAL_LOCAL_TIME.zones.some((z) => z.toLowerCase() === zone);
+  return (southAsia && date < HISTORICAL_LOCAL_TIME.before) || isLocalMeanTime(ms, timeZone);
+}
+
+/** Minutes either side of the birth time checked for a navamsa (D9) ascendant change. */
+const NAVAMSA_WINDOW_MINUTES = 5;
 
 export interface Kundli {
   birth: {
@@ -257,9 +306,16 @@ export function computeKundli(input: KundliInput): Kundli {
   } else {
     const resolved = resolveLocalTime(input.date, input.time, input.timeZone);
     ms = resolved.ms;
+    // An approximate time is disclosed once, as affecting both the ascendant and the
+    // navamsa (D9) ascendant (the 'birth-time-approximate' text says so; CALC-12).
+    // 'navamsa-ascendant-sensitive' is kept for the computed fact that the D9 lagna
+    // changes within ±5 minutes, so its text stays true for every chart that shows it.
     if (input.timeAccuracy === 'approximate') warnings.push('birth-time-approximate');
     if (resolved.warning) warnings.push(resolved.warning);
+    if (historicalLocalTime(input.date, ms, input.timeZone)) warnings.push('historical-local-time');
   }
+  // Near and inside the polar circles (90° − ε ≈ 66.56°) the ascendant can move
+  // very fast or jump to the opposite sign; see src/ascendant.ts.
   if (Math.abs(latitude) > 66) warnings.push('high-latitude');
 
   const ascLongitude = (t: number) => toSidereal(tropicalAscendant(t, latitude, longitude), t, system);
@@ -276,6 +332,17 @@ export function computeKundli(input: KundliInput): Kundli {
     // Would a small error in the time change the ascendant sign or the dasha?
     const minutes = (m: number) => m * 60_000;
     if ([-10, 10].some((m) => point(ascLongitude(ms + minutes(m))).rashi !== ascendant!.rashi)) warnings.push('ascendant-sign-sensitive');
+    // The navamsa ascendant changes every 3°20′ of the ascendant (about 13 minutes
+    // on average). Sampled every minute of ±5 minutes. Up to 66° latitude the
+    // ascendant only moves forward, at most about 11° a minute (at 66°), well under
+    // the 40° after which navamsa signs repeat, so any change shows up as a
+    // different sign at the next sample. Above 66°, where the ascendant can move
+    // faster or turn back, a change and return within one minute could be missed;
+    // 'high-latitude' is shown there.
+    const navamsaChanges = Array.from({ length: 2 * NAVAMSA_WINDOW_MINUTES + 1 }, (_, i) => i - NAVAMSA_WINDOW_MINUTES).some(
+      (m) => m !== 0 && navamsaSign(ascLongitude(ms + minutes(m))) !== ascendant!.navamsa,
+    );
+    if (navamsaChanges) warnings.push('navamsa-ascendant-sensitive');
     const moonAt = (t: number) => point(siderealGraha('moon', t, system, nodeType).longitude).nakshatra;
     if ([-60, 60].some((m) => moonAt(ms + minutes(m)) !== moon.nakshatra)) warnings.push('moon-nakshatra-sensitive');
   }
@@ -332,11 +399,11 @@ export function computeKundli(input: KundliInput): Kundli {
       dasha: { system: 'vimshottari', year: dashaYear, yearDays: DASHA_YEAR_DAYS[dashaYear] },
       notes: [
         'Sidereal longitude = apparent geocentric tropical longitude − true ayanamsa.',
-        'Ascendant: the ecliptic point rising on the eastern horizon at the birth place (true obliquity, apparent sidereal time).',
+        'Ascendant: the ecliptic point rising on the eastern horizon at the birth place (true obliquity, apparent sidereal time). Inside the polar circles, where the standard formula can give the setting point on the western horizon, the opposite point is used, as in the Swiss Ephemeris.',
         'Houses: whole-sign; the ascendant’s sign is the 1st house.',
-        'Navamsa: each sign in nine parts of 3°20′, counted per Brihat Parashara Hora Shastra.',
+        'Navamsa: each sign in nine parts of 3°20′, counted per Brihat Parashara Hora Shastra. Flagged when the navamsa ascendant changes sign within 5 minutes either side of the birth time; a birth time marked approximate is flagged as affecting the navamsa ascendant as well as the houses.',
         'Vimshottari: 120 years in the order Ketu, Venus, Sun, Moon, Mars, Rahu, Jupiter, Saturn, Mercury; the first period is set by the Moon’s nakshatra.',
-        'Birth time is converted to UTC with the IANA time-zone database’s historical offsets; a clock time repeated by a daylight-saving change is taken as its earlier occurrence.',
+        'Birth time is converted to UTC with the IANA time-zone database’s historical offsets; a clock time repeated by a daylight-saving change is taken as its earlier occurrence. Births in South Asian zones before 1956, and births the database reads as local mean time, are flagged because the clock in use may have differed.',
       ],
     },
   };

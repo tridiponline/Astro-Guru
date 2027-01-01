@@ -70,6 +70,16 @@ describe('locale catalogs', () => {
     expect(missing).toEqual([]);
   });
 
+  it('the approximate-birth-time note covers the navamsa (D9) ascendant as well as the houses (CALC-12)', () => {
+    // The engine raises 'navamsa-ascendant-sensitive' only for a computed D9 change
+    // within ±5 minutes; an approximate time is disclosed by this note alone.
+    expect(en.kundli.warning['birth-time-approximate']).toMatch(/ascendant changes sign about every two hours/);
+    expect(en.kundli.warning['birth-time-approximate']).toMatch(/navamsa \(D9\) ascendant about every 13 minutes/);
+    expect(en.kundli.warning['birth-time-approximate']).toMatch(/the houses and the navamsa chart may differ/);
+    expect(hi.kundli.warning['birth-time-approximate']).toMatch(/नवांश \(D9\) लग्न लगभग हर 13 मिनट/);
+    expect(hi.kundli.warning['birth-time-approximate']).toMatch(/भाव और नवांश चक्र अलग हो सकते हैं/);
+  });
+
   it('Hindi labels for engine keys are in Devanagari', () => {
     for (const [k, v] of hiLeaves) {
       if (/^(tithi|nakshatra|yoga|karana|rashi|vara|month|ritu|period|choghadiya)\./.test(k)) {

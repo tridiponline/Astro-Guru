@@ -28,6 +28,8 @@ test('creates a profile and shows its chart, positions and dasha @mobile', async
   await expect(page.getByRole('heading', { level: 2, name: 'Asha', exact: true })).toBeVisible();
   await expect(page.getByText('Born Wednesday, 15 August 1990 at 6:30 am, Varanasi, Uttar Pradesh')).toBeVisible();
   await expect(page.getByText('The clock time was read as UTC+05:30, the offset in force there on that date.')).toBeVisible();
+  // Engine: the ascendant crossed the navamsa boundary at Simha 10°00′ (D9 Mithuna → Karka) between 06:28 and 06:29.
+  await expect(page.getByText(/^The navamsa \(D9\) ascendant changes sign within 5 minutes of this birth time\./)).toBeVisible();
 
   const d1 = page.getByRole('img', { name: 'Rashi chart (D1), North Indian style. The positions table lists the same placements.' });
   const d9 = page.getByRole('img', { name: /^Navamsa chart \(D9\), North Indian style/ });
