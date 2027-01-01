@@ -1,15 +1,23 @@
 /**
  * Expected values for the traditional time-division tables, on a synthetic
- * 12-hour day (sunrise 06:00, sunset 18:00, next sunrise 06:00). Shared by
- * test/panchang.test.ts and the calculation verification register.
+ * 12-hour day (sunrise 06:00, sunset 18:00, next sunrise 06:00), and other
+ * pinned engine values (lunar months, the planner's Brahma Muhurta, samvat at
+ * sunrise, Kundli warnings). Shared by the engine tests and the calculation
+ * verification register.
  *
  * These are "pinned" values: the familiar weekday clock times that almanacs
- * print for a 12-hour day. No citable edition is stored in the repository
- * (see the source notes in src/panchang/tables.ts and
- * docs/CALCULATION_VERIFICATION.md).
+ * print for a 12-hour day, or engine output fixed by a test. No citable
+ * edition is stored in the repository (see the source notes in
+ * src/panchang/tables.ts and docs/CALCULATION_VERIFICATION.md).
  */
-import type { DayBoundaries, Interval } from '../../src/panchang/periods';
+import { computeKundli, type KundliInput } from '../../src/kundli/kundli';
+import { findMuhurat, type MuhuratCriteria, type MuhuratResult } from '../../src/muhurat/planner';
+import { hinduDayBounds } from '../../src/panchang/dayBoundaries';
+import { computePanchang, type Panchang } from '../../src/panchang/panchang';
+import { brahmaMuhurta, type DayBoundaries, type Interval } from '../../src/panchang/periods';
 import { RASHI_KEYS, type RashiKey } from '../../src/panchang/tables';
+import type { GeoLocation } from '../../src/riseSet';
+import { addDays, toLocalIso } from '../../src/time';
 
 export const HOUR_MS = 3_600_000;
 
@@ -143,4 +151,272 @@ export function classicalNavamsaSign(lon: number): RashiKey {
   const part = Math.floor((lon % 30) / (30 / 9));
   const start = [0, 8, 4][sign % 3]!;
   return RASHI_KEYS[(sign + start + part) % 12]!;
+}
+
+// ---------------------------------------------------------------------------
+// Muhurat planner: Brahma Muhurta inside the search span (audit CALC-3)
+
+/**
+ * The planner searches sunrise → next sunrise; the Brahma Muhurta inside that
+ * span is the 14th of the 15 muhurtas of the day's own night (sunset → next
+ * sunrise). Outside the polar regions it is the Brahma Muhurta the next
+ * date's Panchang lists. At Vardø on 2026-05-14 the night (23:46:35 →
+ * 23:56:14) ends on the same civil date and 05-15 has no sunrise, so the
+ * planner slices that night itself. Engine-pinned values (test/muhurat.test.ts).
+ */
+export const BRAHMA_IN_SPAN = {
+  delhi: {
+    startDate: '2026-01-15',
+    days: 14,
+    location: { latitude: 28.6139, longitude: 77.209 },
+    timeZone: 'Asia/Kolkata',
+    /** 2026-01-15's span (07:14:58 → 07:14:51 next day) holds 2026-01-16's Brahma Muhurta. */
+    first: ['2026-01-16T05:27:02+05:30', '2026-01-16T06:20:56+05:30'],
+  },
+  vardo: {
+    date: '2026-05-14',
+    location: { latitude: 70.3705, longitude: 31.1107 },
+    timeZone: 'Europe/Oslo',
+    night: ['2026-05-14T23:46:35+02:00', '2026-05-14T23:56:14+02:00'],
+    credited: ['2026-05-14T23:54:57+02:00', '2026-05-14T23:55:35+02:00'],
+  },
+} as const;
+
+/**
+ * The Brahma Muhurta a planner result credits on one date, as [first
+ * segment start, last segment end], and whether its segments join up; null
+ * when nothing is credited.
+ */
+export function creditedBrahma(r: MuhuratResult, date: string): { range: [string, string]; contiguous: boolean } | null {
+  const segments = r.windows
+    .filter((w) => w.date === date)
+    .flatMap((w) => w.segments)
+    .filter((s) => s.factors.some((f) => f.kind === 'period' && f.key === 'brahma-muhurta'));
+  if (segments.length === 0) return null;
+  return {
+    range: [segments[0]!.start, segments.at(-1)!.end],
+    contiguous: segments.every((s, i) => i === 0 || s.start === segments[i - 1]!.end),
+  };
+}
+
+/** Planner criteria that filter nothing (every minute qualifies). */
+export const OPEN_CRITERIA: Partial<MuhuratCriteria> = { avoidPeriods: [], choghadiyaQualities: [], localTimeWindow: null, excludeTithis: [], minDurationMinutes: 1 };
+
+/**
+ * BRAHMA_IN_SPAN.delhi with Brahma Muhurta preferred: for every searched
+ * date, the credited Brahma Muhurta next to the one the next date's Panchang
+ * lists.
+ */
+export function brahmaInSpanDelhi() {
+  const D = BRAHMA_IN_SPAN.delhi;
+  const result = findMuhurat({ startDate: D.startDate, days: D.days, location: D.location, timeZone: D.timeZone, criteria: { ...OPEN_CRITERIA, preferPeriods: ['brahma-muhurta'] } });
+  const days = Array.from({ length: D.days }, (_, i) => addDays(D.startDate, i)).map((date) => {
+    const nextPanchang = computePanchang({ date: addDays(date, 1), location: D.location, timeZone: D.timeZone });
+    const bm = nextPanchang.periods.find((x) => x.key === 'brahma-muhurta');
+    return { date, credited: creditedBrahma(result, date), nextBrahma: bm ? [bm.start, bm.end] : null, nextPanchang };
+  });
+  return { result, days };
+}
+
+/**
+ * BRAHMA_IN_SPAN.vardo with Brahma Muhurta preferred: the credited Brahma
+ * Muhurta, the day's own night and the 14th of its 15 parts.
+ */
+export function brahmaInSpanVardo() {
+  const V = BRAHMA_IN_SPAN.vardo;
+  const result = findMuhurat({ startDate: V.date, days: 1, location: V.location, timeZone: V.timeZone, criteria: { ...OPEN_CRITERIA, preferPeriods: ['brahma-muhurta'] } });
+  const b = hinduDayBounds(V.date, V.timeZone, V.location);
+  const night = [b.sunset, b.nextSunrise].map((x) => (x === null ? null : toLocalIso(x, V.timeZone)));
+  const own = b.sunset !== null && b.nextSunrise !== null ? brahmaMuhurta(b.sunset, b.nextSunrise) : null;
+  return {
+    result,
+    credited: creditedBrahma(result, V.date),
+    night,
+    ownNight: own ? [toLocalIso(own.startMs, V.timeZone), toLocalIso(own.endMs, V.timeZone)] : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Samvat and month taken at sunrise (audit CALC-9)
+
+/**
+ * New Delhi, 2026-03-19: Amavasya at sunrise; Chaitra Shukla Pratipada starts
+ * at the new moon (USNO 01:23 UT = 06:53 IST, usno-moon-phases.json) and ends
+ * before the next sunrise, so it is kshaya. Month and samvat are taken at
+ * sunrise, so they change on 03-20. Published calendars are said to mark
+ * 19 Mar 2026 as the New Year; that observance rule is not applied (PAN-17).
+ * Engine-pinned (test/panchang.test.ts).
+ */
+export const KSHAYA_PRATIPADA_2026 = {
+  date: '2026-03-19',
+  tithiNumbers: [30, 1, 2],
+  /** Start of Pratipada to the minute. */
+  pratipadaStart: '2026-03-19T06:53',
+  /** Pratipada starts after this date's sunrise and ends before its next sunrise. */
+  pratipadaKshaya: true,
+  amanta: { key: 'phalguna', adhika: false },
+  samvat: { vikram: 2082, shaka: 1947 },
+  next: {
+    date: '2026-03-20',
+    tithi: { key: 'dwitiya', paksha: 'shukla' },
+    amanta: { key: 'chaitra', adhika: false },
+    samvat: { vikram: 2083, shaka: 1948 },
+  },
+};
+
+/** The facts KSHAYA_PRATIPADA_2026 pins, read from two consecutive Panchangs. */
+export function kshayaPratipadaFacts(p: Panchang, next: Panchang): typeof KSHAYA_PRATIPADA_2026 {
+  const pratipada = p.tithi[1]!;
+  return {
+    date: p.date,
+    tithiNumbers: p.tithi.map((t) => t.number),
+    pratipadaStart: pratipada.start.slice(0, 16),
+    pratipadaKshaya:
+      Date.parse(pratipada.start) > Date.parse(p.sun.sunrise!) && Date.parse(pratipada.end) < Date.parse(p.sun.nextSunrise!),
+    amanta: p.lunarMonth.amanta,
+    samvat: p.samvat,
+    next: {
+      date: next.date,
+      tithi: { key: next.tithi[0]!.key, paksha: next.tithi[0]!.paksha },
+      amanta: next.lunarMonth.amanta,
+      samvat: next.samvat,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Kundli warnings (audit CALC-5, CALC-12)
+
+const DELHI: GeoLocation = { latitude: 28.6139, longitude: 77.209 };
+const MUMBAI: GeoLocation = { latitude: 19.076, longitude: 72.8777 };
+const LONDON: GeoLocation = { latitude: 51.5074, longitude: -0.1278 };
+const NEW_YORK: GeoLocation = { latitude: 40.7128, longitude: -74.006 };
+
+/** The Kundli test chart: New Delhi, 2000-01-01 12:00 IST. */
+export const KUNDLI_BASE: KundliInput = { date: '2000-01-01', time: '12:00', timeZone: 'Asia/Kolkata', location: DELHI };
+
+export interface WarningCase {
+  label: string;
+  input: KundliInput;
+  /** Whether the warning must be raised. */
+  flagged: boolean;
+}
+
+/** Zones of HISTORICAL_LOCAL_TIME without their aliases. */
+const SOUTH_ASIAN_ZONES = ['Asia/Kolkata', 'Asia/Dhaka', 'Asia/Karachi', 'Asia/Colombo', 'Asia/Kathmandu', 'Asia/Thimphu', 'Asia/Yangon'];
+
+/**
+ * 'historical-local-time' (audit CALC-5). South Asian zones: flagged before
+ * 1956-01-01 (the end of the tz database's "half a century" of city times),
+ * not from that date. Anywhere: flagged while the tz database gives local
+ * mean time (Europe/London until 1847-12-01, America/New_York until
+ * 1883-11-18); never in fixed-offset zones. Engine-pinned (test/kundli.test.ts).
+ */
+export const HISTORICAL_LOCAL_TIME_CASES: { southAsia: WarningCase[]; localMeanTime: WarningCase[] } = {
+  southAsia: [
+    // Audit example: the tz database reads Mumbai 1950 as IST (+05:30); Bombay Time (about +04:51) may have been in use.
+    { label: 'Mumbai 1950-03-10 07:30', input: { ...KUNDLI_BASE, date: '1950-03-10', time: '07:30', location: MUMBAI }, flagged: true },
+    ...[...SOUTH_ASIAN_ZONES, 'Asia/Calcutta', 'Asia/Rangoon'].map((timeZone) => ({
+      label: `${timeZone} 1955-12-31 23:59`,
+      input: { ...KUNDLI_BASE, timeZone, date: '1955-12-31', time: '23:59' },
+      flagged: true,
+    })),
+    ...SOUTH_ASIAN_ZONES.map((timeZone) => ({
+      label: `${timeZone} 1956-01-01 00:00`,
+      input: { ...KUNDLI_BASE, timeZone, date: '1956-01-01', time: '00:00' },
+      flagged: false,
+    })),
+    { label: 'New Delhi 1943-06-01 12:00 (+06:30 war time)', input: { ...KUNDLI_BASE, date: '1943-06-01' }, flagged: true },
+  ],
+  localMeanTime: [
+    { label: 'London 1840-06-01 12:00', input: { ...KUNDLI_BASE, timeZone: 'Europe/London', location: LONDON, date: '1840-06-01' }, flagged: true },
+    { label: 'New York 1880-06-01 12:00', input: { ...KUNDLI_BASE, timeZone: 'America/New_York', location: NEW_YORK, date: '1880-06-01' }, flagged: true },
+    { label: 'London 1900-06-01 12:00', input: { ...KUNDLI_BASE, timeZone: 'Europe/London', location: LONDON, date: '1900-06-01' }, flagged: false },
+    { label: 'New York 1900-06-01 12:00', input: { ...KUNDLI_BASE, timeZone: 'America/New_York', location: NEW_YORK, date: '1900-06-01' }, flagged: false },
+    { label: 'UTC 1840-06-01 12:00', input: { ...KUNDLI_BASE, timeZone: 'UTC', date: '1840-06-01' }, flagged: false },
+  ],
+};
+
+/** Cases whose 'historical-local-time' warning differs from the expected one (empty when all agree). */
+export function historicalLocalTimeMismatches(cases: WarningCase[]): string[] {
+  return cases
+    .filter((c) => computeKundli(c.input).warnings.includes('historical-local-time') !== c.flagged)
+    .map((c) => `${c.label}: expected ${c.flagged ? 'flagged' : 'not flagged'}`);
+}
+
+const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/**
+ * 'navamsa-ascendant-sensitive' (audit CALC-12) on the test chart. 12:00:
+ * ascendant Meena 13°11′21″, 8′39″ short of the navamsa boundary at 13°20′,
+ * so the D9 lagna is Tula and Vrishchika from 12:01. 00:07: Kanya 11°36′45″,
+ * D9 Mesha from 00:02 to 00:12. Engine-pinned (test/kundli.test.ts).
+ */
+export const NAVAMSA_SENSITIVITY: {
+  flagged: NavamsaCase;
+  steady: NavamsaCase;
+  /** Every minute from 2000-01-01 23:50 to 2000-01-02 01:50 (Kanya, then Tula rising). */
+  scan: { fromMinute: number; minutes: number };
+} = {
+  // BPHS: Meena, a dual sign, counts from the 5th sign, so its 4th and 5th navamsas are Tula and
+  // Vrishchika. The D1 sign stays Meena for ±10 minutes, so only the navamsa warning is raised.
+  flagged: { time: '12:00', rashi: 'meena', degreeRange: [13, 13 + 1 / 3], d9: 'tula', neighbours: { '12:01': 'vrishchika' }, warnings: ['navamsa-ascendant-sensitive'] },
+  // Kanya's navamsa 10°–13°20′ is Mesha; Kanya rises slowly here (about 13′ a minute).
+  steady: {
+    time: '00:07',
+    rashi: 'kanya',
+    degreeRange: [10, 13 + 1 / 3],
+    d9: 'mesha',
+    neighbours: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [hm(i + 2), 'mesha'])),
+    warnings: [],
+  },
+  scan: { fromMinute: 23 * 60 + 50, minutes: 121 },
+};
+
+export interface NavamsaCase {
+  time: string;
+  rashi: RashiKey;
+  /** The ascendant's degree within the sign lies strictly inside this range. */
+  degreeRange: [number, number];
+  d9: RashiKey;
+  /** D9 lagna at other times of the same date. */
+  neighbours: Record<string, RashiKey>;
+  warnings: string[];
+}
+
+/** One NAVAMSA_SENSITIVITY case on the test chart: engine facts and their differences from the pinned values. */
+export function navamsaCaseCheck(kind: 'flagged' | 'steady') {
+  const e = NAVAMSA_SENSITIVITY[kind];
+  const k = computeKundli({ ...KUNDLI_BASE, time: e.time });
+  const asc = k.ascendant!;
+  const neighbours = Object.fromEntries(Object.keys(e.neighbours).map((t) => [t, computeKundli({ ...KUNDLI_BASE, time: t }).navamsa.ascendant]));
+  const mismatches = [
+    asc.rashi !== e.rashi && `ascendant ${asc.rashi}, expected ${e.rashi}`,
+    !(asc.degreeInSign > e.degreeRange[0] && asc.degreeInSign < e.degreeRange[1]) && `ascendant ${asc.dms} outside ${e.degreeRange.join('°–')}°`,
+    k.navamsa.ascendant !== e.d9 && `D9 lagna ${k.navamsa.ascendant}, expected ${e.d9}`,
+    ...Object.entries(e.neighbours).map(([t, d9]) => neighbours[t] !== d9 && `D9 lagna at ${t} ${neighbours[t]}, expected ${d9}`),
+    JSON.stringify(k.warnings) !== JSON.stringify(e.warnings) && `warnings ${JSON.stringify(k.warnings)}, expected ${JSON.stringify(e.warnings)}`,
+  ].filter((x): x is string => typeof x === 'string');
+  return { rashi: asc.rashi, dms: asc.dms, d9: k.navamsa.ascendant, neighbours, warnings: k.warnings, mismatches };
+}
+
+/**
+ * Over NAVAMSA_SENSITIVITY.scan, minute by minute: the warning must be raised
+ * exactly when the D9 lagna at a whole minute 1 to 5 minutes away differs
+ * from the one at the minute itself.
+ */
+export function navamsaWarningScan(): { checked: number; flagged: number; mismatches: string[] } {
+  const { fromMinute, minutes } = NAVAMSA_SENSITIVITY.scan;
+  const day = (m: number): KundliInput => ({ ...KUNDLI_BASE, date: m < 24 * 60 ? '2000-01-01' : '2000-01-02', time: hm(m % (24 * 60)) });
+  const sign = new Map<number, string | null>();
+  for (let m = fromMinute - 5; m < fromMinute + minutes + 5; m++) sign.set(m, computeKundli(day(m)).navamsa.ascendant);
+  let flagged = 0;
+  const mismatches: string[] = [];
+  for (let m = fromMinute; m < fromMinute + minutes; m++) {
+    const expected = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].some((d) => sign.get(m + d) !== sign.get(m));
+    const got = computeKundli(day(m)).warnings.includes('navamsa-ascendant-sensitive');
+    if (got !== expected) mismatches.push(`${hm(m % (24 * 60))}: ${got ? 'flagged' : 'not flagged'}`);
+    if (got) flagged++;
+  }
+  return { checked: minutes, flagged, mismatches };
 }

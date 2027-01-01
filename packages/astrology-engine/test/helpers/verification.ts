@@ -1,11 +1,12 @@
 /**
- * Comparisons of engine output with the stored reference fixtures. The
- * accuracy tests assert on these results, and
+ * Comparisons of engine output with the stored reference fixtures, and the
+ * ascendant property checks. The accuracy tests assert on these results, and
  * scripts/verification-register.ts prints the same numbers into
  * docs/CALCULATION_VERIFICATION.md, so the register and the tests cannot
  * disagree about what was measured or what tolerance applies.
  */
 import * as A from 'astronomy-engine';
+import { localSiderealDeg, tropicalAscendant, tropicalMidheaven } from '../../src/ascendant';
 import { meanAyanamsa, trueAyanamsa } from '../../src/ayanamsa';
 import {
   meanNodeLongitude,
@@ -16,10 +17,18 @@ import {
   type Body,
 } from '../../src/ephemeris';
 import { nextMoonPhase, nextSunTropicalCrossing, type MoonPhaseTarget } from '../../src/lunar';
-import { angleDiff, DEG, norm360 } from '../../src/math';
+import { angleDiff, atan2Deg, cosDeg, DEG, MS_PER_DAY, norm360, sinDeg, tanDeg } from '../../src/math';
+import { hinduDayBounds, POLAR_SPAN_MS, type HinduDayBounds, type PanchangWarning } from '../../src/panchang/dayBoundaries';
 import { computePanchang } from '../../src/panchang/panchang';
 import { riseSetOnLocalDay } from '../../src/riseSet';
-import { REFERENCE_LOCATIONS } from '../fixtures/reference-plan';
+import { localDateOf, toLocalIso } from '../../src/time';
+import {
+  POLAR_EDGE_DATES,
+  POLAR_EDGE_LOCATIONS,
+  POLAR_TRANSITION_LOCATION_ID,
+  REFERENCE_LOCATIONS,
+  type ReferenceLocation,
+} from '../fixtures/reference-plan';
 import {
   interpolateAngle,
   jdToMs,
@@ -70,6 +79,10 @@ export const TOLERANCE = {
   iaeMeanAyanamsaArcsec: 0.3,
   /** Published to the arcsecond (±0.5″) plus star-catalogue and precession-model differences. */
   spicaArcsec: 1,
+  /** Ascendant altitude (degrees) and |sin azimuth| of the midheaven in the horizon property checks. */
+  ascendantHorizon: 1e-4,
+  /** Engine ascendant vs the textbook value (+ 180° where that is the setting point), degrees. */
+  ascendantSwapDeg: 1e-9,
 } as const;
 
 export type Limb = 'tithi' | 'karana' | 'nakshatra' | 'yoga';
@@ -126,6 +139,214 @@ export function riseSetVsUsno(body: 'sun' | 'moon'): RiseSetComparison {
     }
   }
   return { stats: stats(errors), presenceMismatches, absentInBoth };
+}
+
+// ---------------------------------------------------------------------------
+// USNO: day boundaries on polar transition and polar edge days (audit CALC-2)
+
+/** One day boundary from the engine beside the one the USNO events imply; null means none within 24 h. */
+export interface BoundaryPair {
+  label: string;
+  timeZone: string;
+  engine: number | null;
+  usno: number | null;
+}
+
+type SunEventKind = 'Rise' | 'Set';
+
+/**
+ * The Sun's rises and sets that USNO lists for one place, with lookups that
+ * apply the engine's documented rule to the USNO events alone: the sunset is
+ * the first one within 24 h after the sunrise, the next sunrise the first
+ * within 24 h after that sunset, the previous sunset the last within 24 h
+ * before the sunrise; a daytime or night of 24 h or more is polar and has no
+ * such boundary. An expected "none" is only accepted when the fixture covers
+ * the whole 24 h it was looked for in: the lookups throw otherwise.
+ */
+export function usnoSunEvents(records: UsnoRiseSetFixture['records'], place: ReferenceLocation) {
+  const events = records.flatMap((rec) =>
+    rec.sun
+      .filter((p): p is { phen: SunEventKind; time: string } => (p.phen === 'Rise' || p.phen === 'Set') && p.time !== null)
+      .map((p) => ({ kind: p.phen, ms: usnoLocalToMs(rec.date, p.time, rec.tzOffsetHours) })),
+  );
+  const covered = new Set(records.map((r) => r.date));
+
+  function requireDate(date: string) {
+    if (!covered.has(date)) throw new Error(`No USNO data for ${place.id} ${date} in the fixture`);
+  }
+
+  /** Throws unless the fixture has a record for every civil date that [from, to] touches. */
+  function requireCovered(from: number, to: number) {
+    for (let t = from; ; t += MS_PER_DAY / 2) {
+      requireDate(localDateOf(Math.min(t, to), place.timeZone));
+      if (t >= to) break;
+    }
+  }
+
+  function firstAfter(kind: SunEventKind, after: number): number | null {
+    const found = events.find((e) => e.kind === kind && e.ms > after && e.ms < after + POLAR_SPAN_MS);
+    requireCovered(after, found ? found.ms : after + POLAR_SPAN_MS);
+    return found ? found.ms : null;
+  }
+
+  function lastBefore(kind: SunEventKind, before: number): number | null {
+    const found = events.filter((e) => e.kind === kind && e.ms < before && e.ms >= before - POLAR_SPAN_MS).at(-1);
+    requireCovered(found ? found.ms : before - POLAR_SPAN_MS, before);
+    return found ? found.ms : null;
+  }
+
+  /** The first sunrise USNO lists on a civil date, or null (the fixture must cover the date). */
+  function riseOn(date: string): number | null {
+    requireDate(date);
+    return events.find((e) => e.kind === 'Rise' && localDateOf(e.ms, place.timeZone) === date)?.ms ?? null;
+  }
+
+  /** Engine boundaries for a date with a sunrise, next to those derived from the USNO events. */
+  function compare(date: string): { pairs: BoundaryPair[]; engine: HinduDayBounds } {
+    const engine = hinduDayBounds(date, place.timeZone, place);
+    const rise = riseOn(date);
+    if (rise === null) throw new Error(`USNO lists no sunrise for ${place.id} ${date}`);
+    const set = firstAfter('Set', rise);
+    const next = set !== null ? firstAfter('Rise', set) : null;
+    const previous = lastBefore('Set', rise);
+    const pair = (what: string, mine: number | null, usno: number | null): BoundaryPair => ({
+      label: `${place.id} ${date} ${what}`,
+      timeZone: place.timeZone,
+      engine: mine,
+      usno,
+    });
+    return {
+      engine,
+      pairs: [
+        pair('sunrise', engine.sunrise, rise),
+        pair('sunset after sunrise', engine.sunset, set),
+        pair('next sunrise', engine.nextSunrise, next),
+        pair('previous sunset', engine.previousSunset, previous),
+      ],
+    };
+  }
+
+  return { covered, riseOn, compare };
+}
+
+/**
+ * Boundaries that one side has and the other does not, or that differ by
+ * more than the rise/set tolerance. Empty when every pair agrees.
+ */
+export function boundaryMismatches(pairs: BoundaryPair[]): string[] {
+  const show = (ms: number | null, zone: string) => (ms === null ? 'none' : toLocalIso(ms, zone));
+  return pairs.filter((p) => !pairAgrees(p)).map((p) => `${p.label}: engine ${show(p.engine, p.timeZone)} vs USNO ${show(p.usno, p.timeZone)}`);
+}
+
+/** Both sides have the boundary within the rise/set tolerance, or neither has it. */
+function pairAgrees({ engine, usno }: BoundaryPair): boolean {
+  if (engine === null || usno === null) return engine === usno;
+  return Math.abs(engine - usno) <= TOLERANCE.riseSetSeconds * 1000;
+}
+
+/** Error statistics (seconds) over the boundaries that exist on both sides. */
+export function boundaryStats(pairs: BoundaryPair[]): ErrorStats {
+  return stats(
+    pairs
+      .filter((p) => p.engine !== null && p.usno !== null)
+      .map((p) => ({ value: (p.engine! - p.usno!) / 1000, label: p.label })),
+  );
+}
+
+/** Tromsø transition dates checked in full, with the warnings their missing boundaries imply. */
+export const POLAR_TRANSITION_CASES: Array<[date: string, warnings: PanchangWarning[]]> = [
+  ['2026-01-15', ['no-previous-sunset']], // first sunrise after the polar night
+  ['2026-05-17', []], // the previous sunset is 76 min before sunrise (a backward search once returned the sunrise itself)
+  ['2026-05-18', ['no-sunset-after-sunrise']], // the midnight sun begins
+  ['2026-07-26', []], // first sunset after the midnight sun, 30 min before sunrise
+  ['2026-07-27', []],
+  ['2026-11-27', ['no-next-sunrise']], // last sunrise before the polar night
+];
+/** Boundaries that exist in POLAR_TRANSITION_CASES: 6 sunrises + 5 sunsets + 4 next sunrises + 5 previous sunsets. */
+export const POLAR_TRANSITION_BOUNDARIES = 20;
+
+/** Polar edge dates checked in full (place id, date, implied warnings). */
+export const POLAR_EDGE_CASES: Array<[id: string, date: string, warnings: PanchangWarning[]]> = [
+  ['utqiagvik', '2026-01-22', ['no-previous-sunset']], // first sunrise after the polar night
+  ['vardo', '2026-05-14', []], // sunset 23:47 and next sunrise 23:56 on the same date
+];
+/** Utqiagvik: sunrise, sunset, next sunrise (no previous sunset); Vardø: all four. */
+export const POLAR_EDGE_BOUNDARIES = 7;
+
+export interface PolarBoundaryComparison {
+  cases: Array<{ label: string; pairs: BoundaryPair[]; engine: HinduDayBounds; expectedWarnings: PanchangWarning[] }>;
+  /** Over the boundaries that exist on both sides, seconds. */
+  stats: ErrorStats;
+  /** Boundaries both sides say are missing. */
+  absentInBoth: number;
+  /** Presence or tolerance failures (boundaryMismatches). */
+  mismatches: string[];
+  /** Dates whose engine warnings differ from the ones the missing boundaries imply. */
+  warningMismatches: string[];
+}
+
+function summarise(cases: PolarBoundaryComparison['cases']): PolarBoundaryComparison {
+  const pairs = cases.flatMap((c) => c.pairs);
+  return {
+    cases,
+    stats: boundaryStats(pairs),
+    absentInBoth: pairs.filter((p) => p.engine === null && p.usno === null).length,
+    mismatches: boundaryMismatches(pairs),
+    warningMismatches: cases
+      .filter((c) => JSON.stringify(c.engine.warnings) !== JSON.stringify(c.expectedWarnings))
+      .map((c) => `${c.label}: engine ${JSON.stringify(c.engine.warnings)}, expected ${JSON.stringify(c.expectedWarnings)}`),
+  };
+}
+
+export function polarTransitionPlace(): ReferenceLocation {
+  return REFERENCE_LOCATIONS.find((l) => l.id === POLAR_TRANSITION_LOCATION_ID)!;
+}
+
+/** Tromsø's 2026 polar transition days vs usno-rise-set-polar-transitions.json. */
+export function polarTransitionsVsUsno(): PolarBoundaryComparison {
+  const place = polarTransitionPlace();
+  const usno = usnoSunEvents(loadFixture<UsnoRiseSetFixture>('usno-rise-set-polar-transitions.json').records, place);
+  return summarise(
+    POLAR_TRANSITION_CASES.map(([date, expectedWarnings]) => ({ label: `${place.id} ${date}`, ...usno.compare(date), expectedWarnings })),
+  );
+}
+
+/** USNO events for one polar edge place (usno-rise-set-polar-edges.json). */
+export function polarEdgeUsno(id: string) {
+  const place = POLAR_EDGE_LOCATIONS.find((l) => l.id === id)!;
+  const records = loadFixture<UsnoRiseSetFixture>('usno-rise-set-polar-edges.json').records.filter((r) => r.location === id);
+  return { place, ...usnoSunEvents(records, place) };
+}
+
+/**
+ * Utqiagvik and Vardø vs usno-rise-set-polar-edges.json: the full day
+ * boundaries on POLAR_EDGE_CASES, and the first sunrise (or none) on every
+ * fixture date.
+ */
+export function polarEdgesVsUsno(): PolarBoundaryComparison & {
+  firstSunrise: { pairs: BoundaryPair[]; agree: number; absentInBoth: number; mismatches: string[] };
+} {
+  const full = summarise(
+    POLAR_EDGE_CASES.map(([id, date, expectedWarnings]) => ({ label: `${id} ${date}`, ...polarEdgeUsno(id).compare(date), expectedWarnings })),
+  );
+  const firstPairs = POLAR_EDGE_LOCATIONS.flatMap((l) => {
+    const usno = polarEdgeUsno(l.id);
+    return POLAR_EDGE_DATES[l.id]!.map((date) => ({
+      label: `${l.id} ${date} first sunrise`,
+      timeZone: l.timeZone,
+      engine: hinduDayBounds(date, l.timeZone, l).sunrise,
+      usno: usno.riseOn(date),
+    }));
+  });
+  return {
+    ...full,
+    firstSunrise: {
+      pairs: firstPairs,
+      agree: firstPairs.filter((p) => p.engine !== null && pairAgrees(p)).length,
+      absentInBoth: firstPairs.filter((p) => p.engine === null && p.usno === null).length,
+      mismatches: boundaryMismatches(firstPairs),
+    },
+  };
 }
 
 const PHASE_TARGET: Record<string, MoonPhaseTarget> = {
@@ -385,4 +606,110 @@ export function meanNodeVsMeeus(): { expectedDeg: number; actualDeg: number; del
   const ms = Date.UTC(1987, 3, 10) - 55_200;
   const actualDeg = meanNodeLongitude(ms) - nutationAndObliquity(ms).dpsi;
   return { expectedDeg: 11.2531, actualDeg, deltaDeg: actualDeg - 11.2531 };
+}
+
+// ---------------------------------------------------------------------------
+// Ascendant and midheaven: property checks with astronomy-engine's own
+// horizon transform (no reference fixture, so the register marks them Pinned)
+
+/**
+ * Sampling of the ascendant property checks. test/kundli.test.ts draws a new
+ * random sample from these ranges on every run; the register draws a seeded
+ * sample from the same ranges.
+ */
+export const ASCENDANT_SAMPLE = {
+  fromMs: Date.UTC(1900, 0, 1),
+  toMs: Date.UTC(2100, 0, 1),
+  /** General check: latitudes uniform in ±85°. */
+  maxLatitude: 85,
+  runs: 1000,
+  /** Runs beyond this latitude count as inside a polar circle (≈ 66.56°)… */
+  polarCircle: 66.6,
+  /** …and more than this many must be (about 22% of runs are). */
+  minPolarRuns: 100,
+  /** Polar-circle rule: latitudes uniform in 67°–85°, north or south. */
+  polarLatitude: [67, 85] as const,
+  polarRuns: 500,
+  /** The setting point must have been swapped more often than this, so the rule is exercised. */
+  minSwaps: 50,
+} as const;
+
+/** Altitude and azimuth of an ecliptic-of-date point by astronomy-engine's horizon transform (independent of src/ascendant.ts). */
+export function horizonOfEclipticPoint(lambda: number, ms: number, lat: number, lon: number): A.HorizontalCoordinates {
+  const eps = nutationAndObliquity(ms).trueObliquity;
+  const ra = (atan2Deg(sinDeg(lambda) * cosDeg(eps), cosDeg(lambda)) + 360) % 360;
+  const dec = Math.asin(sinDeg(eps) * sinDeg(lambda)) / DEG;
+  return A.Horizon(new Date(ms), new A.Observer(lat, lon, 0), ra / 15, dec);
+}
+
+/** The textbook ascendant formula without the polar-circle correction. */
+export function textbookAscendant(ms: number, lat: number, lon: number): number {
+  const ramc = localSiderealDeg(ms, lon);
+  const eps = nutationAndObliquity(ms).trueObliquity;
+  return norm360(atan2Deg(cosDeg(ramc), -(sinDeg(ramc) * cosDeg(eps) + tanDeg(lat) * sinDeg(eps))));
+}
+
+/** Engine ascendant and midheaven seen through the horizon transform. */
+export function ascendantOnHorizon(ms: number, lat: number, lon: number): { altitude: number; azimuth: number; mcSinAzimuth: number } {
+  const asc = horizonOfEclipticPoint(tropicalAscendant(ms, lat, lon), ms, lat, lon);
+  const mc = horizonOfEclipticPoint(tropicalMidheaven(ms, lon), ms, lat, lon);
+  return { altitude: asc.altitude, azimuth: asc.azimuth, mcSinAzimuth: Math.abs(Math.sin(mc.azimuth * DEG)) };
+}
+
+export interface PolarAscendantCheck {
+  textbookDeg: number;
+  textbookAzimuth: number;
+  /** The textbook point is west of the meridian (azimuth > 180°), so the engine must give the opposite point. */
+  swapped: boolean;
+  ascendantDeg: number;
+  /** |engine − expected|, degrees; expected = textbook value, + 180° when swapped. */
+  deviationDeg: number;
+  /** Engine ascendant through the horizon transform. */
+  altitude: number;
+  azimuth: number;
+}
+
+/** The polar-circle rule of src/ascendant.ts (audit CALC-4), checked at one instant and place. */
+export function polarAscendantCheck(ms: number, lat: number, lon: number): PolarAscendantCheck {
+  const ascendantDeg = tropicalAscendant(ms, lat, lon);
+  const textbookDeg = textbookAscendant(ms, lat, lon);
+  const textbookAzimuth = horizonOfEclipticPoint(textbookDeg, ms, lat, lon).azimuth;
+  const swapped = textbookAzimuth > 180;
+  const h = horizonOfEclipticPoint(ascendantDeg, ms, lat, lon);
+  return {
+    textbookDeg,
+    textbookAzimuth,
+    swapped,
+    ascendantDeg,
+    deviationDeg: Math.abs(angleDiff(ascendantDeg, swapped ? textbookDeg + 180 : textbookDeg)),
+    altitude: h.altitude,
+    azimuth: h.azimuth,
+  };
+}
+
+/** Audit CALC-4 example: at Tromsø the textbook formula gives the setting point. */
+export const TROMSO_ASCENDANT = {
+  utc: '2026-01-01T08:44:24Z',
+  latitude: 69.65,
+  longitude: 18.96,
+  textbookDeg: 237.76,
+  textbookAzimuth: 194.66,
+  ascendantDeg: 57.76,
+  azimuth: 14.66,
+} as const;
+
+/** The engine on TROMSO_ASCENDANT's instant and place. */
+export function tromsoAscendantExample(): { textbookDeg: number; textbookAzimuth: number; ascendantDeg: number; azimuth: number; altitude: number } {
+  const { utc, latitude: lat, longitude: lon } = TROMSO_ASCENDANT;
+  const ms = Date.parse(utc);
+  const textbookDeg = textbookAscendant(ms, lat, lon);
+  const ascendantDeg = tropicalAscendant(ms, lat, lon);
+  const h = horizonOfEclipticPoint(ascendantDeg, ms, lat, lon);
+  return {
+    textbookDeg,
+    textbookAzimuth: horizonOfEclipticPoint(textbookDeg, ms, lat, lon).azimuth,
+    ascendantDeg,
+    azimuth: h.azimuth,
+    altitude: h.altitude,
+  };
 }
