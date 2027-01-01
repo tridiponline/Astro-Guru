@@ -1,32 +1,29 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
 import { defaultAppData } from '@astro-guru/domain';
 import { createApp } from '../src/app';
 import { createAuth } from '../src/auth';
 import { withVerifiedClientAddress } from '../src/client-address';
-import { openPglite, type DatabaseHandle } from '../src/db/client';
+import type { DatabaseHandle } from '../src/db/client';
 import { loadEnv } from '../src/env';
 import { meRoutes } from '../src/routes/me';
+import { openTestDatabases, type TestDatabases } from './support/database';
 
 const BASE = 'http://localhost:8787';
-let template: PGlite;
+let dbs: TestDatabases;
 let handle: DatabaseHandle;
 let app: ReturnType<typeof createApp>;
 let deleted: string[] = [];
 
 beforeAll(async () => {
-  template = new PGlite();
-  await openPglite(undefined, template); // migrate once
+  dbs = await openTestDatabases();
 }, 60_000);
 afterAll(async () => {
-  await template.close();
+  await dbs.dispose();
 });
 
 beforeEach(async () => {
   deleted = [];
-  // clone() is typed as the interface but returns a PGlite instance.
-  const client = (await template.clone()) as PGlite;
-  handle = await openPglite(undefined, client);
+  handle = await dbs.fresh();
   const auth = createAuth(handle.db, {
     secret: 'test-secret-'.padEnd(40, 'x'),
     baseURL: BASE,
@@ -97,6 +94,30 @@ describe('accounts and opt-in sync', () => {
     const got = await app.request(`${BASE}/v1/me/data`, { headers: bearer });
     expect(got.headers.get('etag')).toBe('"2"');
     expect(await got.json()).toMatchObject({ revision: 2, data: { preferences: { language: 'hi' } } });
+  });
+
+  // On Postgres these run on separate pooled connections at the same time;
+  // PGlite runs them one after another (audit TEST-9).
+  it('of several simultaneous writes with the same If-Match, exactly one wins', async () => {
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    expect((await put(bearer, doc)).status).toBe(200);
+    const profile = (id: string) => ({ id, name: id, relation: 'self', birth: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
+    const versions = ['a', 'b', 'c', 'd'].map((id) => ({ ...doc, profiles: [profile(id)] }));
+    const answers = await Promise.all(versions.map((v) => put(bearer, v, '"1"')));
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
+    const winner = versions[answers.findIndex((r) => r.status === 200)]!;
+    const got = (await (await app.request(`${BASE}/v1/me/data`, { headers: bearer })).json()) as { revision: number; data: { profiles: unknown[] } };
+    expect(got.revision).toBe(2);
+    expect(got.data.profiles).toEqual(winner.profiles);
+  });
+
+  it('of several simultaneous first uploads, exactly one is stored', async () => {
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const answers = await Promise.all(['en', 'hi', 'en', 'hi'].map((language) => put(bearer, { ...doc, preferences: { ...doc.preferences, language } })));
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
+    for (const r of answers.filter((a) => a.status === 409)) expect(await r.json()).toMatchObject({ error: 'conflict', revision: 1 });
   });
 
   it('rejects invalid documents', async () => {

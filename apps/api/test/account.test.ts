@@ -1,14 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import type { Transporter } from 'nodemailer';
 import { createAccountClient } from '@astro-guru/api-client';
 import { defaultAppData } from '@astro-guru/domain';
-import { openPglite, type DatabaseHandle } from '../src/db/client';
+import type { DatabaseHandle } from '../src/db/client';
 import { companionUsage, session, user, verification } from '../src/db/schema';
 import { loadEnv } from '../src/env';
 import { composeMail, devMailbox, mailLocale, smtpMailer, type DevMailbox } from '../src/mail';
 import { buildServer } from '../src/server-app';
+import { openTestDatabases, type TestDatabases } from './support/database';
 
 /**
  * Account flows through the real Better Auth configuration (buildServer),
@@ -20,7 +20,7 @@ const API = 'http://localhost:8787';
 const WEB = 'http://localhost:3000';
 const PASSWORD = 'correct-horse-battery';
 
-let template: PGlite;
+let dbs: TestDatabases;
 let handle: DatabaseHandle;
 let box: DevMailbox;
 let server: ReturnType<typeof buildServer>;
@@ -37,14 +37,13 @@ const ENV = {
 };
 
 beforeAll(async () => {
-  template = new PGlite();
-  await openPglite(undefined, template);
+  dbs = await openTestDatabases();
 }, 60_000);
 afterAll(async () => {
-  await template.close();
+  await dbs.dispose();
 });
 beforeEach(async () => {
-  handle = await openPglite(undefined, (await template.clone()) as PGlite);
+  handle = await dbs.fresh();
   box = devMailbox();
   server = buildServer(loadEnv(ENV), { handle, mailer: box });
 });
