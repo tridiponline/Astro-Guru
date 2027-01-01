@@ -7,10 +7,19 @@ import { nutationAndObliquity, ttDaysSinceJ2000, tropicalLongitude, type Body } 
  *
  * Lahiri (Chitrapaksha) is the standard adopted by the Government of India
  * (Calendar Reform Committee, 1955) and used by the Indian Astronomical
- * Ephemeris. It is defined by its value 23°15′00.658″ on 1956-03-21 0h
- * (JD 2435553.5, a "true" value that includes nutation of −16.77″). The
- * mean value at that epoch is therefore 23.250182778° − 0.004658035°, the
- * same anchor Swiss Ephemeris uses (SE_SIDM_LAHIRI).
+ * Ephemeris. It is defined by its value 23°15′00.658″ on 1956-03-21 0h TT
+ * (JD 2435553.5), the revision of the original 23°15′00″ that the IAE uses
+ * from 1985 (IAE 1989, p. 556, footnote). It is a "true" value: it includes
+ * the nutation in longitude of that date (Swiss Ephemeris documentation
+ * §2.8.5 and Appendix E, https://www.astro.com/swisseph/swisseph.htm, which
+ * says so, and says only that nutation on that date was over 16″). The mean
+ * value at that epoch is 23.250182778° − 0.004658035°, the anchor constant
+ * Swiss Ephemeris uses for SE_SIDM_LAHIRI in its source code: 23.250182778°
+ * is 23°15′00.658″, and the nutation term 0.004658035° = +16.77″ is derived
+ * from that constant, not quoted from the documentation.
+ * astronomy-engine's IAU 2000B nutation gives +16.81″ there, so the engine's
+ * true value at the anchor is 0.04″ above the definition
+ * (test/ayanamsa.test.ts).
  *
  * The mean ayanamsa at another epoch is the anchor plus the IAU 2006 general
  * precession in longitude accumulated since the anchor epoch. The "true"

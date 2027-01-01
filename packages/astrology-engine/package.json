@@ -11,7 +11,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
-    "fixtures:refresh": "NODE_USE_ENV_PROXY=1 tsx scripts/fetch-reference.ts"
+    "fixtures:refresh": "NODE_USE_ENV_PROXY=1 tsx scripts/fetch-reference.ts",
+    "verification:register": "tsx scripts/verification-register.ts"
   },
   "dependencies": {
     "astronomy-engine": "2.1.19",

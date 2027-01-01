@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { nextSunSiderealCrossing } from '../src/lunar';
 import { computePanchang, type Panchang } from '../src/panchang/panchang';
 import { choghadiya, horas, dayParts, type DayBoundaries } from '../src/panchang/periods';
-import { karanaKey, tithiKey } from '../src/panchang/tables';
+import { DUR_MUHURTAM, GULIKA_PART, karanaKey, tithiKey, YAMAGANDA_PART } from '../src/panchang/tables';
+import {
+  CHOGHADIYA_DAY_START,
+  CHOGHADIYA_NIGHT_START,
+  clockRange,
+  DUR_MUHURTAM_12H,
+  GULIKA_12H,
+  KSHAYA_1982_83,
+  MUHURTAS_12H,
+  PURNIMANTA_AROUND_ADHIKA,
+  syntheticDay,
+  YAMAGANDA_12H,
+} from './helpers/pinned';
 
 const DELHI = { latitude: 28.6139, longitude: 77.209 };
 const IST = 'Asia/Kolkata';
@@ -42,8 +55,12 @@ describe('Panchang structure', () => {
   it('reports the method used', () => {
     const p = delhi('2026-01-15');
     expect(p.method.ayanamsa.system).toBe('lahiri');
-    expect(p.method.ayanamsa.degrees).toBeGreaterThan(24.2);
-    expect(p.method.ayanamsa.degrees).toBeLessThan(24.25);
+    // True Lahiri ayanamsa at Delhi sunrise (07:14:58 IST = 01:44:58 UTC):
+    // mean 24°13′14.90″ (IAE anchor + IAU 2006 precession, see
+    // ayanamsa.test.ts) plus nutation in longitude +6.26″ = 24°13′21.16″.
+    // Tolerance 1″ (was a 3′ band before audit CALC-6).
+    expect(Math.abs(p.method.ayanamsa.degrees - (24 + 13 / 60 + 21.16 / 3600)) * 3600).toBeLessThan(1);
+    expect(p.method.ayanamsa.dms).toBe('24°13′21.16″');
     expect(p.method.riseSet).toBe('upper-limb-refracted');
   });
 });
@@ -56,7 +73,11 @@ describe('Panchang calendar facts', () => {
     expect(p.lunarMonth.amanta).toEqual({ key: 'pausha', adhika: false });
     expect(p.lunarMonth.purnimanta).toEqual({ key: 'magha', adhika: false });
     expect(p.samvat).toEqual({ vikram: 2082, shaka: 1947 });
-    // Sunrise agrees with USNO (07:15) and the new moon ending the month with USNO (Jan 19 01:22 IST)
+    // Sunrise 07:14:58 agrees with USNO (07:15, rounded to the minute); the
+    // screens show 07:14 because displayed times drop the seconds
+    // (docs/ACCURACY.md). The new moon ending the month agrees with USNO
+    // (Jan 19 01:22 IST, rounded; engine 01:21:55).
+    expect(p.sun.sunrise).toBe('2026-01-15T07:14:58+05:30');
     expect(p.sun.sunrise!.slice(11, 16)).toBe('07:14');
     expect(p.lunarMonth.newMoonEnd.slice(0, 16)).toBe('2026-01-19T01:21');
   });
@@ -91,27 +112,32 @@ describe('Panchang calendar facts', () => {
     const m = delhi(date).lunarMonth;
     return { amanta: m.amanta, purnimanta: m.purnimanta };
   };
-  it.each([
-    // date, amanta, purnimanta
-    ['2023-07-10', { key: 'ashadha', adhika: false }, { key: 'shravana', adhika: false }],
-    ['2023-07-18', { key: 'shravana', adhika: true }, { key: 'shravana', adhika: true }],
-    ['2023-08-02', { key: 'shravana', adhika: true }, { key: 'shravana', adhika: true }],
-    ['2023-08-10', { key: 'shravana', adhika: true }, { key: 'shravana', adhika: true }],
-    ['2023-08-16', { key: 'shravana', adhika: true }, { key: 'shravana', adhika: true }],
-    ['2023-08-17', { key: 'shravana', adhika: false }, { key: 'shravana', adhika: false }],
-    // Full moon 2023-08-31 07:05 IST falls after sunrise, so 31 Aug is still Shukla Purnima.
-    ['2023-08-31', { key: 'shravana', adhika: false }, { key: 'shravana', adhika: false }],
-    ['2023-09-01', { key: 'shravana', adhika: false }, { key: 'bhadrapada', adhika: false }],
-    ['2023-09-14', { key: 'shravana', adhika: false }, { key: 'bhadrapada', adhika: false }],
-    ['2026-05-10', { key: 'vaishakha', adhika: false }, { key: 'jyeshtha', adhika: false }],
-    ['2026-05-25', { key: 'jyeshtha', adhika: true }, { key: 'jyeshtha', adhika: true }],
-    ['2026-06-01', { key: 'jyeshtha', adhika: true }, { key: 'jyeshtha', adhika: true }],
-    ['2026-06-10', { key: 'jyeshtha', adhika: true }, { key: 'jyeshtha', adhika: true }],
-    ['2026-06-15', { key: 'jyeshtha', adhika: true }, { key: 'jyeshtha', adhika: true }],
-    ['2026-06-16', { key: 'jyeshtha', adhika: false }, { key: 'jyeshtha', adhika: false }],
-    ['2026-07-05', { key: 'jyeshtha', adhika: false }, { key: 'ashadha', adhika: false }],
-  ])('purnimanta month around adhika months, %s', (date, amanta, purnimanta) => {
+  it.each(PURNIMANTA_AROUND_ADHIKA.map((e) => [e.date, e.amanta, e.purnimanta] as const))('purnimanta month around adhika months, %s', (date, amanta, purnimanta) => {
     expect(months(date)).toEqual({ amanta, purnimanta });
+  });
+
+  describe('kshaya month 1982–83 (engine-pinned, not checked against a printed almanac)', () => {
+    it('the month of 14 Jan – 13 Feb 1983 holds both the Makara and Kumbha sankrantis', () => {
+      const p = delhi('1983-01-20');
+      expect(p.lunarMonth.newMoonStart.slice(0, 16)).toBe('1983-01-14T10:37');
+      expect(p.lunarMonth.newMoonEnd.slice(0, 16)).toBe('1983-02-13T06:01');
+      const start = Date.parse(p.lunarMonth.newMoonStart);
+      const end = Date.parse(p.lunarMonth.newMoonEnd);
+      const makara = nextSunSiderealCrossing(270, start);
+      const kumbha = nextSunSiderealCrossing(300, makara + 86_400_000);
+      expect(new Date(makara).toISOString().slice(0, 16)).toBe('1983-01-14T08:50');
+      expect(new Date(kumbha).toISOString().slice(0, 16)).toBe('1983-02-12T21:50');
+      expect(kumbha).toBeLessThan(end);
+    });
+
+    it.each(KSHAYA_1982_83.map((e) => [e.date, e] as const))('%s', (date, e) => {
+      const m = delhi(date).lunarMonth;
+      expect({ amanta: m.amanta, purnimanta: m.purnimanta, kshaya: m.kshaya }).toEqual({
+        amanta: e.amanta,
+        purnimanta: e.purnimanta,
+        kshaya: e.kshaya,
+      });
+    });
   });
 
   it('Makara Sankranti 2026 falls on 14 January (Sun enters sidereal Makara)', () => {
@@ -133,8 +159,8 @@ describe('time-division tables', () => {
   });
 
   it('Choghadiya: published day and night starting names for every weekday', () => {
-    const dayStart = ['udveg', 'amrit', 'rog', 'labh', 'shubh', 'char', 'kaal'];
-    const nightStart = ['shubh', 'char', 'kaal', 'udveg', 'amrit', 'rog', 'labh'];
+    const dayStart = CHOGHADIYA_DAY_START;
+    const nightStart = CHOGHADIYA_NIGHT_START;
     for (let w = 0; w < 7; w++) {
       const c = choghadiya(base(w));
       expect(c[0]!.key).toBe(dayStart[w]);
@@ -160,6 +186,56 @@ describe('time-division tables', () => {
     for (let w = 0; w < 7; w++) {
       const rk = dayParts(base(w)).find((p) => p.key === 'rahu-kaal')!;
       expect([rk.startMs / H + 6, rk.endMs / H + 6]).toEqual(expected[w]);
+    }
+  });
+
+  it('clockRange comparisons are exact: an instant off a whole minute shows its seconds', () => {
+    // The table tests below compare through clockRange; a period 29 s off must not read as 12:00–13:30.
+    expect(clockRange({ startMs: 6 * H, endMs: 7.5 * H })).toBe('12:00–13:30');
+    expect(clockRange({ startMs: 6 * H + 29_000, endMs: 7.5 * H - 29_000 })).toBe('12:00:29.000–13:29:31.000');
+    expect(clockRange({ startMs: 6 * H + 1, endMs: 7.5 * H })).toBe('12:00:00.001–13:30');
+    expect(clockRange({ startMs: -H, endMs: 18 * H })).toBe('05:00–00:00');
+  });
+
+  it('Yamaganda on a 12-hour day matches the familiar clock times (Sun 12:00–13:30 … Sat 13:30–15:00)', () => {
+    expect(YAMAGANDA_PART).toEqual([5, 4, 3, 2, 1, 7, 6]);
+    for (let w = 0; w < 7; w++) {
+      const yg = dayParts(syntheticDay(w)).filter((p) => p.key === 'yamaganda');
+      expect(yg.map(clockRange), `weekday ${w}`).toEqual([YAMAGANDA_12H[w]]);
+    }
+  });
+
+  it('Gulika Kaal on a 12-hour day matches the familiar clock times (Sun 15:00–16:30 … Sat 06:00–07:30)', () => {
+    expect(GULIKA_PART).toEqual([7, 6, 5, 4, 3, 2, 1]);
+    for (let w = 0; w < 7; w++) {
+      const gk = dayParts(syntheticDay(w)).filter((p) => p.key === 'gulika-kaal');
+      expect(gk.map(clockRange), `weekday ${w}`).toEqual([GULIKA_12H[w]]);
+    }
+  });
+
+  it('Dur Muhurtam on a 12-hour day: 48-minute muhurtas from the weekday table (Sun 16:24–17:12 … Sat 06:00–07:36)', () => {
+    expect(DUR_MUHURTAM.map((list) => list.map((d) => `${d.part} ${d.muhurta}`))).toEqual([
+      ['day 14'],
+      ['day 9', 'day 12'],
+      ['day 4', 'night 7'],
+      ['day 8'],
+      ['day 6', 'day 12'],
+      ['day 4', 'day 9'],
+      ['day 1', 'day 2'],
+    ]);
+    for (let w = 0; w < 7; w++) {
+      const dm = dayParts(syntheticDay(w)).filter((p) => p.key === 'dur-muhurtam');
+      expect(dm.map(clockRange), `weekday ${w}`).toEqual(DUR_MUHURTAM_12H[w]);
+      for (const p of dm) expect(p.quality).toBe('inauspicious');
+    }
+  });
+
+  it('Abhijit, Vijaya, Nishita and Brahma muhurtas on a 12-hour day (11:36, 14:00, 23:36, 04:24; 48 min each)', () => {
+    for (let w = 0; w < 7; w++) {
+      const parts = dayParts(syntheticDay(w));
+      for (const [key, range] of Object.entries(MUHURTAS_12H)) {
+        expect(parts.filter((p) => p.key === key).map(clockRange), `${key} weekday ${w}`).toEqual([range]);
+      }
     }
   });
 
