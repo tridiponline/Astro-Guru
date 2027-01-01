@@ -34,10 +34,15 @@ const KIND_ORDER = ['period', 'choghadiya', 'tithi', 'nakshatra', 'sunrise', 'su
 const ms = (iso: string) => Date.parse(iso);
 const contains = (x: { start: string; end: string }, t: number) => ms(x.start) <= t && t < ms(x.end);
 
-/** Items of both days, earlier day first, without the ones both days list. */
+/** Items of both days, earlier day first, each listed once (the same item can appear on both days). */
 function merged<T extends { start: string }>(prev: readonly T[], today: readonly T[], id: (x: T) => string): T[] {
-  const seen = new Set(prev.map(id));
-  return [...prev, ...today.filter((x) => !seen.has(id(x)))];
+  const seen = new Set<string>();
+  return [...prev, ...today].filter((x) => {
+    const k = id(x);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 /**

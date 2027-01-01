@@ -270,6 +270,14 @@ describe('formatRangePartsOnDay', () => {
       endMarker: '',
       sharedMarker: '',
     });
+    // Ends on two different other days: each end carries its own marker.
+    expect(formatRangePartsOnDay('2026-01-14T23:50:00+05:30', '2026-01-16T00:40:00+05:30', '2026-01-15', { ...opts, hour12: false })).toEqual({
+      start: '23:50',
+      end: '00:40',
+      startMarker: '(previous day)',
+      endMarker: '(next day)',
+      sharedMarker: '',
+    });
   });
 });
 

@@ -108,24 +108,40 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     - The Android channel is created at launch.
     - Calendar export with alarms, including saved Muhurats with the reasons they qualified.
     - Not yet run on a device.
+  - Navigation and UI redesign ("Quiet Sky", task 16), specified in
+    [docs/DESIGN.md](docs/DESIGN.md), on web and mobile:
+    - Shared step, one implementation used by both apps: colour, type-scale,
+      elevation, motion and layout tokens (with contrast tests), the task 16
+      strings in English and Hindi, `formatRangePartsOnDay` (byte-identical
+      to `formatRangeOnDay`), and the pure `glance()` and
+      `pakshaDayNumber()` helpers in `packages/domain`. The web and mobile
+      branches each wrote one; the merge kept the mobile branch's tokens,
+      strings, range parts and `glance()` (its key times follow the engine's
+      polar-day periods) and added the web branch's extra tests.
+    - Web: one navigation element: a header row at 64rem and above, and a
+      bottom bar of five tabs with a Settings gear in the header below it.
+      Every screen is rebuilt on shared components
+      (`apps/web/src/components/ui.tsx`); tables turn into lists or cards on
+      narrow screens, and nothing scrolls sideways at 320px. Fixes PROD-11
+      and MOBILE-05, 06, 08, 09 and 10. Review fixes: the calendar's compact
+      cells cover tablets (below a 52rem grid), the nav row fits 320px at
+      400% zoom, forced colours keep the current page, today and the now row
+      visible, and Companion has one primary button. Polar transition days
+      keep one note per missing day boundary (in the "At a glance" card) and
+      show a single Day or Night table where only one part exists.
+    - Mobile: five tabs with the Companion, the Settings gear on every tab,
+      Settings and About as stack screens with Back, bundled fonts
+      (Fraunces, Inter, Noto Sans Devanagari) loaded before the splash screen
+      hides, and every screen and state in the new components; fixes
+      MOBILE-02, MOBILE-03 and MOBILE-11. The independent review's findings
+      are fixed: wrapping buttons, Day/Night per date, labels under the tab
+      icons on tablets, the quality in period rows' spoken labels, no time
+      broken inside "(next day)" at 320, Hindi chart labels of 14px or more,
+      the calendar's today circle, the offline companion's "Try again"
+      feedback and a 44px Back button (see docs/AUDIT_PHASE2.md).
 - **In progress:**
-  - The navigation and UI redesign ("Quiet Sky", task 16) on web and mobile
-    branches. Shared step landed with it: new colour, type-scale, elevation,
-    motion and layout tokens (with contrast tests), the task 16 strings in
-    English and Hindi, `formatRangePartsOnDay` (byte-identical to
-    `formatRangeOnDay`), and the pure `glance()` and `pakshaDayNumber()`
-    helpers in `packages/domain`. Mobile (branch `ui/mobile`): five tabs
-    with the Companion, the Settings gear on every tab, Settings and About as
-    stack screens with Back, bundled fonts (Fraunces, Inter, Noto Sans
-    Devanagari) loaded before the splash screen hides, and every screen and
-    state in the new components; fixes MOBILE-02, MOBILE-03 and MOBILE-11.
-    The independent review's findings are fixed on `ui/mobile-fix` (which
-    also merges the current development branch): wrapping buttons, Day/Night
-    per date, labels under the tab icons on tablets, the quality in period
-    rows' spoken labels, no time broken inside "(next day)" at 320, Hindi
-    chart labels of 14px or more, the calendar's today circle, the offline
-    companion's "Try again" feedback and a 44px Back button (see
-    docs/AUDIT_PHASE2.md).
+  - The web visual baselines predate task 16; they must be regenerated in
+    the pinned container (`scripts/visual-docker.sh`) and reviewed.
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. Calculation items still open: CALC-5 and CALC-7 remainders,
   CALC-8, CALC-10, CALC-11 remainder, CALC-13, the rounding decision for
@@ -180,14 +196,18 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   caching) or an offline demo provider; replies stream as server-sent events;
   nothing is stored or logged. Screens show "What the companion sees" and the
   model that answered.
-- **Web** (`apps/web`): Today (date/place navigation, full Panchang, "now"
-  highlight, method disclosure), Calendar (month grid, observance markers,
+- **Web** (`apps/web`): Today (an "At a glance" card with what is in effect
+  now, the next change and key times; a night-sky Sun and Moon panel; full
+  Panchang, "now" highlight, method disclosure), Calendar (month grid, observance markers,
   ICS export), Settings (preferences, reminders, export/import/delete),
   About (method, accuracy, privacy, glossary) and a Muhurat planner (filters,
   results by date or score, each window explained part by part) and Kundli
   (birth profiles on the device, North/South Indian D1 and D9 charts,
   positions, houses, Vimshottari dasha) and the Companion (linked from Today
-  and Kundli). `NEXT_PUBLIC_API_URL` points it at the API.
+  and Kundli; an offline notice keeps "Ask" disabled until the connection
+  returns). Navigation: a header row at 64rem and above; below it, a bottom
+  bar with the five sections and a Settings link in the header.
+  `NEXT_PUBLIC_API_URL` points it at the API.
 - **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Muhurat,
   Kundli and Companion tabs (the Companion uses `EXPO_PUBLIC_API_URL`; it
   also opens from Today and Kundli). Settings is the gear in every tab's
@@ -198,11 +218,15 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 129 Playwright tests against production builds of the
+- **E2E** (`tests/e2e`): 275 Playwright tests (across the desktop, mobile, narrow and
+  expo-web projects, 33 of them the opt-in screenshot gallery) against production builds of the
   web app and the Expo web export, plus the real API (in memory, offline
   companion): axe WCAG 2.2 AA scans of every route in light/dark and
-  English/Hindi on desktop and Pixel 7 viewports, live companion round trips,
-  and 19 visual-regression baselines (`tests/e2e/__screenshots__/`).
+  English/Hindi on desktop, Pixel 7 and a 320×640 `narrow` project,
+  navigation and reflow checks (`navigation.spec.ts`), live companion round
+  trips, and 19 visual-regression baselines (`tests/e2e/__screenshots__/`).
+  The web baselines predate the task 16 redesign and must be regenerated in
+  the pinned container (`scripts/visual-docker.sh`) and reviewed.
 
 ## Verification commands (last run green)
 
@@ -259,7 +283,8 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
 - The New Year observance on a kshaya Chaitra Shukla Pratipada (19 Mar 2026)
   waits for festival rules (PAN-17); the samvat changes at the next sunrise.
 - Hindi strings need review by a native speaker.
-- Hindi strings for task 16 need native-speaker review.
+- Hindi strings for task 16 need native-speaker review (the task 16 blocks
+  in `packages/i18n/src/locales/hi.ts`).
 - Only the Lahiri ayanamsa is implemented.
 - Festival rules (Ekadashi etc.) not yet implemented.
 - Kundli shows whole-sign houses, D1 and D9 only; other house systems,
@@ -299,12 +324,10 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
 - Visual baselines depend on the capture environment's fonts (Linux,
   Playwright 1.63.0 Chromium, `system-ui` = Inter). The CI workflow (QA-03)
   runs them in the pinned Playwright container via `scripts/visual-docker.sh`;
-  bundling the web fonts (task 12) would make them portable. Four baselines
-  (web About, Companion at desktop and phone width, Expo Companion) predate
-  the "Report reply" button and the Anthropic privacy text and need a
-  reviewed refresh.
-- At phone width the web navigation (six items) wraps onto two rows; a
-  compact menu may read better.
+  bundling the web fonts (task 12) would make them portable. The web
+  baselines predate task 16, and the Expo Companion baseline predates the
+  "Report reply" button and the Anthropic privacy text; all need a reviewed
+  refresh in the pinned container.
 - Mobile app identifiers `com.astroguru.app` (iOS bundle ID, Android package)
   and the `astroguru` URL scheme are placeholders: the owner must confirm them
   before any store build. EAS is not configured.

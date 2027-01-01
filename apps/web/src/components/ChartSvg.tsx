@@ -64,7 +64,7 @@ export function ChartSvg({
           </text>
         )}
       </svg>
-      <figcaption id={captionId} className="muted">
+      <figcaption id={captionId} className="chart__caption t-body-sm">
         {caption}
       </figcaption>
     </figure>
