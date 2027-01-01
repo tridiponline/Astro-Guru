@@ -40,6 +40,7 @@ const DATA_NOTICES = [
     name: 'GeoNames city data',
     version: 'cities15000, admin1CodesASCII, countryInfo',
     license: 'CC-BY-4.0',
+    source: 'https://www.geonames.org',
     text: 'City data © GeoNames (https://www.geonames.org), licensed under the Creative Commons Attribution 4.0 License (https://creativecommons.org/licenses/by/4.0/). Astro Guru uses a subset (names, coordinates, time zones) in packages/domain/src/cities.',
   },
 ];

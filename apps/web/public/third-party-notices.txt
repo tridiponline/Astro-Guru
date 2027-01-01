@@ -804,6 +804,6 @@ SOFTWARE.
 ========================================================================
 GeoNames city data cities15000, admin1CodesASCII, countryInfo
 License: CC-BY-4.0
-Source: undefined
+Source: https://www.geonames.org
 
 City data © GeoNames (https://www.geonames.org), licensed under the Creative Commons Attribution 4.0 License (https://creativecommons.org/licenses/by/4.0/). Astro Guru uses a subset (names, coordinates, time zones) in packages/domain/src/cities.
