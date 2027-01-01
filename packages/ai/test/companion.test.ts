@@ -55,6 +55,27 @@ describe('grounding', () => {
     expect(text).not.toContain('BIRTH CHART');
   });
 
+  it('notes a tithi boundary within the engine’s error budget of a sunrise, for the day and in the coming days (audit CALC-8)', () => {
+    // Kathmandu 2025-02-28: Amavasya ends 32 s after sunrise, so 02-27 may hold it as kshaya and 02-28 may not.
+    const kathmandu = { name: 'Kathmandu', latitude: 27.7172, longitude: 85.324, timeZone: 'Asia/Kathmandu' };
+    const day = (date: string, comingDays = 0) => buildCompanionContext({ date, place: kathmandu, settings: SETTINGS, chart: null }, NOW, { comingDays });
+    const { text, panchang } = day('2025-02-28');
+    const [flag] = panchang.nearBoundary;
+    expect(flag).toMatchObject({ key: 'udaya-tithi-near-boundary', side: 'after-sunrise', budgetSeconds: 40, endingTithi: 30, beginningTithi: 1 });
+    expect(text).toContain(
+      `- Note: The tithi changes ${flag!.marginSeconds} seconds from sunrise, within this app’s measured margin of error (40 seconds). Other almanacs may give a different tithi for this day, so an observance such as Ekadashi or Purnima may fall on the neighbouring day. (Krishna Paksha Amavasya ends and Shukla Paksha Pratipada begins ${flag!.marginSeconds} s after sunrise.)`,
+    );
+    const coming = day('2025-02-26', 2).text;
+    expect(coming).toMatch(
+      /^- 2025-02-27 Thursday: Krishna Paksha Chaturdashi; Dhanishta\. Note: A tithi that begins during this day ends [\d.]+ seconds from the next sunrise, .* \(Krishna Paksha Amavasya ends and Shukla Paksha Pratipada begins [\d.]+ s after the next sunrise\.\)$/m,
+    );
+    expect(coming).toMatch(/^- 2025-02-28 Friday: Krishna Paksha Amavasya and Shukla Paksha Pratipada; Shatabhisha\. Note: The tithi changes [\d.]+ seconds from sunrise, /m);
+    // An ordinary day has no such note.
+    const plain = day('2025-03-01');
+    expect(plain.panchang.nearBoundary).toEqual([]);
+    expect(plain.text).not.toContain('margin of error');
+  });
+
   it('quotes every period and limb boundary exactly as the engine computed it (random places and dates)', () => {
     fc.assert(
       fc.property(

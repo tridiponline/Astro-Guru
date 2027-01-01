@@ -17,6 +17,7 @@ import { addDays, toLocalIso, weekdayOf } from '../time';
 import { assertValidPlaceAndDate } from '../validate';
 import { hinduDayBounds, type PanchangWarning } from './dayBoundaries';
 import { choghadiya, dayParts, horas, type DayBoundaries } from './periods';
+import { sunriseBoundaryFlags, UDAYA_TITHI_BUDGET_SECONDS, type SunriseBoundaryFlag } from './udaya';
 import {
   LUNAR_MONTH_KEYS,
   NAKSHATRA_KEYS,
@@ -111,6 +112,8 @@ export interface PanchangMethod {
   samvat: string;
   ritu: string;
   ayana: string;
+  /** How `nearBoundary` is decided, with the error budget and its source. */
+  nearBoundary: string;
   notes: string[];
 }
 
@@ -153,6 +156,13 @@ export interface Panchang {
   method: PanchangMethod;
   /** Day boundaries that do not exist here on this date (polar regions only); the periods that need them are omitted. */
   warnings: PanchangWarning[];
+  /**
+   * Tithi boundaries closer to the sunrise or the next sunrise than the
+   * engine's measured error budget (audit CALC-8), where the udaya tithi or a
+   * kshaya tithi may differ in other almanacs. Usually empty. The same flags
+   * as the day summary for this date.
+   */
+  nearBoundary: SunriseBoundaryFlag[];
 }
 
 const SANKRANTI_SEARCH = { stepMs: SOLAR_SEARCH.stepMs, maxMs: 40 * MS_PER_DAY };
@@ -332,6 +342,7 @@ export function computePanchang(input: PanchangInput): Panchang {
         'Vikram and Shaka years are taken at sunrise, like the month: the year changes at the first sunrise that falls in amanta Chaitra (Chaitradi, north-Indian reckoning). When Chaitra Shukla Pratipada begins after one sunrise and ends before the next (kshaya), the new year therefore shows from the following day; no observance rule for that New Year day is applied.',
       ritu: 'Vedic ritu from the amanta lunar month (Chaitra–Vaishakha = Vasanta …)',
       ayana: 'Uttarayana while the Sun’s tropical longitude is 270°–90° (astronomical solstice to solstice)',
+      nearBoundary: `A tithi boundary within ${UDAYA_TITHI_BUDGET_SECONDS} s of the sunrise (udaya tithi), or of the next sunrise when it decides whether a tithi is kshaya, is flagged in nearBoundary. ${UDAYA_TITHI_BUDGET_SECONDS} s is the engine’s largest measured sunrise error against USNO (30.3 s) plus its largest tithi-end error against JPL DE441 (9.3 s), rounded up (docs/ACCURACY.md). It covers the engine’s own error only: an almanac with another sunrise convention or ephemeris can differ by more.`,
       notes: [
         'Tithi = floor((Moon − Sun) / 12°); karana = half-tithi; nakshatra = sidereal Moon / 13°20′; yoga = (sidereal Sun + sidereal Moon) / 13°20′.',
         'Rahu Kaal, Yamaganda and Gulika Kaal divide sunrise→sunset into 8 parts; muhurtas divide day or night into 15.',
@@ -339,6 +350,7 @@ export function computePanchang(input: PanchangInput): Panchang {
       ],
     },
     warnings,
+    nearBoundary: sunriseBoundaryFlags(day.sunrise, day.nextSunrise),
   };
 }
 

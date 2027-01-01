@@ -120,6 +120,34 @@ a period shown as 10:30–12:00 can begin as late as 10:30:59 and end as late
 as 12:00:59. The calendar (ICS) export keeps the seconds. This is the current
 behaviour, not a deliberate rounding policy (audit MISS-1).
 
+## Days near a tithi boundary (CALC-8)
+
+The tithi in force at sunrise (udaya tithi) names the day and decides
+observances such as Ekadashi, Purnima and Amavasya. When a tithi boundary is
+closer to the sunrise than the engine's own measured error, the engine cannot
+tell which side is right, and other almanacs may pick the other day. The
+error budget for this decision is **40 s**: the largest sunrise error against
+USNO (30.3 s; 30.32 s unrounded) plus the largest tithi-end error against
+DE441 (9.3 s; 9.34 s unrounded), rounded up (`UDAYA_TITHI_BUDGET_SECONDS`
+in `src/panchang/udaya.ts`). `test/udaya.test.ts` recomputes both maxima from
+the fixtures and fails if the constant no longer equals their sum rounded up,
+or if the table above stops matching.
+
+The Panchang and the day summary carry a `nearBoundary` list: the key
+`udaya-tithi-near-boundary` when a tithi boundary is less than 40 s from the
+sunrise, and `kshaya-tithi-near-boundary` when a tithi that began after the
+sunrise ends less than 40 s from the next sunrise (it may be kshaya on this
+day or the next day's udaya tithi). Each entry gives the side of the sunrise,
+the margin in seconds and the two tithis. The computed tithi is still
+reported. Example: New Delhi 2026-06-30, Purnima ends 4.1 s after sunrise.
+A scan of 2024–2030 at 8 places (the Indian reference cities, Kathmandu,
+London, New York) found 20 such sunrises in 56 place-years, about one every
+three years at a place, and 12 days flagged for a possible kshaya tithi. The budget covers the engine's error only; an almanac with another
+sunrise convention (`center-unrefracted` moves this sunrise 4 minutes) or
+ephemeris can differ by more. The nakshatra at sunrise is not flagged: no
+observance in the app uses it, and its boundary also depends on the
+ayanamsa realisation, whose spread between almanacs is not measured.
+
 ## What is *not* independently verifiable here
 
 - **Ayanamsa.** The sidereal zodiac is a convention, not an observable. The

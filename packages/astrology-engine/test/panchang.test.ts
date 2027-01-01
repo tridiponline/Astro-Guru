@@ -350,6 +350,7 @@ describe('polar transition days (Tromsø)', () => {
     expect(s.sunrise).toBe(p.sun.sunrise);
     expect(s.tithis[0]!.number).toBe(p.tithi[0]!.number);
     expect(s.nakshatra).toBe(p.nakshatra[0]!.key);
+    expect(s.nearBoundary).toEqual(p.nearBoundary);
   }
 
   it('2026-01-15, first sunrise after the polar night: every period except Brahma Muhurta, and the next sunrise', () => {

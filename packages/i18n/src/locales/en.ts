@@ -350,6 +350,13 @@ export const en = {
     'no-previous-sunset':
       'This is the first sunrise after more than a day without the Sun (the polar night ends), so the night before it cannot be divided and Brahma Muhurta is not shown.',
   },
+  /** A tithi boundary closer to a sunrise than the engine's measured error (audit CALC-8); one note per engine flag key. */
+  nearBoundary: {
+    'udaya-tithi-near-boundary':
+      'The tithi changes {{seconds}} seconds from sunrise, within this app’s measured margin of error ({{budget}} seconds). Other almanacs may give a different tithi for this day, so an observance such as Ekadashi or Purnima may fall on the neighbouring day.',
+    'kshaya-tithi-near-boundary':
+      'A tithi that begins during this day ends {{seconds}} seconds from the next sunrise, within this app’s measured margin of error ({{budget}} seconds). Other almanacs may observe that tithi on this day (as kshaya) or on the next day.',
+  },
   choghadiya: {
     udveg: 'Udveg',
     char: 'Char',

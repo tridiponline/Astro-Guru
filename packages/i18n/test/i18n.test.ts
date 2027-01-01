@@ -10,6 +10,7 @@ import {
   NAKSHATRA_KEYS,
   PANCHANG_WARNINGS,
   PERIOD_KEYS,
+  SUNRISE_BOUNDARY_FLAGS,
   RASHI_KEYS,
   RITU_KEYS,
   TITHI_KEYS,
@@ -59,6 +60,7 @@ describe('locale catalogs', () => {
       ['grahaShort', GRAHAS],
       ['kundli.warning', KUNDLI_WARNINGS],
       ['panchangWarning', PANCHANG_WARNINGS],
+      ['nearBoundary', SUNRISE_BOUNDARY_FLAGS],
       // Shown as notices; days of an excluded weekday are the person's own choice and get none.
       ['muhurat.skipped', MUHURAT_SKIP_REASONS.filter((r) => r !== 'weekday-excluded')],
       ['paksha', ['shukla', 'krishna']],
@@ -83,6 +85,13 @@ describe('locale catalogs', () => {
     expect(en.kundli.warning['birth-time-approximate']).toMatch(/the houses and the navamsa chart may differ/);
     expect(hi.kundli.warning['birth-time-approximate']).toMatch(/नवांश \(D9\) लग्न लगभग हर 13 मिनट/);
     expect(hi.kundli.warning['birth-time-approximate']).toMatch(/भाव और नवांश चक्र अलग हो सकते हैं/);
+  });
+
+  it('near-boundary notes (audit CALC-8) carry the margin and the error budget', () => {
+    for (const key of SUNRISE_BOUNDARY_FLAGS) {
+      expect(placeholders(en.nearBoundary[key]), key).toEqual(['budget', 'seconds']);
+      expect(interpolate(lookup('hi', `nearBoundary.${key}`), { seconds: 4.1, budget: 40 }), key).toMatch(/4\.1 सेकंड.*\(40 सेकंड\)/);
+    }
   });
 
   it('Hindi labels for engine keys are in Devanagari', () => {

@@ -3,12 +3,14 @@ import {
   computeDaySummary,
   computePanchang,
   localDateOf,
+  tithiKey,
   toLocalIso,
   type DaySummary,
   type Panchang,
+  type SunriseBoundaryFlag,
 } from '@astro-guru/astrology-engine';
 import { coarsePlace, type Place } from '@astro-guru/domain';
-import { lookup } from '@astro-guru/i18n';
+import { interpolate, lookup } from '@astro-guru/i18n';
 import type { ChartContext, CompanionRequest } from './schemas';
 
 /**
@@ -108,6 +110,19 @@ function longDate(date: string): string {
 }
 
 const tithiName = (paksha: 'shukla' | 'krishna', key: string) => `${name(`paksha.${paksha}`)} ${name(`tithi.${key}`)}`;
+const tithiOf = (n: number) => tithiName(n <= 15 ? 'shukla' : 'krishna', tithiKey(n));
+
+/**
+ * A near-boundary flag (audit CALC-8): the note the screens will show, then
+ * which tithis meet at the boundary and on which side of the sunrise, because
+ * the times in this block are to the minute and cannot show it.
+ */
+function boundaryNote(f: SunriseBoundaryFlag): string {
+  const text = interpolate(name(`nearBoundary.${f.key}`), { seconds: f.marginSeconds, budget: f.budgetSeconds });
+  const sunrise = f.key === 'kshaya-tithi-near-boundary' ? 'the next sunrise' : 'sunrise';
+  const side = f.side === 'before-sunrise' ? 'before' : 'after';
+  return `${text} (${tithiOf(f.endingTithi)} ends and ${tithiOf(f.beginningTithi)} begins ${f.marginSeconds} s ${side} ${sunrise}.)`;
+}
 const rashi = (k: string) => name(`rashi.${k}`);
 const graha = (k: string) => name(`graha.${k}`);
 const nakshatra = (k: string) => name(`nakshatra.${k}`);
@@ -127,6 +142,7 @@ function panchangSection(p: Panchang, place: Place, settings: ContextInput['sett
   lines.push('The Hindu day runs from sunrise to the next sunrise; each element lists every value in force during that day.');
   // The same notes the Panchang screen shows (polar regions only).
   for (const w of p.warnings) lines.push(`- Note: ${name(`panchangWarning.${w}`)}`);
+  for (const f of p.nearBoundary) lines.push(`- Note: ${boundaryNote(f)}`);
   lines.push(`- Sunrise ${clock(p.sun.sunrise, ref)}; sunset ${clock(p.sun.sunset, ref)}; next sunrise ${clock(p.sun.nextSunrise, ref)}`);
   lines.push(`- Moonrise ${clock(p.moon.moonrise, ref)}; moonset ${clock(p.moon.moonset, ref)}`);
   lines.push(`- Weekday (vara): ${name(`vara.${p.vara.key}`)}; lord ${graha(p.vara.lord)}`);
@@ -167,7 +183,7 @@ function comingDaysSection(days: readonly DaySummary[]): string[] {
     `COMING DAYS at the same place (tithi and nakshatra in force at each sunrise; observances such as Ekadashi follow the sunrise tithi, and a second tithi listed for a day is kshaya, beginning and ending before the next sunrise):`,
     ...days.map(
       (d) =>
-        `- ${d.date} ${name(`vara.${d.vara}`).split(' ')[0]}: ${d.tithis.map((t) => tithiName(t.paksha, t.key)).join(' and ')}; ${nakshatra(d.nakshatra)}`,
+        `- ${d.date} ${name(`vara.${d.vara}`).split(' ')[0]}: ${d.tithis.map((t) => tithiName(t.paksha, t.key)).join(' and ')}; ${nakshatra(d.nakshatra)}${d.nearBoundary.map((f) => `. Note: ${boundaryNote(f)}`).join('')}`,
     ),
   ];
 }
