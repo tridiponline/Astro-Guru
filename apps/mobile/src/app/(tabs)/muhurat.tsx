@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View, type ScrollViewInstance } fr
 import {
   addDays,
   localDateOf,
+  MUHURAT_SKIP_REASONS,
   NAKSHATRA_KEYS,
   PREFERRABLE_PERIODS,
   rankWindows,
@@ -238,7 +239,10 @@ function Results({ run, place }: { run: Run; place: Place }) {
   const [shown, setShown] = useState(PAGE);
   const { result } = run;
   const ordered = order === 'score' ? rankWindows(result.windows) : result.windows;
-  const noSunrise = result.skippedDays.filter((d) => d.reason === 'no-sunrise').map((d) => d.date);
+  // Polar days that could not be searched, one notice per reason (excluded weekdays are the person's own choice).
+  const skipped = MUHURAT_SKIP_REASONS.filter((r) => r !== 'weekday-excluded')
+    .map((reason) => ({ reason, dates: result.skippedDays.filter((d) => d.reason === reason).map((d) => d.date) }))
+    .filter((s) => s.dates.length > 0);
   const method = result.method.panchang;
 
   return (
@@ -256,16 +260,16 @@ function Results({ run, place }: { run: Run; place: Place }) {
         />
       ) : null}
       <Body muted>{t('muhurat.scoreHelp')}</Body>
-      {noSunrise.length > 0 ? (
-        <Notice>
-          {t('muhurat.noSunrise', {
+      {skipped.map(({ reason, dates }) => (
+        <Notice key={reason}>
+          {t(`muhurat.skipped.${reason}`, {
             dates:
-              noSunrise.length <= 3
-                ? noSunrise.map((d) => formatDate(d, 'medium')).join(', ')
-                : t('common.range', { start: formatDate(noSunrise[0]!, 'medium'), end: formatDate(noSunrise.at(-1)!, 'medium') }),
+              dates.length <= 3
+                ? dates.map((d) => formatDate(d, 'medium')).join(', ')
+                : t('common.range', { start: formatDate(dates[0]!, 'medium'), end: formatDate(dates.at(-1)!, 'medium') }),
           })}
         </Notice>
-      ) : null}
+      ))}
       {result.windows.length === 0 ? <Notice>{t('muhurat.noResults')}</Notice> : null}
       {ordered.slice(0, shown).map((w) => (
         <WindowCard key={w.start} w={w} timeZone={place.timeZone} />

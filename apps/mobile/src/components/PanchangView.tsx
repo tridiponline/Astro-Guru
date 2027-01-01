@@ -64,7 +64,9 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
 
   return (
     <View style={{ gap: space[4] }}>
-      {p.warnings.length > 0 && <Notice>{t('ui.noSunriseWarning')}</Notice>}
+      {p.warnings.map((w) => (
+        <Notice key={w}>{t(`panchangWarning.${w}`)}</Notice>
+      ))}
       {current.length > 0 && (
         <View accessibilityLiveRegion="polite">
           <Notice>
@@ -126,7 +128,8 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
 
       {p.choghadiya.length > 0 && (
         <Card title={t('term.choghadiya')}>
-          {(['day', 'night'] as const).map((part) => (
+          {/* A polar day with no next sunrise has daytime Choghadiya only. */}
+          {(['day', 'night'] as const).filter((part) => p.choghadiya.some((x) => x.part === part)).map((part) => (
             <View key={part} style={{ gap: space[1] }}>
               <Text accessibilityRole="header" style={{ color: c.textMuted, fontWeight: '700', fontSize: font.size.sm, marginTop: space[2] }}>
                 {t(`term.${part}`)}

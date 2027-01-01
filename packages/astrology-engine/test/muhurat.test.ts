@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-import { computePanchang, findMuhurat, localDateOf, rankWindows, tithiNumbersInGroup, NAKSHATRA_KEYS, VARA_KEYS, type MuhuratCriteria, type Quality } from '../src';
+import {
+  addDays,
+  computePanchang,
+  findMuhurat,
+  localDateOf,
+  rankWindows,
+  tithiNumbersInGroup,
+  NAKSHATRA_KEYS,
+  VARA_KEYS,
+  type Panchang,
+  type Quality,
+} from '../src';
 import { intersect, normalize, splitAt, subtract, type Span } from '../src/muhurat/intervals';
 
 const DELHI = { latitude: 28.6139, longitude: 77.209 };
@@ -54,9 +65,66 @@ describe('Muhurat planner', () => {
   it('skips polar days without sunrise and excluded weekdays, and reports why', () => {
     const tromso = findMuhurat({ startDate: '2026-12-20', days: 2, location: { latitude: 69.6496, longitude: 18.956 }, timeZone: 'Europe/Oslo' });
     expect(tromso.skippedDays.map((d) => d.reason)).toEqual(['no-sunrise', 'no-sunrise']);
+    // Transition days (audit CALC-2): a day with a sunrise is never reported as 'no-sunrise'.
+    const TROMSO = { latitude: 69.6492, longitude: 18.9553 };
+    const may = findMuhurat({ startDate: '2026-05-17', days: 3, location: TROMSO, timeZone: 'Europe/Oslo' });
+    expect(may.skippedDays).toEqual([
+      { date: '2026-05-18', reason: 'no-sunset-after-sunrise' },
+      { date: '2026-05-19', reason: 'no-sunrise' },
+    ]);
+    const nov = findMuhurat({ startDate: '2026-11-26', days: 3, location: TROMSO, timeZone: 'Europe/Oslo' });
+    expect(nov.skippedDays).toEqual([
+      { date: '2026-11-27', reason: 'no-next-sunrise' },
+      { date: '2026-11-28', reason: 'no-sunrise' },
+    ]);
     const r = findMuhurat({ startDate: '2026-01-15', days: 3, location: DELHI, timeZone: 'Asia/Kolkata', criteria: { excludeWeekdays: ['friday'] } });
     expect(r.skippedDays).toEqual([{ date: '2026-01-16', reason: 'weekday-excluded' }]);
     expect(r.method.rules).toContain('abhijit-wednesday');
+  });
+
+  it('searches the first day after the polar night from its sunrise to the next sunrise (Tromsø 2026-01-15)', () => {
+    const open = { avoidPeriods: [], choghadiyaQualities: [], localTimeWindow: null, excludeTithis: [], minDurationMinutes: 1 };
+    const r = findMuhurat({ startDate: '2026-01-15', days: 1, location: { latitude: 69.6492, longitude: 18.9553 }, timeZone: 'Europe/Oslo', criteria: open });
+    expect(r.skippedDays).toEqual([]);
+    expect(r.windows.map((w) => [w.date, w.start, w.end])).toEqual([['2026-01-15', '2026-01-15T11:29:05+01:00', '2026-01-16T11:13:13+01:00']]);
+  });
+
+  // Audit CALC-3: the search span is sunrise → next sunrise, and the Brahma
+  // Muhurta inside it is the 14th of 15 muhurtas of that night, the one the
+  // next date's Panchang lists. Before the fix the preference never scored.
+  it('credits the Brahma Muhurta before the next sunrise, exactly as the next date’s Panchang gives it', () => {
+    const open = { avoidPeriods: [], choghadiyaQualities: [], localTimeWindow: null, excludeTithis: [], minDurationMinutes: 1 };
+    const r = findMuhurat({ startDate: '2026-01-15', days: 14, location: DELHI, timeZone: 'Asia/Kolkata', criteria: { ...open, preferPeriods: ['brahma-muhurta'] } });
+    expect(r.skippedDays).toEqual([]);
+    expect(r.method.rules).toContain('brahma-before-next-sunrise');
+    const dates = [...new Set(r.windows.map((w) => w.date))];
+    expect(dates).toEqual(Array.from({ length: 14 }, (_, i) => addDays('2026-01-15', i)));
+    for (const date of dates) {
+      const credited = r.windows
+        .filter((w) => w.date === date)
+        .flatMap((w) => w.segments)
+        .filter((s) => s.factors.some((f) => f.kind === 'period' && f.key === 'brahma-muhurta'));
+      expect(credited.length, date).toBeGreaterThan(0);
+      const bm = computePanchang({ date: addDays(date, 1), location: DELHI, timeZone: 'Asia/Kolkata' }).periods.find((x) => x.key === 'brahma-muhurta')!;
+      expect(credited[0]!.start, date).toBe(bm.start);
+      expect(credited.at(-1)!.end, date).toBe(bm.end);
+      for (let i = 1; i < credited.length; i++) expect(credited[i]!.start).toBe(credited[i - 1]!.end);
+      // The Today screen keeps its own definition: that date's Brahma Muhurta is before its sunrise.
+      const own = computePanchang({ date, location: DELHI, timeZone: 'Asia/Kolkata' });
+      expect(Date.parse(own.periods.find((x) => x.key === 'brahma-muhurta')!.end)).toBeLessThanOrEqual(Date.parse(own.sun.sunrise!));
+    }
+    // 2026-01-15's search span (07:14:58 → 07:14:51 next day) holds 2026-01-16's Brahma Muhurta, 05:27–06:20.
+    const first = r.windows[0]!.segments.filter((s) => s.factors.some((f) => f.key === 'brahma-muhurta'));
+    expect([first[0]!.start, first.at(-1)!.end]).toEqual(['2026-01-16T05:27:02+05:30', '2026-01-16T06:20:56+05:30']);
+    // Without the preference nothing is credited for it.
+    const plain = findMuhurat({ startDate: '2026-01-15', days: 2, location: DELHI, timeZone: 'Asia/Kolkata', criteria: { ...open, preferPeriods: [] } });
+    expect(plain.windows.flatMap((w) => w.segments).some((s) => s.factors.some((f) => f.key === 'brahma-muhurta'))).toBe(false);
+    // Avoiding it removes the same interval from the span.
+    const avoided = findMuhurat({ startDate: '2026-01-15', days: 1, location: DELHI, timeZone: 'Asia/Kolkata', criteria: { ...open, avoidPeriods: ['brahma-muhurta'] } });
+    expect(avoided.windows.map((w) => [w.start, w.end])).toEqual([
+      ['2026-01-15T07:14:58+05:30', '2026-01-16T05:27:02+05:30'],
+      ['2026-01-16T06:20:56+05:30', '2026-01-16T07:14:51+05:30'],
+    ]);
   });
 
   it('rejects invalid input', () => {
@@ -75,14 +143,14 @@ describe('Muhurat planner', () => {
     const qualities: Quality[] = ['auspicious', 'neutral', 'inauspicious'];
     const hhmm = fc.tuple(fc.integer({ min: 0, max: 23 }), fc.constantFrom(0, 15, 30, 45)).map(([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
     const criteriaArb = fc.record({
-      avoidPeriods: fc.subarray(['rahu-kaal', 'yamaganda', 'gulika-kaal', 'dur-muhurtam', 'abhijit-muhurta'] as const).map((x) => [...x]),
+      avoidPeriods: fc.subarray(['rahu-kaal', 'yamaganda', 'gulika-kaal', 'dur-muhurtam', 'abhijit-muhurta', 'brahma-muhurta'] as const).map((x) => [...x]),
       choghadiyaQualities: fc.subarray(qualities).map((x) => [...x]),
       localTimeWindow: fc.option(fc.record({ start: hhmm, end: hhmm }), { nil: null }),
       excludeTithis: fc.subarray(Array.from({ length: 30 }, (_, i) => i + 1), { maxLength: 10 }).map((x) => [...x]),
       includeNakshatras: fc.subarray([...NAKSHATRA_KEYS], { maxLength: 6 }).map((x) => [...x]),
       excludeNakshatras: fc.subarray([...NAKSHATRA_KEYS], { maxLength: 4 }).map((x) => [...x]),
       excludeWeekdays: fc.subarray([...VARA_KEYS], { maxLength: 2 }).map((x) => [...x]),
-      preferPeriods: fc.constant(['abhijit-muhurta', 'vijaya-muhurta'] as MuhuratCriteria['preferPeriods']),
+      preferPeriods: fc.subarray(['abhijit-muhurta', 'vijaya-muhurta', 'brahma-muhurta'] as const).map((x) => [...x]),
       minDurationMinutes: fc.integer({ min: 1, max: 120 }),
     });
     const dateArb = fc.integer({ min: 0, max: 3650 }).map((d) => new Date(Date.UTC(2020, 0, 1) + d * 86_400_000).toISOString().slice(0, 10));
@@ -90,19 +158,34 @@ describe('Muhurat planner', () => {
     fc.assert(
       fc.property(fc.constantFrom(...places), dateArb, criteriaArb, (place, startDate, criteria) => {
         const r = findMuhurat({ startDate, days: 2, ...place, criteria });
+        const panchangs = new Map<string, Panchang>();
+        const panchang = (date: string) => {
+          if (!panchangs.has(date)) panchangs.set(date, computePanchang({ date, location: place.location, timeZone: place.timeZone }));
+          return panchangs.get(date)!;
+        };
         for (const w of r.windows) {
-          const p = computePanchang({ date: w.date, location: place.location, timeZone: place.timeZone });
+          const p = panchang(w.date);
           const ws = Date.parse(w.start);
           const we = Date.parse(w.end);
           expect(we - ws).toBeGreaterThanOrEqual(criteria.minDurationMinutes * 60_000 - 1000);
           expect(ws).toBeGreaterThanOrEqual(Date.parse(p.sun.sunrise!) - 1000);
           expect(we).toBeLessThanOrEqual(Date.parse(p.sun.nextSunrise!) + 1000);
           expect(criteria.excludeWeekdays).not.toContain(w.vara);
+          // The day's periods: this date's Panchang, except Brahma Muhurta, which is the next date's (before its sunrise).
+          const next = panchang(addDays(w.date, 1));
+          const dayPeriods = [...p.periods.filter((x) => x.key !== 'brahma-muhurta'), ...next.periods.filter((x) => x.key === 'brahma-muhurta')];
+          const preferred = dayPeriods.filter((x) => x.note !== 'not-observed-on-wednesday' && (criteria.preferPeriods as string[]).includes(x.key));
+          for (const s of w.segments) {
+            const mid = (Date.parse(s.start) + Date.parse(s.end)) / 2;
+            const inside = preferred.filter((x) => Date.parse(x.start) <= mid && mid < Date.parse(x.end)).map((x) => x.key);
+            const credited = s.factors.filter((f) => f.kind === 'period').map((f) => f.key);
+            expect(credited.sort()).toEqual(inside.sort());
+          }
           // Probe instants across the window, away from second-rounding at the edges.
           for (let k = 0; k <= 8; k++) {
             const t = ws + 1000 + ((we - ws - 2000) * k) / 8;
             const at = <T extends { start: string; end: string }>(xs: T[]) => xs.filter((x) => Date.parse(x.start) <= t && t < Date.parse(x.end));
-            for (const x of at(p.periods)) expect(criteria.avoidPeriods).not.toContain(x.key);
+            for (const x of at(dayPeriods)) expect(criteria.avoidPeriods).not.toContain(x.key);
             if (criteria.choghadiyaQualities.length > 0 && criteria.choghadiyaQualities.length < 3) {
               expect(criteria.choghadiyaQualities).toContain(at(p.choghadiya)[0]!.quality);
             }

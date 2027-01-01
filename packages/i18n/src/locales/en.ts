@@ -40,7 +40,6 @@ export const en = {
     time: 'Time',
     guidance: 'Traditional guidance',
     noMoonEvent: 'Not on this date',
-    noSunriseWarning: 'The Sun does not rise or set here on this date (polar day or night). Daily periods are not shown, and the limbs are listed for the civil day.',
     monthNavigation: 'Choose month',
     previousMonth: 'Previous month',
     nextMonth: 'Next month',
@@ -338,6 +337,18 @@ export const en = {
   periodNote: {
     'not-observed-on-wednesday': 'Traditionally not used on Wednesdays',
   },
+  /** Day boundaries that do not exist on a date (polar regions); one note per engine warning key. */
+  panchangWarning: {
+    'no-sunrise':
+      'The Sun does not rise here on this date (polar night or midnight sun), so daily periods such as Rahu Kaal, Choghadiya and Hora are not shown, and the Panchang is given for the civil day, midnight to midnight.',
+    'no-sunset': 'The Sun does not set here on this date either.',
+    'no-sunset-after-sunrise':
+      'The Sun rises but does not set again for more than a day (the midnight sun begins), so periods that need a sunset, such as Rahu Kaal, Choghadiya and Hora, are not shown. The Panchang runs from sunrise to midnight.',
+    'no-next-sunrise':
+      'The Sun sets but does not rise again for more than a day (the polar night begins), so night periods, such as the night Choghadiya and Hora and Nishita Muhurta, are not shown. The Panchang runs from sunrise to midnight.',
+    'no-previous-sunset':
+      'This is the first sunrise after more than a day without the Sun (the polar night ends), so the night before it cannot be divided and Brahma Muhurta is not shown.',
+  },
   choghadiya: {
     udveg: 'Udveg',
     char: 'Char',
@@ -451,7 +462,11 @@ export const en = {
     parts: 'Parts of this time',
     noFactors: 'no preferred factor',
     showMore: 'Show more',
-    noSunrise: 'The Sun does not rise at this place on {{dates}}, so those days were not searched.',
+    skipped: {
+      'no-sunrise': 'The Sun does not rise at this place on {{dates}}, so those days were not searched.',
+      'no-sunset-after-sunrise': 'On {{dates}} the Sun rises here but does not set again for more than a day (the midnight sun begins), so the day cannot be divided into periods and was not searched.',
+      'no-next-sunrise': 'On {{dates}} the Sun sets here but does not rise again for more than a day (the polar night begins), so the night cannot be divided into periods and was not searched.',
+    },
     activityNote: 'Rules for particular ceremonies, such as marriage or house-warming, are not applied. For those, follow your family or temple tradition.',
     rule: {
       'hindu-day': 'Each day is searched from sunrise to the next sunrise.',
@@ -459,6 +474,7 @@ export const en = {
       'choghadiya-table': 'Choghadiya: Amrit, Shubh and Labh are favourable; Char is neutral; Udveg, Rog and Kaal are usually avoided.',
       'abhijit-wednesday': 'Abhijit Muhurta does not raise the score on Wednesdays, following tradition.',
       'exact-transitions': 'Tithi and nakshatra filters use the exact moments they change, not only the value at sunrise.',
+      'brahma-before-next-sunrise': 'Brahma Muhurta, when you prefer or avoid it, is the one in the night before the next sunrise (the 14th of that night’s 15 muhurtas): the same time the next day’s Panchang shows.',
     },
   },
   kundli: {

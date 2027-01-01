@@ -4,6 +4,7 @@
  *
  *   NODE_USE_ENV_PROXY=1 npx tsx scripts/fetch-reference.ts
  *   (or: npm run fixtures:refresh from the repo root)
+ *   Append usno, usno-polar, horizons or moon-node to fetch one group only.
  *
  * Sources:
  * - US Naval Observatory Astronomical Applications API (aa.usno.navy.mil):
@@ -19,7 +20,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DateTime } from 'luxon';
 import * as A from 'astronomy-engine';
-import { REFERENCE_DATES, REFERENCE_LOCATIONS, HORIZONS_BODIES, HORIZONS_INSTANTS_UTC, HOURLY_WINDOWS } from '../test/fixtures/reference-plan';
+import {
+  REFERENCE_DATES,
+  REFERENCE_LOCATIONS,
+  HORIZONS_BODIES,
+  HORIZONS_INSTANTS_UTC,
+  HOURLY_WINDOWS,
+  POLAR_TRANSITION_DATES,
+  POLAR_TRANSITION_LOCATION_ID,
+  type ReferenceLocation,
+} from '../test/fixtures/reference-plan';
 
 const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'test', 'fixtures', 'reference');
 const USER_AGENT = 'astro-guru-reference-fixtures/1.0';
@@ -51,30 +61,55 @@ interface UsnoPhen {
   time: string;
 }
 
+async function fetchUsnoOneDay(loc: ReferenceLocation, date: string) {
+  const noon = DateTime.fromISO(`${date}T12:00`, { zone: loc.timeZone });
+  const tzHours = noon.offset / 60;
+  const url = `https://aa.usno.navy.mil/api/rstt/oneday?date=${date}&coords=${loc.latitude},${loc.longitude}&tz=${tzHours}&dst=false`;
+  const json = JSON.parse(await getText(url)) as {
+    properties: { data: { sundata?: UsnoPhen[]; moondata?: UsnoPhen[] } };
+  };
+  const data = json.properties.data;
+  return {
+    location: loc.id,
+    date,
+    tzOffsetHours: tzHours,
+    url,
+    sun: data.sundata ?? [],
+    moon: data.moondata ?? [],
+  };
+}
+
 async function fetchUsnoRiseSet() {
   const records = [];
   for (const loc of REFERENCE_LOCATIONS) {
     for (const date of REFERENCE_DATES) {
-      const noon = DateTime.fromISO(`${date}T12:00`, { zone: loc.timeZone });
-      const tzHours = noon.offset / 60;
-      const url = `https://aa.usno.navy.mil/api/rstt/oneday?date=${date}&coords=${loc.latitude},${loc.longitude}&tz=${tzHours}&dst=false`;
-      const json = JSON.parse(await getText(url)) as {
-        properties: { data: { sundata?: UsnoPhen[]; moondata?: UsnoPhen[] } };
-      };
-      const data = json.properties.data;
-      records.push({
-        location: loc.id,
-        date,
-        tzOffsetHours: tzHours,
-        url,
-        sun: data.sundata ?? [],
-        moon: data.moondata ?? [],
-      });
+      records.push(await fetchUsnoOneDay(loc, date));
       await sleep(150);
     }
     console.log(`USNO rise/set: ${loc.id}`);
   }
   return records;
+}
+
+async function fetchUsnoPolarTransitions() {
+  const loc = REFERENCE_LOCATIONS.find((l) => l.id === POLAR_TRANSITION_LOCATION_ID);
+  if (!loc) throw new Error(`No reference location ${POLAR_TRANSITION_LOCATION_ID}`);
+  const records = [];
+  for (const date of POLAR_TRANSITION_DATES) {
+    records.push(await fetchUsnoOneDay(loc, date));
+    await sleep(150);
+  }
+  console.log(`USNO polar transitions: ${loc.id} (${records.length} dates)`);
+  return records;
+}
+
+function writePolarTransitions(records: Awaited<ReturnType<typeof fetchUsnoPolarTransitions>>, retrievedAt: string) {
+  write('usno-rise-set-polar-transitions.json', {
+    source: 'US Naval Observatory, Astronomical Applications API v4 (rstt/oneday)',
+    convention: 'Upper limb on sea-level horizon with standard refraction; times local (tz offset given, dst=false), rounded to the minute; every Rise and Set on the date is listed in order',
+    retrievedAt,
+    records,
+  });
 }
 
 async function fetchUsnoPhasesAndSeasons(years: number[]) {
@@ -221,6 +256,10 @@ async function fetchHorizonsMoonNode() {
 async function main() {
   const retrievedAt = new Date().toISOString();
   const only = process.argv[2];
+
+  if (!only || only === 'usno' || only === 'usno-polar') {
+    writePolarTransitions(await fetchUsnoPolarTransitions(), retrievedAt);
+  }
 
   if (!only || only === 'usno') {
     const riseSet = await fetchUsnoRiseSet();

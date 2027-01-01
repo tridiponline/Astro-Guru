@@ -3,6 +3,7 @@ import type { PeriodKey } from '../panchang/periods';
 import type { ChoghadiyaKey, NakshatraKey, Quality, TithiKey, VaraKey } from '../panchang/tables';
 import type { GeoLocation } from '../riseSet';
 import { addDays, localToUtcMs, toLocalIso } from '../time';
+import { assertValidPlaceAndDate } from '../validate';
 import { contains, intersect, normalize, splitAt, subtract, type Span } from './intervals';
 import { tithiNumbersInGroup } from './tables';
 
@@ -79,11 +80,21 @@ export interface MuhuratInput {
   options?: PanchangOptions;
 }
 
+/**
+ * Why a day was not searched. The first three are polar cases taken from the
+ * Panchang's warnings: no sunrise; a sunrise but no sunset within 24 h (the
+ * midnight sun begins); a sunset but no sunrise within 24 h after it (the
+ * polar night begins). Without a next sunrise the day has no complete span
+ * to search, and its night periods cannot be checked.
+ */
+export const MUHURAT_SKIP_REASONS = ['no-sunrise', 'no-sunset-after-sunrise', 'no-next-sunrise', 'weekday-excluded'] as const;
+export type MuhuratSkipReason = (typeof MUHURAT_SKIP_REASONS)[number];
+
 export interface MuhuratResult {
   windows: MuhuratWindow[];
   criteria: MuhuratCriteria;
-  /** Days with no sunrise (polar) or excluded by weekday, with the reason. */
-  skippedDays: Array<{ date: string; reason: 'no-sunrise' | 'weekday-excluded' }>;
+  /** Days not searched (polar days, or a weekday the criteria exclude), with the reason. */
+  skippedDays: Array<{ date: string; reason: MuhuratSkipReason }>;
   method: {
     /** Keys of the documented rules applied (display text lives in @astro-guru/i18n under muhurat.rule.*). */
     rules: MuhuratRuleKey[];
@@ -99,8 +110,12 @@ export interface MuhuratResult {
  * choghadiya-table: Amrit/Shubh/Labh auspicious, Char neutral, Udveg/Rog/Kaal inauspicious.
  * abhijit-wednesday: Abhijit is not credited on Wednesdays.
  * exact-transitions: tithi/nakshatra filters use the exact change instants.
+ * brahma-before-next-sunrise: the Brahma Muhurta inside a day's search span is
+ *   the 14th of 15 muhurtas of that day's night (sunset → next sunrise), i.e.
+ *   the one the next date's Panchang lists (before its sunrise); it is the one
+ *   preferred or avoided.
  */
-export const MUHURAT_RULES = ['hindu-day', 'period-tables', 'choghadiya-table', 'abhijit-wednesday', 'exact-transitions'] as const;
+export const MUHURAT_RULES = ['hindu-day', 'period-tables', 'choghadiya-table', 'abhijit-wednesday', 'exact-transitions', 'brahma-before-next-sunrise'] as const;
 export type MuhuratRuleKey = (typeof MUHURAT_RULES)[number];
 
 export const MAX_SEARCH_DAYS = 62;
@@ -131,6 +146,7 @@ function validate(c: MuhuratCriteria, input: MuhuratInput) {
   if (!Number.isInteger(input.days) || input.days < 1 || input.days > MAX_SEARCH_DAYS) {
     throw new RangeError(`days must be an integer from 1 to ${MAX_SEARCH_DAYS}`);
   }
+  assertValidPlaceAndDate({ date: input.startDate, location: input.location, timeZone: input.timeZone });
   if (c.localTimeWindow && (!TIME_RE.test(c.localTimeWindow.start) || !TIME_RE.test(c.localTimeWindow.end))) {
     throw new RangeError('localTimeWindow times must be HH:MM');
   }
@@ -151,13 +167,19 @@ export function findMuhurat(input: MuhuratInput): MuhuratResult {
   const skippedDays: MuhuratResult['skippedDays'] = [];
   let panchangMethod: Panchang['method'] | null = null;
   const allQualities = criteria.choghadiyaQualities.length === 0 || criteria.choghadiyaQualities.length === 3;
+  const usesBrahma = criteria.preferPeriods.includes('brahma-muhurta') || criteria.avoidPeriods.includes('brahma-muhurta');
+  // The next date's Panchang (needed for Brahma Muhurta) is kept for the next iteration.
+  let cached: Panchang | null = null;
+  const panchangFor = (date: string): Panchang =>
+    cached?.date === date ? cached : computePanchang({ date, location: input.location, timeZone: input.timeZone, options: input.options });
 
   for (let i = 0; i < input.days; i++) {
     const date = addDays(input.startDate, i);
-    const p = computePanchang({ date, location: input.location, timeZone: input.timeZone, options: input.options });
+    const p = panchangFor(date);
     panchangMethod ??= p.method;
-    if (!p.sun.sunrise || !p.sun.nextSunrise) {
-      skippedDays.push({ date, reason: 'no-sunrise' });
+    if (!p.sun.sunrise || !p.sun.sunset || !p.sun.nextSunrise) {
+      const reason = !p.sun.sunrise ? 'no-sunrise' : !p.sun.sunset ? 'no-sunset-after-sunrise' : 'no-next-sunrise';
+      skippedDays.push({ date, reason });
       continue;
     }
     if (criteria.excludeWeekdays.includes(p.vara.key)) {
@@ -165,10 +187,18 @@ export function findMuhurat(input: MuhuratInput): MuhuratResult {
       continue;
     }
     const day: Span = { start: ms(p.sun.sunrise), end: ms(p.sun.nextSunrise) };
+    // Periods of this Hindu day. The Panchang's own Brahma Muhurta lies before
+    // its sunrise, outside the span; the one inside it is listed by the next
+    // date's Panchang.
+    let periods = p.periods.filter((x) => x.key !== 'brahma-muhurta');
+    if (usesBrahma) {
+      cached = panchangFor(addDays(date, 1));
+      periods = [...periods, ...cached.periods.filter((x) => x.key === 'brahma-muhurta')];
+    }
     let allowed: Span[] = [day];
 
     if (!allQualities) allowed = intersect(allowed, spansOf(p.choghadiya, (c) => criteria.choghadiyaQualities.includes(c.quality)));
-    allowed = subtract(allowed, spansOf(p.periods, (x) => criteria.avoidPeriods.includes(x.key)));
+    allowed = subtract(allowed, spansOf(periods, (x) => criteria.avoidPeriods.includes(x.key)));
     if (criteria.localTimeWindow) allowed = intersect(allowed, clockWindows(criteria.localTimeWindow, day.start, day.end, input.timeZone, date));
     if (criteria.excludeTithis.length) allowed = subtract(allowed, spansOf(p.tithi, (x) => criteria.excludeTithis.includes(x.number)));
     if (criteria.includeNakshatras.length) allowed = intersect(allowed, spansOf(p.nakshatra, (x) => criteria.includeNakshatras.includes(x.key)));
@@ -176,9 +206,7 @@ export function findMuhurat(input: MuhuratInput): MuhuratResult {
     allowed = normalize(allowed);
     if (allowed.length === 0) continue;
 
-    const preferred = p.periods.filter(
-      (x) => (criteria.preferPeriods as string[]).includes(x.key) && x.note !== 'not-observed-on-wednesday',
-    );
+    const preferred = periods.filter((x) => (criteria.preferPeriods as string[]).includes(x.key) && x.note !== 'not-observed-on-wednesday');
     const boundaries = [p.choghadiya, preferred, p.tithi, p.nakshatra].flatMap((list) => list.flatMap((x) => [ms(x.start), ms(x.end)]));
 
     for (const run of allowed) {

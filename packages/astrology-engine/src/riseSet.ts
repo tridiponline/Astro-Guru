@@ -45,19 +45,49 @@ function search(
   return t ? t.date.getTime() : null;
 }
 
+/** Results this close to the start of a search are the start instant itself. */
+const AT_START_MS = 1000;
+const RESTART_MS = 60_000;
+
+/**
+ * A search for the next (or, with negative `limitDays`, the previous) event
+ * that never returns the start instant. When a search starts exactly on a
+ * rise or set, astronomy-engine can report the start instant, and for a Sun
+ * that crosses the horizon slowly it may do so even when looking for the
+ * other kind of event: at Tromsø, a backward search for the sunset from the
+ * sunrise of 2026-05-17, 2026-05-18, 2026-07-26 and 2026-07-27 returned that
+ * sunrise. Such a result is dropped and the search repeated from 60 s
+ * further on, so no event closer than that to the start is reported.
+ */
+function searchFromInstant(
+  body: A.Body,
+  loc: GeoLocation,
+  direction: 1 | -1,
+  fromMs: number,
+  limitDays: number,
+  convention: RiseSetConvention,
+): number | null {
+  const t = search(body, loc, direction, fromMs, limitDays, convention);
+  if (t === null || Math.abs(t - fromMs) >= AT_START_MS) return t;
+  const step = limitDays < 0 ? -RESTART_MS : RESTART_MS;
+  const rest = limitDays - step / MS_PER_DAY;
+  if (Math.sign(rest) !== Math.sign(limitDays)) return null;
+  return search(body, loc, direction, fromMs + step, rest, convention);
+}
+
 /** Next sunrise strictly after `fromMs` within `limitDays`. */
 export function nextSunrise(loc: GeoLocation, fromMs: number, limitDays = 2, convention: RiseSetConvention = 'upper-limb-refracted'): number | null {
-  return search(A.Body.Sun, loc, 1, fromMs, limitDays, convention);
+  return searchFromInstant(A.Body.Sun, loc, 1, fromMs, limitDays, convention);
 }
 
 /** Most recent sunset strictly before `fromMs` within `limitDays`. */
 export function previousSunset(loc: GeoLocation, fromMs: number, limitDays = 2, convention: RiseSetConvention = 'upper-limb-refracted'): number | null {
-  return search(A.Body.Sun, loc, -1, fromMs, -limitDays, convention);
+  return searchFromInstant(A.Body.Sun, loc, -1, fromMs, -limitDays, convention);
 }
 
 /** Next sunset strictly after `fromMs` within `limitDays`. */
 export function nextSunset(loc: GeoLocation, fromMs: number, limitDays = 2, convention: RiseSetConvention = 'upper-limb-refracted'): number | null {
-  return search(A.Body.Sun, loc, -1, fromMs, limitDays, convention);
+  return searchFromInstant(A.Body.Sun, loc, -1, fromMs, limitDays, convention);
 }
 
 export interface LocalDayRiseSet {
@@ -73,13 +103,22 @@ export function riseSetOnLocalDay(
   loc: GeoLocation,
   convention: RiseSetConvention = 'upper-limb-refracted',
 ): LocalDayRiseSet {
+  return { rise: firstOnLocalDay(body, 1, date, timeZone, loc, convention), set: firstOnLocalDay(body, -1, date, timeZone, loc, convention) };
+}
+
+/** First rise (direction 1) or set (-1) of a body within the local civil day `date`, or null. */
+export function firstOnLocalDay(
+  body: 'sun' | 'moon',
+  direction: 1 | -1,
+  date: string,
+  timeZone: string,
+  loc: GeoLocation,
+  convention: RiseSetConvention = 'upper-limb-refracted',
+): number | null {
   const start = startOfLocalDay(date, timeZone);
   const end = endOfLocalDay(date, timeZone);
-  const days = (end - start) / MS_PER_DAY;
-  const b = body === 'sun' ? A.Body.Sun : A.Body.Moon;
-  const rise = search(b, loc, 1, start, days, convention);
-  const set = search(b, loc, -1, start, days, convention);
-  return { rise: rise !== null && rise < end ? rise : null, set: set !== null && set < end ? set : null };
+  const t = search(body === 'sun' ? A.Body.Sun : A.Body.Moon, loc, direction, start, (end - start) / MS_PER_DAY, convention);
+  return t !== null && t < end ? t : null;
 }
 
 /** Solar transit (local apparent noon) after `fromMs`. */

@@ -56,9 +56,13 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
   return (
     <div className="stack">
       {p.warnings.length > 0 && (
-        <p className="notice" role="note">
-          {t('ui.noSunriseWarning')}
-        </p>
+        <div className="notice" role="note">
+          <ul className="plain-list stack">
+            {p.warnings.map((w) => (
+              <li key={w}>{t(`panchangWarning.${w}`)}</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {currentPeriods.length > 0 && (
@@ -177,7 +181,8 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
         <section className="card" aria-labelledby="sec-chog">
           <h2 id="sec-chog">{t('term.choghadiya')}</h2>
           <div className="grid">
-            {(['day', 'night'] as const).map((part) => (
+            {/* A polar day with no next sunrise has daytime Choghadiya only. */}
+            {(['day', 'night'] as const).filter((part) => p.choghadiya.some((c) => c.part === part)).map((part) => (
               <div className="table-wrap" key={part}>
                 <table>
                   <caption>{t(`term.${part}`)}</caption>

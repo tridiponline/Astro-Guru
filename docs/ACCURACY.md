@@ -8,7 +8,7 @@ URL and retrieval time; refresh them with `npm run fixtures:refresh`
 
 | Reference | What it checks | Fixture |
 | --- | --- | --- |
-| US Naval Observatory API v4 | Sun and Moon rise/set (16 places × 7 dates), moon phases 2025–2027, equinoxes/solstices 2025–2027 | `usno-*.json` |
+| US Naval Observatory API v4 | Sun and Moon rise/set (16 places × 7 dates), moon phases 2025–2027, equinoxes/solstices 2025–2027; every sunrise and sunset on 13 Tromsø dates around the 2026 polar transitions | `usno-*.json` |
 | NASA/JPL Horizons, DE441 | Apparent geocentric ecliptic-of-date longitudes of Sun, Moon, Mercury…Pluto at 30 instants 1900–2050; hourly Sun/Moon for three week-long windows in 2026; the Moon's osculating ascending node (J2000 ecliptic) at the same 30 instants | `horizons-*.json` |
 | Meeus, *Astronomical Algorithms* (2nd ed.), Example 22.a | Mean lunar node Ω = 11.2531° on 1987-04-10 0h TD | in `test/kundli.test.ts` |
 
@@ -22,6 +22,7 @@ Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
 | --- | --- | --- | --- | --- | --- |
 | Sunrise / sunset vs USNO | 220 | 30.3 s | 15.2 s | 45 s | USNO rounds to the minute (±30 s) — the engine is within rounding everywhere. Polar day/night detected at every Tromsø date. |
 | Moonrise / moonset vs USNO | 205 | 30.6 s | 15.0 s | 45 s | Same rounding. |
+| Polar transition day boundaries vs USNO | 20 | 28.8 s | 16.4 s | 45 s | Tromsø, 6 dates: sunrise, sunset after it, next sunrise and previous sunset (`test/reference-polar-transitions.test.ts`). Each boundary the USNO events say is missing is also missing in the engine (see below). |
 | Moon phases vs USNO | 148 | 35.4 s | 15.1 s | 45 s | New/full moon = Amavasya/Purnima tithi ends. |
 | Equinox / solstice vs USNO | 12 | 60.5 s | 27.6 s | 90 s | The Sun moves ≈ 24 s of time per arcsecond; engine solar error ≤ 2″ (≈ 49 s) plus USNO rounding (30 s) gives the 90 s budget. |
 | Sun longitude vs DE441 | 30 | 1.9″ | 0.6″ | 3″ | |
@@ -36,6 +37,32 @@ Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
 | Moon osculating node vs DE441 | 30 | 10.4″ | — | 15″ | True (osculating) Rahu, compared on the J2000 ecliptic (Horizons' frame for elements); the of-date rotation is the same one the longitude checks above exercise. |
 | Mean node vs Meeus Ex. 22.a | 1 | 0.00001° | — | 0.0001° | Meeus gives four decimals. |
 | Ascendant / midheaven | 300 random | < 0.0001° altitude | — | 0.0001° | Property test: the computed ascendant lies on the eastern horizon and the midheaven on the meridian, by astronomy-engine's own horizon transform, at random instants 1900–2100 and latitudes ±60°. |
+
+## Polar transition days
+
+Close to the polar night or the midnight sun, a date can have a sunrise but no
+sunset after it, a sunset but no sunrise after it, or a sunrise with no sunset
+before it. The engine keeps sunrise as the reference whenever there is one
+and treats a daytime or night of **24 hours or more** as polar day or polar
+night (the usual definition), which is not divided into muhurtas, Choghadiya
+or Hora. Only the periods that need a missing boundary are left out, and the
+Panchang names the case in `warnings` (`no-sunset-after-sunrise`,
+`no-next-sunrise`, `no-previous-sunset`; `no-sunrise` and `no-sunset` when
+the date has no sunrise and the civil day is used). The 24-hour limit is a
+convention of this app, not a traditional rule. The boundary instants and
+which of them exist are checked against USNO on Tromsø's 2026 transition
+dates (Jan 15, May 17–18, Jul 26–27, Nov 27).
+
+astronomy-engine can return the start instant when a rise/set search starts
+exactly on an event. For a Sun crossing the horizon slowly it did so for the
+wrong kind of event: a backward search for the sunset from the sunrise
+instant returned that sunrise (1 ms before it) at Tromsø on 2026-05-17,
+05-18, 07-26 and 07-27, which gave a zero-length Brahma Muhurta. Rise/set
+searches now discard a result within 1 s of their start and search again from
+60 s further on (`src/riseSet.ts`). Checked over the 5,724 place-days of 2026
+with a sunrise at the 16 reference places (previous sunset, next sunset and
+next sunrise searched from each sunrise): only those 4 dates change, and
+every other result is identical to the millisecond.
 
 For scale: 1″ of Moon longitude ≈ 2 s of time; an error of 1′ (60″) in the
 Moon would move a nakshatra boundary by about 2 minutes. Displayed times are

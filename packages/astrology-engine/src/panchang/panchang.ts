@@ -11,9 +11,11 @@ import {
   sunSidereal,
 } from '../lunar';
 import { formatDms, MS_PER_DAY } from '../math';
-import { nextSunrise, nextSunset, previousSunset, riseSetOnLocalDay, type GeoLocation, type RiseSetConvention } from '../riseSet';
+import { riseSetOnLocalDay, type GeoLocation, type RiseSetConvention } from '../riseSet';
 import { segmentsInWindow } from '../search';
-import { addDays, assertValidZone, endOfLocalDay, startOfLocalDay, toLocalIso, weekdayOf } from '../time';
+import { addDays, toLocalIso, weekdayOf } from '../time';
+import { assertValidPlaceAndDate } from '../validate';
+import { hinduDayBounds, type PanchangWarning } from './dayBoundaries';
 import { choghadiya, dayParts, horas, type DayBoundaries } from './periods';
 import {
   LUNAR_MONTH_KEYS,
@@ -116,6 +118,11 @@ export interface Panchang {
   date: string;
   timeZone: string;
   location: GeoLocation;
+  /**
+   * With a sunrise, `sunset` is the first sunset after it (never earlier), and
+   * either may be null in polar regions (see `warnings`). Without a sunrise,
+   * `sunset` is the first sunset on the civil date, if any.
+   */
   sun: { sunrise: string | null; sunset: string | null; nextSunrise: string | null };
   moon: { moonrise: string | null; moonset: string | null };
   vara: { key: VaraKey; number: number; lord: Graha };
@@ -144,7 +151,8 @@ export interface Panchang {
   choghadiya: TimedChoghadiya[];
   hora: TimedHora[];
   method: PanchangMethod;
-  warnings: Array<'no-sunrise' | 'no-sunset'>;
+  /** Day boundaries that do not exist here on this date (polar regions only); the periods that need them are omitted. */
+  warnings: PanchangWarning[];
 }
 
 const SANKRANTI_SEARCH = { stepMs: SOLAR_SEARCH.stepMs, maxMs: 40 * MS_PER_DAY };
@@ -155,44 +163,31 @@ const SANKRANTI_SEARCH = { stepMs: SOLAR_SEARCH.stepMs, maxMs: 40 * MS_PER_DAY }
  * The Hindu day runs from sunrise to the next sunrise. Each limb lists every
  * value in force during that window, with start and end instants found by
  * root-finding on the underlying angle (±0.5 s numerical tolerance).
- * Elements "at sunrise" (vara, lunar month, ritu…) use the sunrise instant.
- * Where the Sun does not rise (polar night/day) the civil day is used instead
- * and time-of-day periods are omitted (see `warnings`).
+ * Elements "at sunrise" (vara, lunar month, samvat, ritu…) use the sunrise
+ * instant.
+ *
+ * Polar regions: where the Sun does not rise on the date, the civil day is
+ * used instead and time-of-day periods are omitted. Where it rises, sunrise
+ * stays the reference; a sunset, next sunrise or previous sunset that does
+ * not exist (the Sun stays up or down for 24 h or more) removes only the
+ * periods that need it, and each case adds a `warnings` key.
  */
 export function computePanchang(input: PanchangInput): Panchang {
+  assertValidPlaceAndDate(input);
   const { date, location, timeZone } = input;
-  assertValidZone(timeZone);
   const system = input.options?.ayanamsa ?? 'lahiri';
   const convention = input.options?.riseSet ?? 'upper-limb-refracted';
   const iso = (ms: number) => toLocalIso(ms, timeZone);
 
-  const today = riseSetOnLocalDay('sun', date, timeZone, location, convention);
+  const day = hinduDayBounds(date, timeZone, location, convention);
   const moonToday = riseSetOnLocalDay('moon', date, timeZone, location, convention);
-  const warnings: Panchang['warnings'] = [];
-
-  let windowStart: number;
-  let windowEnd: number;
-  let boundaries: DayBoundaries | null = null;
-  const sunsetAfterRise = today.rise !== null ? nextSunset(location, today.rise, 1, convention) : null;
-  const followingRise = today.rise !== null ? nextSunrise(location, today.rise + 60_000, 2, convention) : null;
-  const prevSunset = today.rise !== null ? previousSunset(location, today.rise, 2, convention) : null;
-
-  if (today.rise !== null && sunsetAfterRise !== null && followingRise !== null && prevSunset !== null) {
-    windowStart = today.rise;
-    windowEnd = followingRise;
-    boundaries = {
-      sunrise: today.rise,
-      sunset: sunsetAfterRise,
-      nextSunrise: followingRise,
-      previousSunset: prevSunset,
-      weekday: weekdayOf(date),
-    };
-  } else {
-    windowStart = startOfLocalDay(date, timeZone);
-    windowEnd = endOfLocalDay(date, timeZone);
-    if (today.rise === null) warnings.push('no-sunrise');
-    if (today.set === null) warnings.push('no-sunset');
-  }
+  const warnings = day.warnings;
+  const windowStart = day.start;
+  const windowEnd = day.end;
+  const boundaries: DayBoundaries | null =
+    day.sunrise !== null
+      ? { sunrise: day.sunrise, sunset: day.sunset, nextSunrise: day.nextSunrise, previousSunset: day.previousSunset, weekday: weekdayOf(date) }
+      : null;
   const ref = windowStart;
 
   const tithi = segmentsInWindow(elongation, 12, windowStart, windowEnd, LUNAR_SEARCH).map((s) => {
@@ -254,7 +249,8 @@ export function computePanchang(input: PanchangInput): Panchang {
   // halves keep the amanta name and the adhika flag.
   const purnimantaIndex = krishna && !adhika ? (amantaIndex + 1) % 12 : amantaIndex;
 
-  // Samvat: years begin at Chaitra Shukla Pratipada (north-Indian, Chaitradi).
+  // Samvat (north-Indian, Chaitradi): the year of the amanta month in force at
+  // sunrise, so it changes at the first sunrise in Chaitra (see method.samvat).
   const nmDate = new Date(nm1);
   let hinduYear = nmDate.getUTCFullYear();
   if (amantaIndex >= 9 && nmDate.getUTCMonth() <= 3) hinduYear -= 1;
@@ -285,9 +281,9 @@ export function computePanchang(input: PanchangInput): Panchang {
     timeZone,
     location,
     sun: {
-      sunrise: today.rise !== null ? iso(today.rise) : null,
-      sunset: boundaries ? iso(boundaries.sunset) : today.set !== null ? iso(today.set) : null,
-      nextSunrise: boundaries ? iso(boundaries.nextSunrise) : null,
+      sunrise: day.sunrise !== null ? iso(day.sunrise) : null,
+      sunset: day.sunset !== null ? iso(day.sunset) : null,
+      nextSunrise: day.nextSunrise !== null ? iso(day.nextSunrise) : null,
     },
     moon: {
       moonrise: moonToday.rise !== null ? iso(moonToday.rise) : null,
@@ -326,16 +322,18 @@ export function computePanchang(input: PanchangInput): Panchang {
       },
       riseSet: convention,
       ephemeris: ENGINE_EPHEMERIS,
-      day: 'Hindu day from local sunrise to the next sunrise; elements listed with start/end instants',
+      day:
+        'Hindu day from local sunrise to the next sunrise; elements listed with start/end instants. Polar regions: with no sunrise on the date, the civil day (midnight to midnight); with a sunrise but no next sunrise, sunrise to the end of the civil day. A daytime or night that lasts 24 h or more (polar day or night) is not divided, so only the periods that need it are omitted, each case named in warnings.',
       lunarMonth:
-        'Amanta month runs new moon to new moon and is named from the Sun’s sidereal sign at the starting new moon (Sun in Meena → Chaitra); a month without a sankranti is Adhika. Purnimanta names the Krishna paksha after the following month; an Adhika month keeps its amanta span and name in both halves, between the Krishna and Shukla halves of the nija month.',
-      samvat: 'Vikram and Shaka years change at Chaitra Shukla Pratipada (Chaitradi, north-Indian reckoning)',
+        'The month in force at sunrise (local midnight where the Sun does not rise). Amanta month runs new moon to new moon and is named from the Sun’s sidereal sign at the starting new moon (Sun in Meena → Chaitra); a month without a sankranti is Adhika. Purnimanta names the Krishna paksha after the following month; an Adhika month keeps its amanta span and name in both halves, between the Krishna and Shukla halves of the nija month.',
+      samvat:
+        'Vikram and Shaka years are taken at sunrise, like the month: the year changes at the first sunrise that falls in amanta Chaitra (Chaitradi, north-Indian reckoning). When Chaitra Shukla Pratipada begins after one sunrise and ends before the next (kshaya), the new year therefore shows from the following day; no observance rule for that New Year day is applied.',
       ritu: 'Vedic ritu from the amanta lunar month (Chaitra–Vaishakha = Vasanta …)',
       ayana: 'Uttarayana while the Sun’s tropical longitude is 270°–90° (astronomical solstice to solstice)',
       notes: [
         'Tithi = floor((Moon − Sun) / 12°); karana = half-tithi; nakshatra = sidereal Moon / 13°20′; yoga = (sidereal Sun + sidereal Moon) / 13°20′.',
         'Rahu Kaal, Yamaganda and Gulika Kaal divide sunrise→sunset into 8 parts; muhurtas divide day or night into 15.',
-        'Brahma Muhurta is the 14th of 15 muhurtas of the preceding night (previous sunset → sunrise).',
+        'Brahma Muhurta is the 14th of 15 muhurtas of the preceding night (previous sunset → sunrise); it is omitted when that night lasted 24 h or more.',
       ],
     },
     warnings,
