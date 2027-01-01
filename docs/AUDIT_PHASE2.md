@@ -36,7 +36,7 @@ All work stayed inside `tridiponline/astro-guru`. No other repository was read.
 | Typecheck (8 workspaces) | clean | clean |
 | Web lint | clean | clean |
 | E2E | 121 | 120 pass, 1 flaky (fixed, see below) |
-| Visual baselines | 19 | match on the capture machine only; other machines differ (fonts) |
+| Visual baselines | 19 | match on the capture machine only; other machines differ (fonts) (baseline at the start of phase 2; now 20, produced in the pinned container) |
 | `npm audit` | not stated | 11 advisories (2 high, 9 moderate) |
 | CI | not stated | none |
 
@@ -305,7 +305,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-3 [medium]
 - **Licensing and policy:** LIC-1 [medium]: partly fixed. Notices for every npm package the web browser build and the iOS and Android JavaScript bundles contain are generated from their source maps and checked in CI (register LEG-01). About on web links the notices file, and About on mobile opens an "Open-source licences" screen listing each package with its licence text (E2E with axe on both). Open: native-library notices, which need native builds. LIC-5 [low]: fixed. About on web and mobile credits GeoNames with links to its site and to the CC BY 4.0 licence, and says the data was modified (a selection of cities, only names, regions, coordinates and time zones, some former names added). The dataset's download date was never recorded, so none is claimed; LIC-6 [low]: fixed (license policy and an inventory by target in docs/THIRD_PARTY.md); LIC-7 [low]: fixed (`scripts/license-gate.mjs`, CI job "License gate"; a planted GPL package, an AGPL package inside an AND, a package with no license and Swiss Ephemeris as a dev dependency each fail it); LIC-8 [low]; LIC-9 [future]; LIC-M3 [low]: fixed with LIC-2 (the Expo web favicon is replaced too).
 - **Security headers:** SEC-10 [medium]: fixed (register WEB-10). One gap is deliberate: `script-src` keeps `'unsafe-inline'`, because Next.js streams page data in inline scripts and prerendered pages (cacheComponents) cannot carry per-request nonces; without it every page fails. The policy still confines script files to this origin and all connections to this origin and the API. Nonces would mean rendering every page per request; hashes would mean hashing each build's inline scripts. HSTS is sent without includeSubDomains; an operator can extend it.
-- **Testing infrastructure:** TEST-3, TEST-9 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future]. Every web visual baseline predates the task 16 redesign, and the Expo `companion-light` baseline predates the "Report reply" button and the Anthropic privacy text from 33d9883; they need a reviewed refresh in the pinned container.
+- **Testing infrastructure:** TEST-3, TEST-9 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future]. All 20 visual baselines were regenerated in the pinned container after the task 16 merges, reviewed, and matched by a second container run (20 of 20).
 - **Product:** PROD-6, PROD-13 [low], PROD-8 to PROD-10 [medium], PROD-14 [future].
 - **AI:**
   - AI-04 [high]: harness done; the real-model run needs authorization to spend (docs/AI_EVAL.md).

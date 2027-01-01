@@ -150,9 +150,11 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
       broken inside "(next day)" at 320, Hindi chart labels of 14px or more,
       the calendar's today circle, the offline companion's "Try again"
       feedback and a 44px Back button (see docs/AUDIT_PHASE2.md).
-- **In progress:**
-  - The web visual baselines predate task 16; they must be regenerated in
-    the pinned container (`scripts/visual-docker.sh`) and reviewed.
+- **Visual baselines regenerated** after the task 16 merges, in the pinned
+  container (`scripts/visual-docker.sh --update-snapshots`), reviewed, and
+  confirmed by a second container run that compared against them: 20 of
+  20 pass. Before/after screenshots of every screen are in
+  `docs/screenshots/before` and `docs/screenshots/after`.
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. Calculation items still open: CALC-5 and CALC-7 remainders,
   CALC-8, CALC-10, CALC-11 remainder, CALC-13, the rounding decision for
@@ -235,9 +237,8 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   companion): axe WCAG 2.2 AA scans of every route in light/dark and
   English/Hindi on desktop, Pixel 7 and a 320×640 `narrow` project,
   navigation and reflow checks (`navigation.spec.ts`), live companion round
-  trips, and 19 visual-regression baselines (`tests/e2e/__screenshots__/`).
-  The web baselines predate the task 16 redesign and must be regenerated in
-  the pinned container (`scripts/visual-docker.sh`) and reviewed.
+  trips, and 20 visual-regression baselines (`tests/e2e/__screenshots__/`),
+  produced in the pinned container.
 
 ## Verification commands (last run green)
 
@@ -335,10 +336,10 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
 - Visual baselines depend on the capture environment's fonts (Linux,
   Playwright 1.63.0 Chromium, `system-ui` = Inter). The CI workflow (QA-03)
   runs them in the pinned Playwright container via `scripts/visual-docker.sh`;
-  bundling the web fonts (task 12) would make them portable. The web
-  baselines predate task 16, and the Expo Companion baseline predates the
-  "Report reply" button and the Anthropic privacy text; all need a reviewed
-  refresh in the pinned container.
+  the fonts are bundled, and the baselines were regenerated there after
+  task 16. Full-page phone shots show the fixed tab bar where the viewport
+  ended, over the content below; that is how Playwright captures fixed
+  elements and is the same on every run.
 - Mobile app identifiers `com.astroguru.app` (iOS bundle ID, Android package)
   and the `astroguru` URL scheme are placeholders: the owner must confirm them
   before any store build. EAS is not configured.
