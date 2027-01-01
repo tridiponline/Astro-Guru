@@ -1,12 +1,28 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { font, minTouchTarget, radius, space, useColors } from '@/lib/theme';
+import { Platform, Pressable, StyleSheet, Switch, TextInput, View, type TextInputProps } from 'react-native';
+import { minTouchTarget, radius, space, useColors, useInputFont } from '@/lib/theme';
+import { AppText } from './ui';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Label (and hint) above a control: label→hint 4, hint→control 8. */
+function FieldLabel({ label, hint }: { label: string; hint?: string }) {
+  return (
+    <View style={{ gap: space[1] }}>
+      <AppText variant="label">{label}</AppText>
+      {hint ? (
+        <AppText variant="bodySm" tone="muted">
+          {hint}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
 
 /** HH:MM text field that commits only valid times. */
 export function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const c = useColors();
+  const inputFont = useInputFont();
   const [text, setText] = useState(value);
   // Follow outside changes (e.g. data import) without an effect.
   const [committed, setCommitted] = useState(value);
@@ -14,11 +30,13 @@ export function TimeField({ label, value, onChange }: { label: string; value: st
     setCommitted(value);
     setText(value);
   }
+  const valid = TIME_RE.test(text);
   return (
-    <View style={{ gap: space[1] }}>
-      <Text style={{ color: c.text, fontWeight: '600' }}>{label}</Text>
+    <View style={{ gap: space[2] }}>
+      <FieldLabel label={label} />
       <TextInput
         accessibilityLabel={label}
+        aria-invalid={!valid || undefined}
         value={text}
         onChangeText={(v) => {
           setText(v);
@@ -27,15 +45,25 @@ export function TimeField({ label, value, onChange }: { label: string; value: st
         placeholder="HH:MM"
         placeholderTextColor={c.textMuted}
         keyboardType="numbers-and-punctuation"
+        keyboardAppearance={c.scheme}
         maxLength={5}
-        style={[styles.input, { borderColor: TIME_RE.test(text) ? c.border : c.inauspicious, color: c.text, backgroundColor: c.surface }]}
+        style={[styles.input, inputFont, valid ? { borderColor: c.border } : [styles.invalid, { borderColor: c.inauspicious }], { color: c.text, backgroundColor: c.surface }]}
       />
     </View>
   );
 }
 
 /** Labelled single-line text field; validation is left to the form. */
-export function TextField({ label, hint, value, onChange, invalid, ...rest }: Omit<TextInputProps, 'value' | 'onChange' | 'onChangeText'> & {
+export function TextField({
+  label,
+  hint,
+  value,
+  onChange,
+  invalid,
+  multiline,
+  style,
+  ...rest
+}: Omit<TextInputProps, 'value' | 'onChange' | 'onChangeText'> & {
   label: string;
   hint?: string;
   value: string;
@@ -43,10 +71,10 @@ export function TextField({ label, hint, value, onChange, invalid, ...rest }: Om
   invalid?: boolean;
 }) {
   const c = useColors();
+  const inputFont = useInputFont();
   return (
-    <View style={{ gap: space[1] }}>
-      <Text style={{ color: c.text, fontWeight: '600' }}>{label}</Text>
-      {hint ? <Text style={{ color: c.textMuted, fontSize: font.size.sm }}>{hint}</Text> : null}
+    <View style={{ gap: space[2] }}>
+      <FieldLabel label={label} hint={hint} />
       <TextInput
         accessibilityLabel={label}
         accessibilityHint={hint}
@@ -54,7 +82,16 @@ export function TextField({ label, hint, value, onChange, invalid, ...rest }: Om
         value={value}
         onChangeText={onChange}
         placeholderTextColor={c.textMuted}
-        style={[styles.input, { borderColor: invalid ? c.inauspicious : c.border, color: c.text, backgroundColor: c.surface }]}
+        keyboardAppearance={c.scheme}
+        multiline={multiline}
+        style={[
+          styles.input,
+          inputFont,
+          multiline && styles.multiline,
+          invalid ? [styles.invalid, { borderColor: c.inauspicious }] : { borderColor: c.border },
+          { color: c.text, backgroundColor: c.surface },
+          style,
+        ]}
         {...rest}
       />
     </View>
@@ -65,7 +102,9 @@ export function SwitchRow({ label, value, onChange, disabled }: { label: string;
   const c = useColors();
   return (
     <View style={styles.switchRow}>
-      <Text style={{ color: c.text, fontSize: font.size.md, fontWeight: '600', flex: 1 }}>{label}</Text>
+      <AppText variant="body" weight={500} style={{ flex: 1 }}>
+        {label}
+      </AppText>
       <Switch
         accessibilityLabel={label}
         value={value}
@@ -73,12 +112,14 @@ export function SwitchRow({ label, value, onChange, disabled }: { label: string;
         disabled={disabled}
         trackColor={{ true: c.accent, false: c.border }}
         thumbColor={c.surface}
+        // react-native-web only: the thumb of an "on" switch (otherwise the browser's default colour).
+        {...(Platform.OS === 'web' ? ({ activeThumbColor: c.surface } as object) : {})}
       />
     </View>
   );
 }
 
-/** A compact on/off option for long lists (weekdays, nakshatras), with checkbox semantics. */
+/** A compact on/off option (chip) with checkbox semantics; checked chips show a tick and the accent ring. */
 export function ToggleChip({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   const c = useColors();
   return (
@@ -86,50 +127,48 @@ export function ToggleChip({ label, value, onChange }: { label: string; value: b
       accessibilityRole="checkbox"
       aria-checked={value}
       onPress={() => onChange(!value)}
-      style={[styles.chip, { borderColor: value ? c.accent : c.border, backgroundColor: value ? c.accentSoft : c.surface }]}
+      style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.chip,
+        value
+          ? { borderColor: c.accent, backgroundColor: c.accentSoft }
+          : { borderColor: c.border, backgroundColor: hovered ? c.surfaceSunken : c.surface },
+      ]}
     >
-      <Text style={{ color: value ? c.onAccentSoft : c.text, fontSize: font.size.sm, fontWeight: value ? '700' : '400' }}>
-        {/* The name comes from the label text; the tick is a visual cue only (state is aria-checked). */}
-        {value ? <Text aria-hidden>✓ </Text> : null}
+      {/* The name comes from the label text; the tick is a visual cue only (state is aria-checked). */}
+      {value ? (
+        <AppText variant="badge" aria-hidden style={{ color: c.onAccentSoft }}>
+          ✓
+        </AppText>
+      ) : null}
+      <AppText variant="badge" weight={value ? 600 : 400} style={{ color: value ? c.onAccentSoft : c.text }}>
         {label}
-      </Text>
+      </AppText>
     </Pressable>
   );
 }
 
 export function ChipGroup({ label, children }: { label: string; children: ReactNode }) {
-  const c = useColors();
   return (
     <View role="group" aria-label={label} style={{ gap: space[2] }}>
-      <Text style={{ color: c.text, fontWeight: '600', fontSize: font.size.md }}>{label}</Text>
+      <AppText variant="label">{label}</AppText>
       <View style={styles.chips}>{children}</View>
     </View>
   );
 }
 
-/** Show/hide section with aria-expanded. */
-export function Disclosure({ title, children, initiallyOpen = false, badge }: { title: string; children: ReactNode; initiallyOpen?: boolean; badge?: ReactNode }) {
-  const [open, setOpen] = useState(initiallyOpen);
-  const c = useColors();
-  return (
-    <View style={{ gap: space[3] }}>
-      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={styles.disclosure}>
-        <Text style={{ color: c.link, fontSize: font.size.md, fontWeight: '600' }}>
-          {/* The arrow is decorative; aria-expanded carries the state. */}
-          <Text aria-hidden>{open ? '▾' : '▸'} </Text>
-          {title}
-        </Text>
-        {badge}
-      </Pressable>
-      {open ? children : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  input: { minHeight: minTouchTarget, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space[3], fontSize: font.size.md },
-  switchRow: { minHeight: minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: space[3] },
+  input: { minHeight: 48, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14 },
+  multiline: { minHeight: 96, paddingVertical: space[3], textAlignVertical: 'top' },
+  invalid: { borderWidth: 2 },
+  switchRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space[3] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  chip: { minHeight: minTouchTarget, justifyContent: 'center', paddingHorizontal: space[3], borderRadius: radius.pill, borderWidth: 1 },
-  disclosure: { minHeight: minTouchTarget, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
+  chip: {
+    minHeight: minTouchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[1],
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
 });

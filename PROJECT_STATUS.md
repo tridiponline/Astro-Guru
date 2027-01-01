@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation-v1` @ 712ed3d)._
+_Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation-v1` @ 712ed3d)._
 
 ## Phase 2 (in progress): audit, hardening, cross-platform
 
@@ -41,7 +41,11 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
     motion and layout tokens (with contrast tests), the task 16 strings in
     English and Hindi, `formatRangePartsOnDay` (byte-identical to
     `formatRangeOnDay`), and the pure `glance()` and `pakshaDayNumber()`
-    helpers in `packages/domain`.
+    helpers in `packages/domain`. Mobile (branch `ui/mobile`): five tabs
+    with the Companion, the Settings gear on every tab, Settings and About as
+    stack screens with Back, bundled fonts (Fraunces, Inter, Noto Sans
+    Devanagari) loaded before the splash screen hides, and every screen and
+    state in the new components; fixes MOBILE-02, MOBILE-03 and MOBILE-11.
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. CI ran on GitHub (run 53049318787): every job passed except the
   visual job, which differs on fonts; bundled fonts and baselines regenerated
@@ -94,13 +98,16 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   positions, houses, Vimshottari dasha) and the Companion (linked from Today
   and Kundli). `NEXT_PUBLIC_API_URL` points it at the API.
 - **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Muhurat,
-  Kundli and Settings tabs (About opens from Settings; the Companion from
-  Today and Kundli, using `EXPO_PUBLIC_API_URL`) on the same engine, domain store and strings as web; on-device
+  Kundli and Companion tabs (the Companion uses `EXPO_PUBLIC_API_URL`; it
+  also opens from Today and Kundli). Settings is the gear in every tab's
+  header; Settings and About are stack screens with Back. Same engine, domain
+  store and strings as web; bundled fonts (Fraunces, Inter, Noto Sans
+  Devanagari); on-device
   storage (expo-sqlite `localStorage` polyfill), local reminders
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 124 Playwright tests against production builds of the
+- **E2E** (`tests/e2e`): 129 Playwright tests against production builds of the
   web app and the Expo web export, plus the real API (in memory, offline
   companion): axe WCAG 2.2 AA scans of every route in light/dark and
   English/Hindi on desktop and Pixel 7 viewports, live companion round trips,
@@ -141,6 +148,7 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
 - Varjyam / Amrit Kalam intentionally not implemented (no verifiable table).
 - Dur Muhurtam table needs review by a practitioner.
 - Hindi strings need review by a native speaker.
+- Hindi strings for task 16 need native-speaker review.
 - Only the Lahiri ayanamsa is implemented.
 - Festival rules (Ekadashi etc.) not yet implemented.
 - Kundli shows whole-sign houses, D1 and D9 only; other house systems,

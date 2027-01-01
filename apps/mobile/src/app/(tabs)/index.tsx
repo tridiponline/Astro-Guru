@@ -1,13 +1,12 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { addDays, computePanchang, localDateOf, parseCivilDate } from '@astro-guru/astrology-engine';
+import { addDays, computePanchang, localDateOf, parseCivilDate, type Panchang } from '@astro-guru/astrology-engine';
 import { PanchangView } from '@/components/PanchangView';
-import { PlacePicker } from '@/components/PlacePicker';
-import { Body, Button, Card, Heading, Screen } from '@/components/ui';
+import { ChoosePlace, PlaceEyebrow } from '@/components/PlacePicker';
+import { DateNav } from '@/components/today/DateNav';
+import { AppText, Card, ListRow, Notice, PageHeader, Screen, ScreenSkeleton } from '@/components/ui';
 import { useDateFormatter, useT } from '@/lib/i18n';
 import { useActions, useAppStore } from '@/lib/store';
-import { space, useColors } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 
 function isSupportedDate(s: string | undefined): s is string {
@@ -20,9 +19,23 @@ function isSupportedDate(s: string | undefined): s is string {
   }
 }
 
+/** Udaya tithi, lunar month and Vikram Samvat: the subline under the date. */
+function useSubline() {
+  const t = useT();
+  const monthSystem = useAppStore((s) => s.preferences.lunarMonthSystem);
+  return (p: Panchang) => {
+    const tithi = p.tithi[0]!;
+    const month = p.lunarMonth[monthSystem];
+    return [
+      `${t(`paksha.${tithi.paksha}`)} ${t(`tithi.${tithi.key}`)}`,
+      `${month.adhika ? `${t('term.adhika')} ` : ''}${t(`month.${month.key}`)} (${t(`term.${monthSystem}`)})`,
+      `${t('term.vikramSamvat')} ${p.samvat.vikram}`,
+    ].join(' · ');
+  };
+}
+
 export default function TodayScreen() {
   const t = useT();
-  const c = useColors();
   const router = useRouter();
   const params = useLocalSearchParams<{ date?: string }>();
   const hydrated = useAppStore((s) => s.hydrated);
@@ -30,6 +43,7 @@ export default function TodayScreen() {
   const riseSet = useAppStore((s) => s.preferences.riseSet);
   const actions = useActions();
   const formatDate = useDateFormatter();
+  const subline = useSubline();
   const nowMs = useNow();
 
   const today = place ? localDateOf(nowMs, place.timeZone) : null;
@@ -44,10 +58,18 @@ export default function TodayScreen() {
     }
   }, [place, date, riseSet]);
 
+  // Before today's sunrise the previous night's choghadiya and hora are still in force.
+  const sunrise = result?.ok && date === today && result.p.sun.sunrise ? Date.parse(result.p.sun.sunrise) : null;
+  const beforeSunrise = sunrise !== null && nowMs < sunrise;
+  const prev = useMemo(
+    () => (beforeSunrise && place && date ? computePanchang({ date: addDays(date, -1), location: place, timeZone: place.timeZone, options: { riseSet } }) : null),
+    [beforeSunrise, place, date, riseSet],
+  );
+
   if (!hydrated) {
     return (
       <Screen>
-        <ActivityIndicator accessibilityLabel={t('common.loading')} />
+        <ScreenSkeleton variant="today" />
       </Screen>
     );
   }
@@ -55,11 +77,7 @@ export default function TodayScreen() {
   if (!place) {
     return (
       <Screen>
-        <Card>
-          <Heading>{t('ui.choosePlaceTitle')}</Heading>
-          <Body muted>{t('ui.choosePlaceLede')}</Body>
-          <PlacePicker autoFocus onSelect={(pl) => actions.setPreferences({ place: pl })} />
-        </Card>
+        <ChoosePlace autoFocus onSelect={(pl) => actions.setPreferences({ place: pl })} />
       </Screen>
     );
   }
@@ -68,34 +86,23 @@ export default function TodayScreen() {
 
   return (
     <Screen>
-      <View style={{ gap: space[1] }}>
-        <Heading>{date ? formatDate(date) : t('common.loading')}</Heading>
-        <Text style={{ color: c.textMuted }}>
-          {place.name}
-          {place.region ? `, ${place.region}` : ''}
-        </Text>
-      </View>
-      {date && (
-        <View style={styles.nav} accessibilityLabel={t('ui.dateNavigation')}>
-          <Button label={`‹ ${t('common.previous')}`} onPress={() => go(addDays(date, -1))} />
-          {today && date !== today ? <Button label={t('common.today')} onPress={() => go(today)} /> : null}
-          <Button label={`${t('common.next')} ›`} onPress={() => go(addDays(date, 1))} />
-        </View>
-      )}
-      {result?.ok === false && (
-        <Text accessibilityRole="alert" style={{ color: c.inauspicious }}>
-          {t('common.error')}: {result.message}
-        </Text>
-      )}
-      {result?.ok && <PanchangView p={result.p} nowMs={date === today ? nowMs : null} />}
+      <PageHeader
+        variant="display"
+        title={date ? formatDate(date) : t('common.loading')}
+        eyebrow={<PlaceEyebrow place={place} />}
+        lede={result?.ok ? subline(result.p) : undefined}
+        actions={date ? <DateNav date={date} today={today} onGo={go} /> : undefined}
+      />
+      {result?.ok === false && <Notice tone="error">{`${t('common.error')}: ${result.message}`}</Notice>}
+      {result?.ok && <PanchangView p={result.p} nowMs={date === today ? nowMs : null} prev={prev} />}
       {result?.ok && date ? (
-        <Button label={t('companion.askAboutDay')} accessibilityRole="link" onPress={() => router.navigate({ pathname: '/companion', params: { date } })} />
+        <Card variant="quiet" padding="flush">
+          <ListRow icon="companion" title={t('companion.askAboutDay')} onPress={() => router.navigate({ pathname: '/companion', params: { date } })} />
+        </Card>
       ) : null}
-      <Body muted>{t('disclaimer.observance')}</Body>
+      <AppText variant="bodySm" tone="muted">
+        {t('disclaimer.observance')}
+      </AppText>
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  nav: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-});

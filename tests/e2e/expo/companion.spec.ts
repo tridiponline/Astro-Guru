@@ -10,8 +10,8 @@ test('Companion: ask about a chart from Kundli', async ({ page, consoleErrors })
   ]);
   await seed(page, { theme: 'dark' }, [ASHA]);
   await page.goto('/kundli');
-  // Not a tab: reached from Today and Kundli.
-  await expect(page.getByRole('tab', { name: /Companion/ }).or(page.getByRole('link', { name: /^Companion$/ }))).toHaveCount(0);
+  // A tab since task 16, and still reached from Today and Kundli.
+  await expect(page.getByRole('tab', { name: /Companion/ }).or(page.getByRole('link', { name: /^Companion$/ })).first()).toBeVisible();
   await page.getByRole('link', { name: 'Ask the companion about this chart' }).click();
   await expect(page).toHaveURL(/\/companion\?profile=asha$/);
   await expect(page.getByText('About Thursday, 15 January 2026 at Varanasi, Uttar Pradesh')).toBeVisible();
@@ -71,4 +71,34 @@ test('Companion: consent before the first question, then report a reply', async 
   expect(sent.reports).toEqual([
     { reason: 'inaccurate', note: '', question: 'Is today good?', reply: 'An alarming reply.', signature: SIGNATURE, model: 'claude-test', locale: 'en' },
   ]);
+});
+
+test('Companion: asking about another chart from Kundli selects that chart (MOBILE-03)', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  const sent = await mockCompanion(page, [{ body: sse(['text', { text: 'In tradition, this period is linked with learning.' }], done()) }]);
+  await seed(page, {}, [ASHA, { ...ASHA, id: 'ravi', name: 'Ravi' }]);
+  await page.goto('/kundli');
+  await page.getByRole('radio', { name: 'Asha' }).click();
+  await page.getByRole('link', { name: 'Ask the companion about this chart' }).click();
+  await expect(page).toHaveURL(/\/companion\?profile=asha$/);
+  // Kundli's "Chart for" choice is hidden with its tab, so this is the companion's chart choice.
+  await expect(page.getByRole('radiogroup', { name: 'Chart for' })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Asha' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'What does the current dasha period mean in tradition?' }).click();
+  await expect(page.getByText('In tradition, this period is linked with learning.')).toBeVisible();
+
+  // Back to Kundli (the Companion tab stays mounted), then ask about the other person.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/kundli$/);
+  await page.getByRole('radio', { name: 'Ravi' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Ravi' })).toBeVisible();
+  await page.getByRole('link', { name: 'Ask the companion about this chart' }).click();
+  await expect(page).toHaveURL(/\/companion\?profile=ravi$/);
+  await expect(page.getByRole('radio', { name: 'Ravi' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: 'Asha' })).toHaveAttribute('aria-checked', 'false');
+  // A new chart starts a new conversation: Asha's exchange is not shown or sent again.
+  await expect(page.getByText('In tradition, this period is linked with learning.')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Try asking' })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await expectNoAxeViolations(page);
 });

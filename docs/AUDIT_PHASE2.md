@@ -122,6 +122,16 @@ These are fixed in `packages/domain` and covered by `test/notifications-plan.tes
 | NOTIF-12 | Eve-of-tithi reminder lost at the horizon edge | Fixed in `planRemindersForData`: days cover the horizon plus the largest lead. |
 | PROD-7 (data part) | Muhurat windows could not be saved or reminded | `savedMuhurats` in the app document with an optional reminder; planned with the other reminders. UI open. |
 
+## Task 16 progress (mobile app)
+
+Fixed in `apps/mobile` on the mobile branch of task 16 and covered by the Expo E2E tests (react-native-web, with axe). The web findings of task 16 (PROD-11, MOBILE-05, 06, 08, 09 and 10) are handled on the web branch.
+
+| ID | Finding | Fix and test |
+| --- | --- | --- |
+| MOBILE-02 | Companion and About were hidden tabs: back went to Today, no back button, no tab highlighted | Five tabs with `expo-router/js-tabs` and `backBehavior="history"`; the Companion is a real tab; Settings and About are stack screens above the tabs with a Back button; inactive tabs are hidden from the accessibility tree on web (`enableScreens`). Test: `tests/e2e/expo/mobile-app.spec.ts` "Tab bar: five tabs, Settings in every header, Back returns to the tab it came from (MOBILE-02)" (Kundli → Companion → back to Kundli; Settings → Back) and "List rows are links to the screens they name" (About → Back). |
+| MOBILE-03 | The Companion kept a stale chart when reopened from Kundli | The conversation is keyed by date, place and profile, so a new profile starts a new conversation with that chart selected. Test: `tests/e2e/expo/companion.spec.ts` "Companion: asking about another chart from Kundli selects that chart (MOBILE-03)". |
+| MOBILE-11 | Tab labels clipped at the descenders | The tab button no longer adds 5px padding on every side, which left the label 9px of the row; labels use the caption role (12/16 English, 14/20 Hindi) with bundled fonts; calendar cells grow (`minHeight`) instead of a fixed aspect ratio. Test: "Tab labels are not clipped (MOBILE-11, en/hi)" checks each label's line box, that it sits inside the bar, is not truncated and uses Inter or Noto Sans Devanagari. An Expo Hindi Today shot was added to the screenshot gallery. Device font scaling is still to check on a device (MOB-06). |
+
 ## Remaining backlog (open)
 
 These are grouped by the task that will cover them. Severity is shown in brackets.
@@ -134,7 +144,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-1 to MISS-4 (accuracy and vriddhi)
   - TEST-4, TEST-5 [medium]
   - TEST-6, TEST-13 [low]
-- **Task 16, UI/UX:** MOBILE-05, MOBILE-06, PROD-11 [medium]; MOBILE-08, MOBILE-09, MOBILE-10, MOBILE-11 [low]; LIC-2 [medium]; MISSED-01 [low].
+- **Task 16, UI/UX (web branch):** MOBILE-05, MOBILE-06, PROD-11 [medium]; MOBILE-08, MOBILE-09, MOBILE-10 [low]. Out of task 16's scope: LIC-2 [medium]; MISSED-01 [low].
 - **Task 17, notifications and Muhurat:**
   - NOTIF-01 to NOTIF-10 [medium]
   - NOTIF-11 to NOTIF-14 [low]
@@ -144,7 +154,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - CALC-14 [future]
 - **Task 18, native readiness:**
   - MOBILE-01 [high]
-  - MOBILE-02, MOBILE-03, MOBILE-04 [medium]
+  - MOBILE-04 [medium] (MOBILE-02 and MOBILE-03 were fixed in task 16)
   - MOBILE-07, MOBILE-12 to MOBILE-15 [low]
   - TEST-7 [high]
   - SEC-09 [low]

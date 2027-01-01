@@ -1,15 +1,15 @@
-import { Platform, Text, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { G, Polygon, Rect, Text as SvgText, TSpan } from 'react-native-svg';
 import type { RashiKey } from '@astro-guru/astrology-engine';
 import { CHART_SIZE, chartCells, labelRows, type ChartPlacement, type ChartStyle } from '@astro-guru/domain';
 import { useT } from '@/lib/i18n';
-import { font, space, useColors } from '@/lib/theme';
+import { nativeTextStyle, space, useColors, useLanguage } from '@/lib/theme';
+import { AppText } from './ui';
 
 const LINE = 15;
 const LABEL_SIZE = 14;
 const NUMBER_SIZE = 12;
-/** SVG text on the web would fall back to the browser's serif font; native uses the system font. */
-const FONT_FAMILY = Platform.OS === 'web' ? font.family.sans : undefined;
+const STROKE = 1.25;
 /** Vertical nudge that centres a line of text on its y (react-native-svg has no reliable dominant-baseline). */
 const centred = (size: number) => size * 0.35;
 
@@ -33,14 +33,18 @@ export function KundliChart({
 }) {
   const t = useT();
   const c = useColors();
+  const language = useLanguage();
+  // The bundled faces (the family carries the weight): labels semibold, house numbers regular.
+  const labelFont = nativeTextStyle('badge', language, 600).fontFamily;
+  const numberFont = nativeTextStyle('bodySm', language, 400).fontFamily;
   const cells = chartCells(style, firstRashi, placements);
   const caption = t('kundli.chartCaption', { chart: title, style: t(`kundli.chartStyleOption.${style}`) });
 
   return (
-    <View style={{ gap: space[1] }}>
-      <View role="img" aria-label={caption} style={{ width: '100%', maxWidth: 480, aspectRatio: 1 }}>
+    <View style={{ gap: space[2], width: '100%', maxWidth: 448, alignSelf: 'center' }}>
+      <View role="img" aria-label={caption} style={{ width: '100%', aspectRatio: 1 }}>
         <Svg width="100%" height="100%" viewBox={`0 0 ${CHART_SIZE} ${CHART_SIZE}`}>
-          <Rect x={0.5} y={0.5} width={CHART_SIZE - 1} height={CHART_SIZE - 1} fill={c.surface} stroke={c.textMuted} strokeWidth={1.5} />
+          <Rect x={0.5} y={0.5} width={CHART_SIZE - 1} height={CHART_SIZE - 1} fill={c.surface} stroke={c.border} strokeWidth={STROKE} />
           {cells.map((cell) => {
             const labels = [
               ...(markFirstHouse && cell.isFirstHouse ? [t('kundli.ascendantShort')] : []),
@@ -54,21 +58,21 @@ export function KundliChart({
                 <Polygon
                   points={cell.polygon.map((p) => p.join(',')).join(' ')}
                   fill={first ? c.accentSoft : 'none'}
-                  stroke={c.textMuted}
-                  strokeWidth={1.5}
+                  stroke={c.border}
+                  strokeWidth={STROKE}
                 />
                 <SvgText
                   x={cell.numberAt[0]}
                   y={cell.numberAt[1] + centred(NUMBER_SIZE)}
                   fontSize={NUMBER_SIZE}
-                  fontFamily={FONT_FAMILY}
+                  fontFamily={numberFont}
                   fill={c.textMuted}
                   textAnchor="middle"
                 >
                   {String(cell.number)}
                 </SvgText>
                 {rows.length > 0 && (
-                  <SvgText x={cell.center[0]} y={top} fontSize={LABEL_SIZE} fontFamily={FONT_FAMILY} fontWeight="600" fill={first ? c.onAccentSoft : c.text} textAnchor="middle">
+                  <SvgText x={cell.center[0]} y={top} fontSize={LABEL_SIZE} fontFamily={labelFont} fill={first ? c.onAccentSoft : c.text} textAnchor="middle">
                     {rows.map((row, i) => (
                       <TSpan key={i} x={cell.center[0]} dy={i === 0 ? 0 : LINE}>
                         {row.join(' ')}
@@ -80,16 +84,16 @@ export function KundliChart({
             );
           })}
           {style === 'south' && (
-            <SvgText x={CHART_SIZE / 2} y={CHART_SIZE / 2 + centred(15)} fontSize={15} fontFamily={FONT_FAMILY} fontWeight="600" fill={c.textMuted} textAnchor="middle">
+            <SvgText x={CHART_SIZE / 2} y={CHART_SIZE / 2 + centred(15)} fontSize={15} fontFamily={labelFont} fill={c.textMuted} textAnchor="middle">
               {title}
             </SvgText>
           )}
         </Svg>
       </View>
       {/* Same words as the image's name, so screen readers skip the visible copy. */}
-      <Text aria-hidden style={{ color: c.textMuted, fontSize: font.size.sm }}>
+      <AppText variant="bodySm" tone="muted" aria-hidden>
         {caption}
-      </Text>
+      </AppText>
     </View>
   );
 }

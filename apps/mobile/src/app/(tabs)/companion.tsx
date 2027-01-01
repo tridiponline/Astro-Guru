@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { computeKundli, localDateOf, parseCivilDate } from '@astro-guru/astrology-engine';
 import { kundliInputFor, type Place, type Profile } from '@astro-guru/domain';
@@ -18,13 +18,14 @@ import {
   type CompanionRequestInput,
   type ReportReason,
 } from '@astro-guru/ai';
-import { Disclosure } from '@/components/fields';
-import { PlacePicker } from '@/components/PlacePicker';
-import { Body, Button, Card, Choice, Heading, Notice, Screen } from '@/components/ui';
+import { TextField } from '@/components/fields';
+import { SunMark } from '@/components/icons';
+import { ChoosePlace } from '@/components/PlacePicker';
+import { AppText, Button, Card, Choice, Disclosure, headingProps, Notice, PageHeader, Screen, ScreenSkeleton, Skeleton, visuallyHidden } from '@/components/ui';
 import { API_URL } from '@/lib/api';
 import { useDateFormatter, useLocale, useT } from '@/lib/i18n';
 import { useActions, useAppStore } from '@/lib/store';
-import { font, minTouchTarget, radius, space, useColors } from '@/lib/theme';
+import { radius, space, useColors } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 
 type Status =
@@ -89,59 +90,52 @@ export default function CompanionScreen() {
   if (!hydrated) {
     return (
       <Screen>
-        <ActivityIndicator accessibilityLabel={t('common.loading')} />
+        <ScreenSkeleton />
       </Screen>
     );
   }
 
-  const header = (
-    <View>
-      <Heading>{t('companion.title')}</Heading>
-      <Body muted>{t('companion.lede')}</Body>
-    </View>
-  );
+  const header = <PageHeader title={t('companion.title')} lede={t('companion.lede')} />;
 
   if (!place) {
     return (
       <Screen>
         {header}
-        <Card title={t('ui.choosePlaceTitle')}>
-          <Body muted>{t('companion.needPlace')}</Body>
-          <PlacePicker onSelect={(pl) => actions.setPreferences({ place: pl })} />
-        </Card>
+        <ChoosePlace lede={t('companion.needPlace')} onSelect={(pl) => actions.setPreferences({ place: pl })} />
       </Screen>
     );
   }
 
   const date = isSupportedDate(params.date) ? params.date : localDateOf(nowMs, place.timeZone);
+  const retry = () => {
+    setStatus({ kind: 'checking' });
+    setAttempt((n) => n + 1);
+  };
 
   return (
     <Screen>
       {header}
       {status.kind === 'checking' ? (
-        <Body accessibilityRole="text" aria-live="polite">
-          {t('companion.checking')}
-        </Body>
+        <View style={{ gap: space[3] }}>
+          <Skeleton blocks={[{ height: 18, width: '80%' }, { height: 18, width: '65%' }, { height: 18, width: '40%' }]} />
+          <AppText variant="body" tone="muted" aria-live="polite">
+            {t('companion.checking')}
+          </AppText>
+        </View>
       ) : status.kind === 'failed' ? (
-        <Card>
-          <ErrorText>{t('companion.error.network')}</ErrorText>
-          <Button
-            label={t('common.retry')}
-            onPress={() => {
-              setStatus({ kind: 'checking' });
-              setAttempt((n) => n + 1);
-            }}
-          />
-        </Card>
-      ) : !status.available || status.signInRequired ? (
-        <Notice>
-          {t(status.available ? 'companion.error.sign-in' : 'companion.error.unavailable')} {t('companion.unavailableLede')}
+        <Notice tone="error" action={<Button label={t('common.retry')} onPress={retry} style={{ alignSelf: 'flex-start' }} />}>
+          {t('companion.error.network')}
         </Notice>
+      ) : !status.available || status.signInRequired ? (
+        <Notice>{`${t(status.available ? 'companion.error.sign-in' : 'companion.error.unavailable')} ${t('companion.unavailableLede')}`}</Notice>
       ) : status.provider === 'anthropic' && consent !== COMPANION_CONSENT_VERSION ? (
         // Questions go to a third-party AI model only after the person has read what is shared.
-        <Card title={t('companion.consent.heading')}>
-          <Body>{t('companion.consent.text')}</Body>
-          <Body>{t('companion.consent.retention')}</Body>
+        <Card>
+          <AppText variant="section" {...headingProps(2)}>
+            {t('companion.consent.heading')}
+          </AppText>
+          <AppText variant="body">{t('companion.consent.text')}</AppText>
+          <AppText variant="body">{t('companion.consent.retention')}</AppText>
           <View style={styles.row}>
             <Button
               label={t('companion.consent.accept')}
@@ -151,14 +145,15 @@ export default function CompanionScreen() {
             <Button label={t('companion.consent.later')} onPress={() => setDeclined(true)} />
           </View>
           {declined ? (
-            <Body muted accessibilityLiveRegion="polite">
-              {t('companion.consent.declined')}
-            </Body>
+            <View accessibilityLiveRegion="polite">
+              <Notice>{t('companion.consent.declined')}</Notice>
+            </View>
           ) : null}
         </Card>
       ) : (
         <Conversation
-          key={`${date}|${place.timeZone}|${place.latitude},${place.longitude}`}
+          // A new profile (e.g. "Ask the companion about this chart" for another person) starts a new conversation.
+          key={`${date}|${place.timeZone}|${place.latitude},${place.longitude}|${params.profile ?? ''}`}
           place={place}
           date={date}
           nowMs={nowMs}
@@ -171,12 +166,7 @@ export default function CompanionScreen() {
 }
 
 function ErrorText({ children }: { children: string }) {
-  const c = useColors();
-  return (
-    <Text accessibilityRole="alert" style={{ color: c.inauspicious, fontSize: font.size.md }}>
-      {children}
-    </Text>
-  );
+  return <Notice tone="error">{children}</Notice>;
 }
 
 function Conversation({
@@ -205,6 +195,7 @@ function Conversation({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [announcement, setAnnouncement] = useState('');
+  const offline = useOffline();
   const abort = useRef<AbortController | null>(null);
   const nextId = useRef(1);
   const streaming = turns.some((x) => x.state === 'streaming');
@@ -226,7 +217,7 @@ function Conversation({
 
   async function ask(question: string) {
     const q = question.trim();
-    if (!q || streaming) return;
+    if (!q || streaming || offline.value) return;
     const id = nextId.current++;
     const request: CompanionRequestInput = { locale, date, place, settings, chart, messages: conversationFor(exchangesOf(turns), q) };
     const ac = new AbortController();
@@ -254,6 +245,7 @@ function Conversation({
       if (!ended) update(id, { state: 'stopped' });
     } catch (err) {
       const failure = err instanceof CompanionRequestError ? err.failure : 'network';
+      if (failure === 'network') offline.set(true);
       const minutes = err instanceof CompanionRequestError && err.retryAfter ? Math.max(1, Math.ceil(err.retryAfter / 60)) : 1;
       update(id, { answer: '', state: 'error', error: { key: `companion.error.${failure}`, params: { minutes } } });
     } finally {
@@ -267,7 +259,7 @@ function Conversation({
   return (
     <>
       <Card>
-        <Body style={{ fontWeight: '700' }}>{t('companion.asking', { date: formatDate(date), place: placeText(place) })}</Body>
+        <AppText variant="subsection">{t('companion.asking', { date: formatDate(date), place: placeText(place) })}</AppText>
         {charted.length > 0 ? (
           <Choice
             label={t('companion.chartLabel')}
@@ -279,79 +271,151 @@ function Conversation({
         ) : null}
       </Card>
 
-      <Card title={t('companion.conversation')}>
+      {offline.value ? (
+        <Notice tone="attention" action={<Button label={t('common.retry')} onPress={offline.recheck} style={{ alignSelf: 'flex-start' }} />}>
+          {`${t('companion.offline')} ${t('companion.unavailableLede')}`}
+        </Notice>
+      ) : null}
+
+      <View role="region" accessibilityLabel={t('companion.conversation')} style={{ gap: space[4] }}>
         {turns.length === 0 ? (
-          <View style={{ gap: space[2] }}>
-            <Heading level={3}>{t('companion.suggestionsHeading')}</Heading>
+          <View style={{ gap: space[3] }}>
+            <AppText variant="section" {...headingProps(2)}>
+              {t('companion.suggestionsHeading')}
+            </AppText>
             {suggestions.map((s) => (
-              <Button key={s} label={t(`companion.suggestion.${s}`)} onPress={() => void ask(t(`companion.suggestion.${s}`))} />
+              <Button
+                key={s}
+                label={t(`companion.suggestion.${s}`)}
+                onPress={() => void ask(t(`companion.suggestion.${s}`))}
+                disabled={offline.value}
+                style={styles.suggestion}
+              />
             ))}
           </View>
         ) : (
-          <View style={{ gap: space[4] }}>
-            {turns.map((turn) => (
-              <View key={turn.id} style={{ gap: space[2] }}>
-                <View style={[styles.message, { borderLeftColor: c.border }]}>
-                  <Text style={[styles.speaker, { color: c.textMuted }]}>{t('companion.you')}</Text>
-                  <Body selectable>{turn.question}</Body>
+          turns.map((turn) => (
+            <View key={turn.id} style={{ gap: space[3] }}>
+              <View style={[styles.bubble, { backgroundColor: c.accentSoft }]}>
+                <AppText variant="body" style={visuallyHidden}>
+                  {t('companion.you')}
+                </AppText>
+                <AppText variant="body" selectable>
+                  {turn.question}
+                </AppText>
+              </View>
+              <View style={{ gap: space[2] }}>
+                <View style={styles.speaker}>
+                  <SunMark size={14} />
+                  <AppText variant="eyebrow" tone="muted">
+                    {t('companion.companion')}
+                  </AppText>
                 </View>
-                <View style={[styles.message, { borderLeftColor: c.accent }]}>
-                  <Text style={[styles.speaker, { color: c.textMuted }]}>{t('companion.companion')}</Text>
-                  {turn.answer ? <Body selectable>{turn.answer}</Body> : null}
-                  {turn.state === 'streaming' && !turn.answer ? <ActivityIndicator accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
-                  {turn.state === 'refused' ? <Body>{t('companion.refused')}</Body> : null}
-                  {turn.state === 'error' && turn.error ? <ErrorText>{t(turn.error.key, turn.error.params)}</ErrorText> : null}
-                  {turn.state === 'stopped' ? <Body muted>{t('companion.stopped')}</Body> : null}
-                  {turn.state === 'length' ? <Body muted>{t('companion.lengthNote')}</Body> : null}
+                {turn.answer ? (
+                  <AppText variant="body" selectable>
+                    {turn.answer}
+                  </AppText>
+                ) : null}
+                {turn.state === 'streaming' && !turn.answer ? (
+                  <AppText variant="body" tone="muted" aria-hidden>
+                    …
+                  </AppText>
+                ) : null}
+                {turn.state === 'refused' ? <AppText variant="body">{t('companion.refused')}</AppText> : null}
+                {turn.state === 'error' && turn.error ? <ErrorText>{t(turn.error.key, turn.error.params)}</ErrorText> : null}
+                {turn.state === 'stopped' ? (
+                  <AppText variant="body" tone="muted">
+                    {t('companion.stopped')}
+                  </AppText>
+                ) : null}
+                {turn.state === 'length' ? (
+                  <AppText variant="body" tone="muted">
+                    {t('companion.lengthNote')}
+                  </AppText>
+                ) : null}
+                <View style={styles.meta}>
                   {turn.model ? (
-                    <Text style={{ color: c.textMuted, fontSize: font.size.sm }}>
+                    <AppText variant="caption" tone="muted">
                       {t('companion.answeredBy', { model: turn.model === 'offline' ? t('companion.offlineModel') : turn.model })}
-                    </Text>
+                    </AppText>
                   ) : null}
                   {turn.signature && !streaming ? <ReportReply turn={turn} /> : null}
                 </View>
               </View>
-            ))}
-          </View>
+            </View>
+          ))
         )}
-
-        <Text aria-live="polite" accessibilityLiveRegion="polite" style={{ color: c.textMuted, fontSize: font.size.sm }}>
+        {/* Screen readers hear "Replying…" / "Reply complete"; the "…" under the question shows it visually. */}
+        <AppText variant="bodySm" aria-live="polite" accessibilityLiveRegion="polite" style={visuallyHidden}>
           {streaming ? announcement : ''}
-        </Text>
+        </AppText>
+      </View>
 
-        <View style={{ gap: space[1] }}>
-          <Text style={{ color: c.text, fontWeight: '600' }}>{t('companion.questionLabel')}</Text>
-          <TextInput
-            accessibilityLabel={t('companion.questionLabel')}
-            value={draft}
-            onChangeText={setDraft}
-            multiline
-            maxLength={COMPANION_LIMITS.maxUserChars}
-            placeholderTextColor={c.textMuted}
-            style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]}
-          />
-        </View>
-        <View style={styles.row}>
+      <Card>
+        <TextField
+          label={t('companion.questionLabel')}
+          value={draft}
+          onChange={setDraft}
+          multiline
+          maxLength={COMPANION_LIMITS.maxUserChars}
+        />
+        <View style={styles.composerRow}>
+          {turns.length > 0 && !streaming ? <Button label={t('companion.newConversation')} variant="tertiary" onPress={() => setTurns([])} /> : <View />}
           {streaming ? (
             <Button label={t('companion.stop')} onPress={() => abort.current?.abort()} />
           ) : (
-            <Button label={t('companion.send')} variant="primary" disabled={!draft.trim()} onPress={() => void ask(draft)} />
+            <Button label={t('companion.send')} variant="primary" disabled={!draft.trim() || offline.value} onPress={() => void ask(draft)} />
           )}
-          {turns.length > 0 && !streaming ? <Button label={t('companion.newConversation')} onPress={() => setTurns([])} /> : null}
         </View>
-        <Body muted>{t('companion.aiNote')}</Body>
-        <Body muted>{t(aiProvider ? 'companion.privacyNoteAi' : 'companion.privacyNote')}</Body>
       </Card>
+      <View style={{ gap: space[2] }}>
+        <AppText variant="bodySm" tone="muted">
+          {t('companion.aiNote')}
+        </AppText>
+        <AppText variant="bodySm" tone="muted">
+          {t(aiProvider ? 'companion.privacyNoteAi' : 'companion.privacyNote')}
+        </AppText>
+      </View>
 
-      <Card>
+      <Card padding="flush">
         <Disclosure title={t('companion.seesHeading')}>
-          <Body muted>{t('companion.seesLede')}</Body>
-          <Body muted>{t('companion.seesLanguage')}</Body>
+          <AppText variant="bodySm" tone="muted">
+            {t('companion.seesLede')}
+          </AppText>
+          <AppText variant="bodySm" tone="muted">
+            {t('companion.seesLanguage')}
+          </AppText>
           <SeenData date={date} place={place} settings={settings} chart={chart} nowMs={nowMs} />
         </Disclosure>
       </Card>
     </>
   );
+}
+
+/**
+ * Offline state for the companion (the only feature that needs the network).
+ * Native: set after a request fails with a network error, cleared when a
+ * status check succeeds. Web: also follows the browser's online/offline events.
+ */
+function useOffline() {
+  const [value, setValue] = useState(() => Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const on = () => setValue(false);
+    const off = () => setValue(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  const recheck = useCallback(() => {
+    fetch(`${API_URL}/v1/companion`, { credentials: CREDENTIALS })
+      .then((r) => r.ok && setValue(false))
+      .catch(() => {});
+  }, []);
+  return { value, set: setValue, recheck };
 }
 
 /** Mounted only while the disclosure is open, so the 15-day summary is computed on demand. */
@@ -368,16 +432,17 @@ function SeenData(props: { date: string; place: Place; settings: CompanionReques
     [date, place, settings, chart],
   );
   return (
-    <Text selectable style={[styles.context, { color: c.text, borderColor: c.border, backgroundColor: c.background }]}>
-      {text}
-    </Text>
+    <View style={[styles.context, { backgroundColor: c.surfaceSunken }]}>
+      <AppText variant="bodySm" selectable style={styles.mono}>
+        {text}
+      </AppText>
+    </View>
   );
 }
 
 /** In-app reporting of a reply (required by Google Play for AI-generated content). */
 function ReportReply({ turn }: { turn: Turn }) {
   const t = useT();
-  const c = useColors();
   const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<ReportReason>('frightening');
@@ -386,17 +451,13 @@ function ReportReply({ turn }: { turn: Turn }) {
 
   if (state === 'sent') {
     return (
-      <Body muted accessibilityLiveRegion="polite">
+      <AppText variant="bodySm" tone="muted" accessibilityLiveRegion="polite">
         {t('companion.report.sent')}
-      </Body>
+      </AppText>
     );
   }
   if (!open) {
-    return (
-      <View style={styles.row}>
-        <Button label={t('companion.report.open')} onPress={() => setOpen(true)} />
-      </View>
-    );
+    return <Button label={t('companion.report.open')} variant="tertiary" icon="report" onPress={() => setOpen(true)} />;
   }
   const send = async () => {
     setState('sending');
@@ -411,47 +472,46 @@ function ReportReply({ turn }: { turn: Turn }) {
     }
   };
   return (
-    <View style={[styles.report, { borderColor: c.border, backgroundColor: c.background }]}>
-      <Heading level={3}>{t('companion.report.heading')}</Heading>
-      <Body muted>{t('companion.report.lede')}</Body>
+    <Card variant="quiet" style={{ width: '100%' }}>
+      <AppText variant="subsection" {...headingProps(3)}>
+        {t('companion.report.heading')}
+      </AppText>
+      <AppText variant="bodySm" tone="muted">
+        {t('companion.report.lede')}
+      </AppText>
       <Choice
         label={t('companion.report.reasonLabel')}
         value={reason}
         options={REPORT_REASONS.map((r) => ({ value: r, label: t(`companion.report.reason.${r}`) }))}
         onChange={setReason}
       />
-      <View style={{ gap: space[1] }}>
-        <Text style={{ color: c.text, fontWeight: '600' }}>{t('companion.report.noteLabel')}</Text>
-        <TextInput
-          accessibilityLabel={t('companion.report.noteLabel')}
-          value={note}
-          onChangeText={setNote}
-          multiline
-          maxLength={500}
-          style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]}
-        />
-      </View>
-      <Body muted>{t('companion.report.privacy')}</Body>
+      <TextField label={t('companion.report.noteLabel')} value={note} onChange={setNote} multiline maxLength={500} />
+      <AppText variant="bodySm" tone="muted">
+        {t('companion.report.privacy')}
+      </AppText>
       {state === 'failed' ? <ErrorText>{t('companion.report.failed')}</ErrorText> : null}
       <View style={styles.row}>
-        <Button label={t('companion.report.send')} variant="primary" disabled={state === 'sending'} onPress={() => void send()} />
+        <Button label={t('companion.report.send')} disabled={state === 'sending'} onPress={() => void send()} />
         <Button
           label={t('companion.report.cancel')}
+          variant="tertiary"
           onPress={() => {
             setOpen(false);
             setState('idle');
           }}
         />
       </View>
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  report: { gap: space[2], borderWidth: 1, borderRadius: radius.md, padding: space[3], marginTop: space[2] },
-  message: { borderLeftWidth: 3, paddingLeft: space[3], gap: 2 },
-  speaker: { fontSize: font.size.sm, fontWeight: '600' },
-  input: { minHeight: minTouchTarget * 2, borderWidth: 1, borderRadius: radius.md, padding: space[3], fontSize: font.size.md, textAlignVertical: 'top' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  context: { fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }), fontSize: font.size.sm, borderWidth: 1, borderRadius: radius.md, padding: space[3] },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3] },
+  suggestion: { borderRadius: radius.pill, justifyContent: 'flex-start', paddingHorizontal: space[5] },
+  bubble: { alignSelf: 'flex-end', maxWidth: '85%', paddingVertical: space[3], paddingHorizontal: space[4], borderTopLeftRadius: 16, borderTopRightRadius: 16, borderBottomRightRadius: 4, borderBottomLeftRadius: 16 },
+  speaker: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[3], rowGap: space[2] },
+  composerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] },
+  context: { borderRadius: radius.md, padding: space[3] },
+  mono: { fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }) },
 });
