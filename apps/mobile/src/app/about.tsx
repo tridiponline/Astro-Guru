@@ -1,8 +1,9 @@
 import { Fragment, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { ENGINE_EPHEMERIS, formatDms, trueAyanamsa } from '@astro-guru/astrology-engine';
 import { Icon } from '@/components/icons';
-import { AppText, Divider, headingProps, Notice, PageHeader, Screen } from '@/components/ui';
+import { AppText, Divider, headingProps, ListRow, Notice, PageHeader, Screen } from '@/components/ui';
 import { useT } from '@/lib/i18n';
 import { useAppStore } from '@/lib/store';
 import { space, useColors } from '@/lib/theme';
@@ -64,6 +65,7 @@ export default function AboutScreen() {
   const t = useT();
   const riseSet = useAppStore((s) => s.preferences.riseSet);
   const nowMs = useNow();
+  const router = useRouter();
   return (
     <Screen>
       <PageHeader title={t('ui.aboutTitle')} lede={t('ui.aboutLede')} />
@@ -105,6 +107,13 @@ export default function AboutScreen() {
               </View>
             </Fragment>
           ))}
+        </Part>
+        <Part title={t('about.creditsHeading')}>
+          <Prose>{t('about.creditsText')}</Prose>
+          <ListRow icon="info" title={t('about.licencesLink')} onPress={() => router.push('/licenses')} />
+          <Prose>{t('about.citiesCredit')}</Prose>
+          <ListRow title={t('about.geonamesLink')} onPress={() => void Linking.openURL('https://www.geonames.org')} />
+          <ListRow title={t('about.ccByLink')} onPress={() => void Linking.openURL('https://creativecommons.org/licenses/by/4.0/')} />
         </Part>
         <AppText variant="bodySm" tone="muted">
           {`${t('disclaimer.short')} ${t('attribution.cities')}`}

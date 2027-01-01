@@ -581,8 +581,11 @@ export function ListRow({
   description,
   trailing,
   className,
+  plain = false,
 }: {
   href: string;
+  /** A plain link for files outside the app's routes (no client-side navigation). */
+  plain?: boolean;
   icon?: IconName;
   /** A custom leading visual (decorative) instead of an icon. */
   leading?: ReactNode;
@@ -591,8 +594,8 @@ export function ListRow({
   trailing?: ReactNode;
   className?: string;
 }) {
-  return (
-    <Link href={href} className={cx('list-row', className)}>
+  const body = (
+    <>
       <span className="list-row__icon" aria-hidden="true">
         {leading ?? (icon ? <Icon name={icon} /> : null)}
       </span>
@@ -601,6 +604,15 @@ export function ListRow({
         {description ? <span className="list-row__desc">{description}</span> : null}
       </span>
       <span className="list-row__trailing">{trailing ?? <Icon name="chevronRight" />}</span>
+    </>
+  );
+  return plain ? (
+    <a href={href} className={cx('list-row', className)}>
+      {body}
+    </a>
+  ) : (
+    <Link href={href} className={cx('list-row', className)}>
+      {body}
     </Link>
   );
 }

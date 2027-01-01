@@ -449,3 +449,21 @@ test('Kundli chart labels in Hindi: 14px or more and lines that do not touch (32
   expect(m.px).toBeGreaterThanOrEqual(13.9);
   expect(m.minStep / m.size).toBeGreaterThanOrEqual(1.4);
 });
+
+test('About lists the open-source licences and credits GeoNames', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page, {});
+  await page.goto('/about');
+  await expect(page.getByRole('heading', { name: 'Open-source software and data' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'GeoNames' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Creative Commons Attribution 4.0 licence' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open-source licences' }).click();
+  await expect(page).toHaveURL(/\/licenses$/);
+  await expect(page.getByRole('heading', { name: 'Open-source licences' })).toBeVisible();
+  const engine = page.getByRole('button', { name: /^astronomy-engine/ });
+  await expect(engine).toHaveAttribute('aria-expanded', 'false');
+  await engine.click();
+  await expect(page.getByText(/Copyright \(c\) 2019-2023 Don Cross/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^react-native 0\.88\.2 / })).toBeVisible();
+  await expectNoAxeViolations(page);
+});

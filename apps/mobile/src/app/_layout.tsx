@@ -93,6 +93,7 @@ function ThemedStack() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: t('nav.settings') }} />
         <Stack.Screen name="about" options={{ title: t('nav.about') }} />
+        <Stack.Screen name="licenses" options={{ title: t('about.licencesLink') }} />
       </Stack>
     </ThemeProvider>
   );

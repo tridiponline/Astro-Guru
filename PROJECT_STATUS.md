@@ -60,12 +60,14 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     monochrome layers, light and dark splash, and a white Android
     notification icon. A test fails if a Next.js or Expo template icon
     returns. Not yet seen on a device.
-  - Open-source notices (audit LIC-1, partly): `npm run notices` lists
+  - Open-source notices (audit LIC-1, LIC-5): `npm run notices` lists
     every npm package the browser build and the iOS/Android JavaScript
     bundles actually contain (from their source maps), with each package's
-    own license text: 15 on web, 60 on mobile. CI rebuilds with source maps
-    and fails if a shipped package has no notice. Still open: About links,
-    and native-library notices.
+    own license text: 16 on web, 60 on mobile. CI rebuilds with source maps
+    and fails if a shipped package has no notice. About links them on web
+    and opens an "Open-source licences" screen on mobile, and credits
+    GeoNames with links and a note that the data was modified. Still open:
+    native-library notices (they need native builds).
   - License gate (audit LIC-7, LIC-6): CI fails if any package that can
     reach production has a license outside the written policy
     (docs/THIRD_PARTY.md), or if Swiss Ephemeris appears anywhere.
