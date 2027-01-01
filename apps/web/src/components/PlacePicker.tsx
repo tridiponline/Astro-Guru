@@ -98,9 +98,8 @@ export function PlacePicker({
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const m = catalog.current ?? (await loadCatalog());
-        const { city, distanceKm } = m.nearestCity(pos.coords.latitude, pos.coords.longitude);
-        // Use the device coordinates for accuracy, the nearest city for its name and zone.
-        const place: Place = { ...m.cityToPlace(city), latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+        // The nearest city's name and zone, with the device position rounded to about 1 km.
+        const { place, city, distanceKm } = m.placeNearPosition(pos.coords.latitude, pos.coords.longitude);
         setStatus(t('ui.nearest', { name: city.name, km: Math.round(distanceKm) }));
         setQuery(m.formatPlace(place));
         onSelect(place);

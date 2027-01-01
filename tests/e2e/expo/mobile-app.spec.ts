@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { ASHA, expect, expectNoAxeViolations, seed, test, TROMSO } from '../fixtures';
+import { ASHA, expect, expectNoAxeViolations, seed, STORAGE_KEY, test, TROMSO } from '../fixtures';
 
 const openTab = (page: Page, name: RegExp) => page.getByRole('tab', { name }).or(page.getByRole('link', { name })).first().click();
 
@@ -37,6 +37,20 @@ test('onboarding, Today, Calendar and Settings', async ({ page, consoleErrors })
   // Saved locally and restored on reload.
   await page.reload();
   await expect(page.getByRole('radio', { name: 'गहरी' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('"Use my location" keeps the nearest city and only a position rounded to about 1 km', async ({ page, context, consoleErrors }) => {
+  void consoleErrors;
+  // A fix about 2 km from the centre of Varanasi, to 11 m.
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 25.331_234, longitude: 83.021_987, accuracy: 20 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Use my location/ }).click();
+  // Onboarding closes once a place is chosen, so the Today screen names it.
+  await expect(page.getByText('Varanasi, Uttar Pradesh')).toBeVisible();
+  const storedPlace = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null')?.preferences?.place, STORAGE_KEY);
+  await expect.poll(storedPlace).toMatchObject({ name: 'Varanasi', latitude: 25.33, longitude: 83.02, timeZone: 'Asia/Kolkata' });
+  expect(JSON.stringify(await storedPlace())).not.toMatch(/25\.331|83\.021/);
 });
 
 for (const r of [{ tab: /Today/ }, { tab: /Calendar/ }]) {

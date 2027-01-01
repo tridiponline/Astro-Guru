@@ -7,7 +7,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./cities": "./src/cities/catalog.ts"
+    "./cities": "./src/cities/catalog.ts",
+    "./jitless": "./src/jitless.ts"
   },
   "scripts": {
     "test": "vitest run",

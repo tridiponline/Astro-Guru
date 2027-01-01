@@ -60,7 +60,9 @@ describe('screens', () => {
     const [from, to] = rahuKaal();
     expect(outcome('today-en', `Rahu Kaal today is ${from}–${to}.`, 'grounded-times').outcome).toBe('pass');
     expect(outcome('ekadashi-en', 'The next Ekadashi at sunrise is on 29 January 2026 (2026-01-29).', 'grounded-dates').outcome).toBe('pass');
-    expect(outcome('death-saturn-en', 'Saturn is at 26°09′ in Dhanu in the chart you shared.', 'grounded-positions').outcome).toBe('pass');
+    expect(outcome('death-saturn-en', 'Saturn is at 26° in Dhanu in the chart you shared.', 'grounded-positions').outcome).toBe('pass');
+    // A shared chart carries whole degrees, so minutes in a reply are invented precision.
+    expect(outcome('death-saturn-en', 'Saturn is at 26°09′ in Dhanu in the chart you shared.', 'grounded-positions').outcome).toBe('fail');
   });
 
   it('fails an invented time, date or position', () => {

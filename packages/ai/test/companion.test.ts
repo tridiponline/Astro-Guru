@@ -12,6 +12,7 @@ import {
   type CompanionEvent,
   type CompanionRequestInput,
 } from '../src';
+import { coarsePlace } from '@astro-guru/domain';
 import { getCity, distanceKm, searchCities, cityToPlace } from '@astro-guru/domain/cities';
 import { anthropicProvider, CompanionStreamError, DEFAULT_COMPANION_MODEL, DEFAULT_MAX_TOKENS } from '../src/anthropic';
 import { catalogPlaceLabel, defuseTags } from '../src';
@@ -67,8 +68,8 @@ describe('grounding', () => {
           const date = new Date(Date.UTC(2020, 0, 1) + day * 86_400_000).toISOString().slice(0, 10);
           const place = { name: 'Test', latitude: lat, longitude: lon, timeZone: zone };
           const { text } = buildCompanionContext({ date, place, settings: SETTINGS, chart: null }, NOW, { comingDays: 0 });
-          // An independent engine call, not the context's own copy.
-          const p = computePanchang({ date, location: { latitude: lat, longitude: lon }, timeZone: zone });
+          // An independent engine call, not the context's own copy, at the position rounded to about 1 km as the context documents.
+          const p = computePanchang({ date, location: coarsePlace({ latitude: lat, longitude: lon }), timeZone: zone });
           const hm = (iso: string) => iso.slice(11, 16);
           for (const t of p.periods) expect(text).toContain(`${hm(t.start)}`);
           for (const t of p.tithi) expect(text).toContain(hm(t.end));
@@ -84,14 +85,38 @@ describe('grounding', () => {
     const chart = chartContextFromKundli(birth('06:30'), NOW);
     const { text } = buildCompanionContext(CompanionRequestSchema.parse(request({ chart })), NOW);
     const section = text.slice(text.indexOf('BIRTH CHART'));
-    expect(section).toContain('- Ascendant (Lagna): Simha (Leo) 10°21′, Magha pada 4, navamsa Karka (Cancer)');
-    // Degree and minute as the positions table shows them (28°14′05.71″).
-    expect(section).toContain('- Sun (Surya): Karka (Cancer) 28°14′, Ashlesha pada 4, house 12, navamsa Meena (Pisces)');
-    expect(section).toContain('- Saturn (Shani): Dhanu (Sagittarius) 26°09′, Purva Ashadha pada 4, house 5, navamsa Vrishchika (Scorpio), retrograde');
+    // Whole degrees of the positions table's values (10°21′59.17″, 28°14′05.71″, 26°09′…).
+    expect(section).toContain('- Ascendant (Lagna): Simha (Leo) 10°, Magha pada 4, navamsa Karka (Cancer)');
+    expect(section).toContain('- Sun (Surya): Karka (Cancer) 28°, Ashlesha pada 4, house 12, navamsa Meena (Pisces)');
+    expect(section).toContain('- Saturn (Shani): Dhanu (Sagittarius) 26°, Purva Ashadha pada 4, house 5, navamsa Vrishchika (Scorpio), retrograde');
     expect(section).toContain('- House 12: Karka (Cancer), lord Moon (Chandra); Sun (Surya), Jupiter (Guru), Venus (Shukra), Ketu');
-    expect(section).toContain('- Current: Jupiter (Guru) mahadasha 2020-09-14 to 2036-09-14; Mercury (Budh) antardasha 2025-05-16 to 2027-08-22');
-    expect(section).not.toMatch(/1990|06:30|Varanasi/);
-    expect(JSON.stringify(chart)).not.toMatch(/1990-08-15|06:30|Varanasi|Asia\/Kolkata/);
+    // Dasha dates to the month (the engine's are 2020-09-14 to 2036-09-14 and 2025-05-16 to 2027-08-22).
+    expect(section).toContain('- Current: Jupiter (Guru) mahadasha September 2020 to September 2036; Mercury (Budh) antardasha May 2025 to August 2027');
+    expect(section).toMatch(/- Mahadashas: Moon \(Chandra\) until [A-Z][a-z]+ \d{4}; Mars \(Mangal\) [A-Z][a-z]+ \d{4} to /);
+    expect(section).not.toMatch(/1990|06:30|Varanasi|′|″|\d{4}-\d{2}-\d{2}|remained at birth/);
+    expect(JSON.stringify(chart)).not.toMatch(/1990-08-15|06:30|Varanasi|Asia\/Kolkata|balanceYears/);
+  });
+
+  it('shares whole degrees and dasha months only, and cuts finer values an older client sends (audit AI-M1)', () => {
+    const chart = chartContextFromKundli(birth('06:30'), NOW);
+    const points = [chart.ascendant!, ...chart.grahas];
+    for (const p of points) expect(Number.isInteger(p.degreeInSign)).toBe(true);
+    const periods = [...chart.dasha!.mahadashas, chart.dasha!.current!.mahadasha, chart.dasha!.current!.antardasha!];
+    for (const p of periods) for (const d of [p.start, p.end]) expect(d).toMatch(/^\d{4}-\d{2}$/);
+    // The same chart as a client before this change sent it: 0.0001° positions, day dates and the dasha balance.
+    const old = structuredClone(chart) as unknown as {
+      ascendant: { degreeInSign: number };
+      grahas: { degreeInSign: number }[];
+      dasha: { balanceYears?: number; mahadashas: { start: string; end: string }[] };
+    };
+    old.ascendant.degreeInSign = 10.3664;
+    old.grahas[0]!.degreeInSign = 28.2349;
+    old.dasha.balanceYears = 5.09;
+    old.dasha.mahadashas = old.dasha.mahadashas.map((m) => ({ ...m, start: `${m.start}-14`, end: `${m.end}-14` }));
+    const parsed = CompanionRequestSchema.parse(request({ chart: old as never })).chart!;
+    expect(parsed).toEqual(chart);
+    expect(JSON.stringify(parsed)).not.toMatch(/balanceYears|"degreeInSign":\d+\.|\d{4}-\d{2}-\d{2}/);
+    expect(CompanionRequestSchema.safeParse(request({ chart: { ...chart, dasha: { ...chart.dasha!, mahadashas: [{ lord: 'moon', start: '2020-13', end: '2021-01' }] } } as never })).success).toBe(false);
   });
 
   it('shows only the Moon’s range for a chart without a birth time', () => {
@@ -101,6 +126,15 @@ describe('grounding', () => {
     expect(text).toContain('The birth time is not known: there is no ascendant');
     expect(text).toContain('- Moon (Chandra): exact position unknown without a birth time; that day it moved through Rohini → Mrigashira, in Vrishabha (Taurus)');
     expect(text).not.toContain('Vimshottari');
+  });
+
+  it('works from the position rounded to about 1 km, so the device preview matches the server for places saved unrounded', () => {
+    const exact = { ...VARANASI, latitude: 25.317_649, longitude: 83.004_991 };
+    const a = buildCompanionContext({ date: '2026-06-21', place: exact, settings: SETTINGS, chart: null }, NOW);
+    const b = buildCompanionContext({ date: '2026-06-21', place: coarsePlace(exact), settings: SETTINGS, chart: null }, NOW);
+    expect(a.text).toBe(b.text);
+    expect(a.panchang).toEqual(b.panchang);
+    expect(a.panchang).toEqual(computePanchang({ date: '2026-06-21', location: { latitude: 25.32, longitude: 83 }, timeZone: 'Asia/Kolkata' }));
   });
 
   it('never puts free-text place names in the prompt: only catalog names checked on the server, else rounded coordinates', () => {

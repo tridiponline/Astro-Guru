@@ -29,6 +29,7 @@ describe('calculation verification register', () => {
     }
   });
 
+  // The polar ascendant row cites the Swiss Ephemeris documentation for its convention only.
   it('rows checked against Meeus, the IAE or the Swiss Ephemeris documentation are not marked independently validated', () => {
     const secondary = rows.filter((r) => /Meeus|published-ayanamsa\.json|Swiss Ephemeris/.test(r.reference));
     expect(secondary.map((r) => r.calculation)).toEqual([
@@ -36,6 +37,7 @@ describe('calculation verification register', () => {
       'Lahiri ayanamsa anchor',
       'Lahiri mean ayanamsa vs printed IAE values',
       'Sidereal longitude of Spica (Chitra) under Lahiri',
+      'Ascendant inside the polar circles: the rising point, never the setting one',
     ]);
     for (const r of secondary) expect(r.status, r.calculation).toBe('Pinned');
   });

@@ -17,8 +17,8 @@ test('live: the companion answers through the real API with server-computed data
   const reply = conversation.locator('.companion__text').nth(1);
   await expect(reply).toContainText('Tithi: Krishna Paksha Dwadashi (tithi 27 of 30) from 17:53 (2026-01-14) until 20:16');
   await expect(reply).toContainText('Weekday (vara): Thursday');
-  // The shared chart's current periods (computed on the device, sent as keys and dates).
-  await expect(reply).toContainText(/Current: Jupiter.* mahadasha 2020-09-14 to 2036-09-14; Mercury.* antardasha 2025-05-16 to 2027-08-22/);
+  // The shared chart's current periods (computed on the device, sent as keys and months).
+  await expect(reply).toContainText(/Current: Jupiter.* mahadasha September 2020 to September 2036; Mercury.* antardasha May 2025 to August 2027/);
   await expect(conversation.getByText('Answered by the offline demo (no AI model)')).toBeVisible();
 
   // A follow-up carries the history and still validates on the server.

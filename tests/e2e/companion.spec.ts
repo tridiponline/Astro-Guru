@@ -42,7 +42,7 @@ test('sends earlier answers back, and a shared chart without name or birth detai
   await expect(page).toHaveURL(/\/companion\?profile=asha$/);
   const chartSelect = page.getByLabel('Birth chart to include');
   await expect(chartSelect).toHaveValue('asha');
-  await expect(page.getByText(/The dasha dates can still hint at when someone was born/)).toBeVisible();
+  await expect(page.getByText(/but they can be worked out from the positions to within minutes/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'What does the current dasha period mean in tradition?' })).toBeVisible();
 
   const question = page.getByLabel('Your question');
@@ -157,6 +157,18 @@ test('asks for consent before the first question to an AI model, and remembers i
   await expect(page.getByLabel('Your question')).toBeVisible();
   await expect(page.getByText(/from there to Anthropic, the company that provides the AI model/)).toBeVisible();
   await page.reload();
+  await expect(page.getByLabel('Your question')).toBeVisible();
+});
+
+test('asks again when the notice changes: consent to version 1 predates the birth-time disclosure', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await mockCompanion(page, [{ body: sse(['text', { text: 'Fine.' }], done()) }]);
+  await seed(page, { companionConsent: 1 });
+  await page.goto('/companion');
+  const notice = page.getByRole('region', { name: 'Before you ask' });
+  await expect(notice).toContainText('A chart holds no birth date or time, but both can be worked out from its positions to within minutes.');
+  await expect(page.getByLabel('Your question')).toHaveCount(0);
+  await page.getByRole('button', { name: 'I understand, continue' }).click();
   await expect(page.getByLabel('Your question')).toBeVisible();
 });
 

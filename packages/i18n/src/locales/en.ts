@@ -452,7 +452,7 @@ export const en = {
     notShownHeading: 'What Astro Guru does not show yet',
     notShownText: 'Varjyam and Amrit Kalam are not shown because we have not yet confirmed their tables from an authoritative source. Festival dates are not calculated yet.',
     privacyHeading: 'Privacy',
-    privacyText: 'Your places, profiles and birth details are stored only on this device. Nothing is sent to a server unless you sign in and turn on sync, or ask the companion a question. A question is sent with the date, the place (its catalog name or rounded coordinates), and a chart’s positions and dasha dates only if you choose to include them. When the server uses an AI model, these go on to Anthropic, the company that provides the model, to write the reply. Astro Guru does not store conversations; Anthropic deletes them within 30 days, but may keep content flagged under its usage policy for up to 2 years, or longer where the law requires.',
+    privacyText: 'Your places, profiles and birth details are stored only on this device. Nothing is sent to a server unless you sign in and turn on sync, or ask the companion a question. A question is sent with the date, the place (its catalog name or rounded coordinates), and a chart’s positions and dasha periods only if you choose to include them; a chart holds no birth date or time, but both can be worked out from its positions. When the server uses an AI model, these go on to Anthropic, the company that provides the model, to write the reply. Astro Guru does not store conversations; Anthropic deletes them within 30 days, but may keep content flagged under its usage policy for up to 2 years, or longer where the law requires.',
     glossaryHeading: 'Glossary',
   },
   muhurat: {
@@ -609,7 +609,7 @@ export const en = {
     privacyNoteAi: 'Your questions, the date, the place (its catalog name or rounded coordinates) and any chart you include are sent to the Astro Guru server and from there to Anthropic, the company that provides the AI model, to write the reply. Astro Guru does not save conversations. Anthropic deletes them within 30 days, but may keep content flagged under its usage policy for up to 2 years, or longer where the law requires.',
     consent: {
       heading: 'Before you ask',
-      text: 'The companion’s replies are written by an AI model from Anthropic. To answer, your questions, the date, the place (its catalog name or rounded coordinates) and any chart you choose to include are sent to Anthropic through the Astro Guru server. Names, birth dates and birth places are never sent.',
+      text: 'The companion’s replies are written by an AI model from Anthropic. To answer, your questions, the date, the place (its catalog name or rounded coordinates) and any chart you choose to include are sent to Anthropic through the Astro Guru server. Names and birth places are never sent. A chart holds no birth date or time, but both can be worked out from its positions to within minutes.',
       retention: 'Astro Guru does not save conversations. Anthropic deletes them within 30 days, but may keep content flagged under its usage policy for up to 2 years, or longer where the law requires.',
       accept: 'I understand, continue',
       later: 'Not now',
@@ -637,7 +637,7 @@ export const en = {
     asking: 'About {{date}} at {{place}}',
     chartLabel: 'Birth chart to include',
     chartNone: 'None (Panchang only)',
-    chartNote: 'Only the chart’s positions, houses and dasha dates are sent, not the name, birth date, time or place. The dasha dates can still hint at when someone was born.',
+    chartNote: 'Only the chart’s positions (in whole degrees), houses and dasha periods (to the month) are sent, not the name or birth place. The birth date and time are not sent either, but they can be worked out from the positions to within minutes.',
     suggestionsHeading: 'Try asking',
     suggestion: {
       tithi: 'What is this day’s tithi and how is it traditionally observed?',

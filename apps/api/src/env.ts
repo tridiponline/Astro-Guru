@@ -131,7 +131,9 @@ export type Env = Omit<
  * warning) in development.
  */
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-  const parsed = EnvSchema.parse(source);
+  // `KEY=` in a .env file means "not set", as in the example file.
+  const given: Record<string, string | undefined> = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
+  const parsed = EnvSchema.parse(given);
   const corsOrigins = parsed.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
   const publicUrl = !isDevelopmentHost(parsed.BETTER_AUTH_URL);
   const production = parsed.NODE_ENV === 'production' || publicUrl;
@@ -143,7 +145,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     // Session cookies and reset links must never travel over plain HTTP, and
     // a forgotten localhost default must not become a trusted origin.
     if (!parsed.BETTER_AUTH_URL.startsWith('https://')) throw new Error(`BETTER_AUTH_URL must be an https:// URL ${why}`);
-    if (source.CORS_ORIGINS === undefined || corsOrigins.length === 0) throw new Error(`CORS_ORIGINS must list the web app's origin ${why}`);
+    if (given.CORS_ORIGINS === undefined || corsOrigins.length === 0) throw new Error(`CORS_ORIGINS must list the web app's origin ${why}`);
     const bad = corsOrigins.find((o) => !o.startsWith('https://') || isLocalOrigin(o));
     if (bad !== undefined) throw new Error(`CORS_ORIGINS must list https:// origins other than localhost ${why}`);
     if (parsed.APP_URL !== undefined && !parsed.APP_URL.startsWith('https://')) throw new Error(`APP_URL must be an https:// URL ${why}`);

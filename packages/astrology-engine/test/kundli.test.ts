@@ -1,26 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-import * as A from 'astronomy-engine';
 import {
   computeKundli,
   isLocalMeanTime,
-  localSiderealDeg,
   meanNodeLongitude,
   navamsaSign,
-  nutationAndObliquity,
   siderealLongitude,
   trueNodeLongitude,
   tropicalAscendant,
-  tropicalMidheaven,
   vimshottariDasha,
   VIMSHOTTARI_YEARS,
   type Planet,
 } from '../src';
-import { angleDiff, atan2Deg, cosDeg, DEG, norm360, sinDeg, tanDeg } from '../src/math';
-import { classicalNavamsaSign } from './helpers/pinned';
-import { meanNodeVsMeeus, osculatingNodeVsHorizons, TOLERANCE } from './helpers/verification';
+import { angleDiff } from '../src/math';
+import {
+  classicalNavamsaSign,
+  HISTORICAL_LOCAL_TIME_CASES,
+  historicalLocalTimeMismatches,
+  KUNDLI_BASE,
+  navamsaCaseCheck,
+  NAVAMSA_SENSITIVITY,
+  navamsaWarningScan,
+} from './helpers/pinned';
+import {
+  ASCENDANT_SAMPLE,
+  ascendantOnHorizon,
+  meanNodeVsMeeus,
+  osculatingNodeVsHorizons,
+  polarAscendantCheck,
+  textbookAscendant,
+  TOLERANCE,
+  TROMSO_ASCENDANT,
+  tromsoAscendantExample,
+} from './helpers/verification';
 
-const DELHI = { latitude: 28.6139, longitude: 77.209 };
 const YEAR_MS = 365.25 * 86_400_000;
 
 describe('lunar nodes (ENG-04)', () => {
@@ -47,22 +60,10 @@ describe('lunar nodes (ENG-04)', () => {
 });
 
 describe('ascendant and midheaven (ENG-08)', () => {
-  /** Altitude/azimuth of an ecliptic-of-date point via astronomy-engine's own horizon transform. */
-  function horizonOf(lambda: number, ms: number, lat: number, lon: number) {
-    const eps = nutationAndObliquity(ms).trueObliquity;
-    const ra = (atan2Deg(sinDeg(lambda) * cosDeg(eps), cosDeg(lambda)) + 360) % 360;
-    const dec = Math.asin(sinDeg(eps) * sinDeg(lambda)) / DEG;
-    return A.Horizon(new Date(ms), new A.Observer(lat, lon, 0), ra / 15, dec);
-  }
-
-  /** The textbook formula without the polar-circle correction, for comparison. */
-  function rawAscendant(ms: number, lat: number, lon: number) {
-    const ramc = localSiderealDeg(ms, lon);
-    const eps = nutationAndObliquity(ms).trueObliquity;
-    return norm360(atan2Deg(cosDeg(ramc), -(sinDeg(ramc) * cosDeg(eps) + tanDeg(lat) * sinDeg(eps))));
-  }
-
-  const instant = fc.integer({ min: Date.UTC(1900, 0, 1), max: Date.UTC(2100, 0, 1) });
+  // The horizon transform, the textbook formula and the sample ranges are
+  // shared with the calculation verification register (helpers/verification.ts).
+  const S = ASCENDANT_SAMPLE;
+  const instant = fc.integer({ min: S.fromMs, max: S.toMs });
   /**
    * Uniform in [min, max] at 1e-6° steps. fc.double picks uniformly among
    * representable doubles, so a range around 0 would mostly give tiny values
@@ -74,64 +75,54 @@ describe('ascendant and midheaven (ENG-08)', () => {
   it('the ascendant is on the eastern horizon and the midheaven on the meridian, up to ±85° latitude', () => {
     let polar = 0;
     fc.assert(
-      fc.property(instant, degrees(-85, 85), longitude, (ms, lat, lon) => {
-        if (Math.abs(lat) > 66.6) polar++;
-        const asc = horizonOf(tropicalAscendant(ms, lat, lon), ms, lat, lon);
-        expect(Math.abs(asc.altitude)).toBeLessThan(1e-4);
-        expect(asc.azimuth).toBeGreaterThan(0);
-        expect(asc.azimuth).toBeLessThan(180);
-        const mc = horizonOf(tropicalMidheaven(ms, lon), ms, lat, lon);
-        expect(Math.abs(Math.sin(mc.azimuth * DEG))).toBeLessThan(1e-4);
+      fc.property(instant, degrees(-S.maxLatitude, S.maxLatitude), longitude, (ms, lat, lon) => {
+        if (Math.abs(lat) > S.polarCircle) polar++;
+        const h = ascendantOnHorizon(ms, lat, lon);
+        expect(Math.abs(h.altitude)).toBeLessThan(TOLERANCE.ascendantHorizon);
+        expect(h.azimuth).toBeGreaterThan(0);
+        expect(h.azimuth).toBeLessThan(180);
+        expect(h.mcSinAzimuth).toBeLessThan(TOLERANCE.ascendantHorizon);
       }),
-      { numRuns: 1000 },
+      { numRuns: S.runs },
     );
-    expect(polar).toBeGreaterThan(100); // about 22% of runs are inside a polar circle
+    expect(polar).toBeGreaterThan(S.minPolarRuns); // about 22% of runs are inside a polar circle
   });
 
   it('inside the polar circles, replaces the setting point the textbook formula can give with the rising one (CALC-4)', () => {
     // Only latitudes beyond 67° (polar circle ≈ 66.56°), where the textbook formula
     // returns the western point at about 6% (67°) to 44% (85°) of instants.
-    const polar = fc.oneof(degrees(67, 85), degrees(-85, -67));
+    const [lo, hi] = S.polarLatitude;
+    const polar = fc.oneof(degrees(lo, hi), degrees(-hi, -lo));
     let swapped = 0;
     fc.assert(
       fc.property(instant, polar, longitude, (ms, lat, lon) => {
-        const asc = tropicalAscendant(ms, lat, lon);
-        const raw = rawAscendant(ms, lat, lon);
-        const rawAzimuth = horizonOf(raw, ms, lat, lon).azimuth;
-        if (rawAzimuth > 180) {
-          swapped++;
-          expect(Math.abs(angleDiff(asc, raw + 180))).toBeLessThan(1e-9);
-        } else {
-          expect(Math.abs(angleDiff(asc, raw))).toBeLessThan(1e-9);
-        }
-        const h = horizonOf(asc, ms, lat, lon);
-        expect(Math.abs(h.altitude)).toBeLessThan(1e-4);
-        expect(h.azimuth).toBeGreaterThan(0);
-        expect(h.azimuth).toBeLessThan(180);
+        const c = polarAscendantCheck(ms, lat, lon);
+        if (c.swapped) swapped++;
+        // The textbook value, or the opposite point where that value is west of the meridian.
+        expect(c.deviationDeg).toBeLessThan(TOLERANCE.ascendantSwapDeg);
+        expect(Math.abs(c.altitude)).toBeLessThan(TOLERANCE.ascendantHorizon);
+        expect(c.azimuth).toBeGreaterThan(0);
+        expect(c.azimuth).toBeLessThan(180);
       }),
-      { numRuns: 500 },
+      { numRuns: S.polarRuns },
     );
-    expect(swapped).toBeGreaterThan(50); // the swap was actually exercised
+    expect(swapped).toBeGreaterThan(S.minSwaps); // the swap was actually exercised
   });
 
   it('Tromsø (69.65° N), 2026-01-01T08:44:24Z: the audit’s western-horizon example now rises in the east', () => {
     // Audit CALC-4 example: the textbook formula gives 237.76° at azimuth 194.66° (setting).
-    const ms = Date.parse('2026-01-01T08:44:24Z');
-    const [lat, lon] = [69.65, 18.96];
-    const raw = rawAscendant(ms, lat, lon);
-    expect(raw).toBeCloseTo(237.76, 2);
-    expect(horizonOf(raw, ms, lat, lon).azimuth).toBeCloseTo(194.66, 1);
-    const asc = tropicalAscendant(ms, lat, lon);
-    expect(asc).toBeCloseTo(57.76, 2);
-    const h = horizonOf(asc, ms, lat, lon);
-    expect(h.azimuth).toBeCloseTo(14.66, 1);
-    expect(Math.abs(h.altitude)).toBeLessThan(1e-4);
+    const x = tromsoAscendantExample();
+    expect(x.textbookDeg).toBeCloseTo(TROMSO_ASCENDANT.textbookDeg, 2);
+    expect(x.textbookAzimuth).toBeCloseTo(TROMSO_ASCENDANT.textbookAzimuth, 1);
+    expect(x.ascendantDeg).toBeCloseTo(TROMSO_ASCENDANT.ascendantDeg, 2);
+    expect(x.azimuth).toBeCloseTo(TROMSO_ASCENDANT.azimuth, 1);
+    expect(Math.abs(x.altitude)).toBeLessThan(TOLERANCE.ascendantHorizon);
   });
 
   it('outside the polar circles the textbook formula is unchanged', () => {
     fc.assert(
       fc.property(instant, degrees(-66, 66), longitude, (ms, lat, lon) => {
-        expect(tropicalAscendant(ms, lat, lon)).toBe(rawAscendant(ms, lat, lon));
+        expect(tropicalAscendant(ms, lat, lon)).toBe(textbookAscendant(ms, lat, lon));
       }),
       { numRuns: 300 },
     );
@@ -196,7 +187,7 @@ describe('Vimshottari dasha', () => {
 });
 
 describe('computeKundli', () => {
-  const base = { date: '2000-01-01', time: '12:00', timeZone: 'Asia/Kolkata', location: DELHI };
+  const base = KUNDLI_BASE; // New Delhi, 2000-01-01 12:00 IST
 
   it('places every graha in exactly one whole-sign house and agrees with the verified positions', () => {
     const k = computeKundli(base);
@@ -280,31 +271,26 @@ describe('computeKundli', () => {
     const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     const d9At = (m: number) => computeKundli({ ...base, time: hm(m) }).navamsa.ascendant;
 
+    // The pinned cases and the minute-by-minute scan are shared with the
+    // calculation verification register (helpers/pinned.ts).
     it('flags a birth time whose D9 lagna changes within 5 minutes', () => {
       // Delhi 2000-01-01 12:00 IST: ascendant Meena 13°11′21″; the navamsa boundary at
       // Meena 13°20′ is crossed before 12:01 (BPHS: Meena, a dual sign, counts from the
-      // 5th sign, so its 4th and 5th navamsas are Tula and Vrishchika).
-      const k = computeKundli(base);
-      expect(k.ascendant!.rashi).toBe('meena');
-      expect(k.ascendant!.degreeInSign).toBeGreaterThan(13);
-      expect(k.ascendant!.degreeInSign).toBeLessThan(13 + 1 / 3);
-      expect(k.navamsa.ascendant).toBe('tula');
-      expect(d9At(12 * 60 + 1)).toBe('vrishchika');
-      expect(k.warnings).toContain('navamsa-ascendant-sensitive');
-      expect(k.warnings).not.toContain('ascendant-sign-sensitive'); // the D1 sign stays Meena for ±10 minutes
+      // 5th sign, so its 4th and 5th navamsas are Tula and Vrishchika). The D1 sign stays
+      // Meena for ±10 minutes, so 'ascendant-sign-sensitive' is not raised.
+      const c = navamsaCaseCheck('flagged');
+      expect(c.mismatches).toEqual([]);
+      expect(c.warnings).toEqual(['navamsa-ascendant-sensitive']);
     });
 
     it('does not flag a birth time whose D9 lagna holds for 5 minutes either side', () => {
       // Delhi 2000-01-01 00:07 IST: ascendant Kanya 11°36′45″, in Kanya's navamsa
       // 10°–13°20′ (Mesha); Kanya rises slowly here (about 13′ a minute), so the
       // ascendant stays inside that navamsa from 00:02 to 00:12.
-      const k = computeKundli({ ...base, time: '00:07' });
-      expect(k.ascendant!.rashi).toBe('kanya');
-      expect(k.ascendant!.degreeInSign).toBeGreaterThan(10);
-      expect(k.ascendant!.degreeInSign).toBeLessThan(13 + 1 / 3);
-      expect(k.navamsa.ascendant).toBe('mesha');
-      for (let m = 2; m <= 12; m++) expect(d9At(m), hm(m)).toBe('mesha');
-      expect(k.warnings).toEqual([]);
+      const c = navamsaCaseCheck('steady');
+      expect(Object.keys(NAVAMSA_SENSITIVITY.steady.neighbours)).toEqual(['00:02', '00:03', '00:04', '00:05', '00:06', '00:07', '00:08', '00:09', '00:10', '00:11', '00:12']);
+      expect(c.mismatches).toEqual([]);
+      expect(c.warnings).toEqual([]);
     });
 
     it('discloses an approximate birth time through birth-time-approximate, which covers the D9 lagna', () => {
@@ -325,53 +311,36 @@ describe('computeKundli', () => {
     });
 
     it('is raised exactly when the D9 lagna one to five whole minutes away differs (two hours, minute by minute)', () => {
-      const from = 23 * 60 + 50; // 2000-01-01 23:50 to the next day's 01:50: Kanya, then Tula rising
-      const sign = new Map<number, string | null>();
-      const day = (m: number) => ({ ...base, date: m < 24 * 60 ? '2000-01-01' : '2000-01-02', time: hm(m % (24 * 60)) });
-      for (let m = from - 5; m <= from + 125; m++) sign.set(m, computeKundli(day(m)).navamsa.ascendant);
-      let flagged = 0;
-      for (let m = from; m <= from + 120; m++) {
-        const expected = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].some((d) => sign.get(m + d) !== sign.get(m));
-        const got = computeKundli(day(m)).warnings.includes('navamsa-ascendant-sensitive');
-        expect(got, hm(m % (24 * 60))).toBe(expected);
-        if (got) flagged++;
-      }
+      // 2000-01-01 23:50 to the next day's 01:50: Kanya, then Tula rising.
+      const scan = navamsaWarningScan();
+      expect(scan.checked).toBe(121);
+      expect(scan.mismatches).toEqual([]);
       // About 15 minutes per navamsa here, so most but not all times are flagged.
-      expect(flagged).toBeGreaterThan(40);
-      expect(flagged).toBeLessThan(121);
+      expect(scan.flagged).toBeGreaterThan(40);
+      expect(scan.flagged).toBeLessThan(121);
     });
   });
 
   describe('historical local time (CALC-5)', () => {
     const mumbai = { latitude: 19.076, longitude: 72.8777 };
 
+    // Cases shared with the calculation verification register (helpers/pinned.ts).
     it('flags South Asian births before 1956, when city times were still in use', () => {
       // Audit CALC-5 example: Mumbai 1950-03-10 07:30, read by the tz database as IST (+05:30),
       // while Bombay Time (about +04:51) may have been the clock in use.
-      const k = computeKundli({ ...base, date: '1950-03-10', time: '07:30', location: mumbai });
-      expect(k.birth.utcOffsetMinutes).toBe(330);
-      expect(k.warnings).toContain('historical-local-time');
-      // Every listed zone and alias, on the last day before the cut-off…
-      for (const timeZone of ['Asia/Kolkata', 'Asia/Calcutta', 'Asia/Dhaka', 'Asia/Karachi', 'Asia/Colombo', 'Asia/Kathmandu', 'Asia/Thimphu', 'Asia/Yangon', 'Asia/Rangoon']) {
-        expect(computeKundli({ ...base, timeZone, date: '1955-12-31', time: '23:59' }).warnings, timeZone).toContain('historical-local-time');
-      }
-      // …and not from 1 January 1956.
-      for (const timeZone of ['Asia/Kolkata', 'Asia/Dhaka', 'Asia/Karachi', 'Asia/Colombo', 'Asia/Kathmandu', 'Asia/Thimphu', 'Asia/Yangon']) {
-        expect(computeKundli({ ...base, timeZone, date: '1956-01-01', time: '00:00' }).warnings, timeZone).not.toContain('historical-local-time');
-      }
-      expect(computeKundli({ ...base, date: '1943-06-01' }).warnings).toContain('historical-local-time'); // +06:30 war time
+      expect(computeKundli({ ...base, date: '1950-03-10', time: '07:30', location: mumbai }).birth.utcOffsetMinutes).toBe(330);
+      // The audit example; every listed zone and alias on the last day before the cut-off
+      // (9 cases), and not from 1 January 1956 (7); +06:30 war time in 1943 (1).
+      expect(HISTORICAL_LOCAL_TIME_CASES.southAsia).toHaveLength(18);
+      expect(historicalLocalTimeMismatches(HISTORICAL_LOCAL_TIME_CASES.southAsia)).toEqual([]);
     });
 
     it('flags any birth the time-zone database reads as local mean time, anywhere', () => {
       // tzdb: Europe/London LMT −0:01:15 until 1847-12-01; America/New_York LMT −4:56:02 until 1883-11-18.
-      const london = { latitude: 51.5074, longitude: -0.1278 };
-      const ny = { latitude: 40.7128, longitude: -74.006 };
-      expect(computeKundli({ ...base, timeZone: 'Europe/London', location: london, date: '1840-06-01' }).warnings).toContain('historical-local-time');
-      expect(computeKundli({ ...base, timeZone: 'America/New_York', location: ny, date: '1880-06-01' }).warnings).toContain('historical-local-time');
-      expect(computeKundli({ ...base, timeZone: 'Europe/London', location: london, date: '1900-06-01' }).warnings).not.toContain('historical-local-time');
-      expect(computeKundli({ ...base, timeZone: 'America/New_York', location: ny, date: '1900-06-01' }).warnings).not.toContain('historical-local-time');
-      // Fixed-offset zones have no local mean time.
-      expect(computeKundli({ ...base, timeZone: 'UTC', date: '1840-06-01' }).warnings).not.toContain('historical-local-time');
+      // London 1840 and New York 1880 are flagged, both in 1900 are not; fixed-offset zones
+      // (UTC 1840) have no local mean time.
+      expect(HISTORICAL_LOCAL_TIME_CASES.localMeanTime).toHaveLength(5);
+      expect(historicalLocalTimeMismatches(HISTORICAL_LOCAL_TIME_CASES.localMeanTime)).toEqual([]);
     });
 
     it('needs a birth time: without one only time-independent results are shown', () => {

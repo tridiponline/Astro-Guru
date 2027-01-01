@@ -23,3 +23,12 @@ apps/mobile/web-build/
 
 # Agent worktrees (local only)
 .claude/worktrees/
+
+# Signing material (docs/NATIVE.md): keep keystores, certificates and
+# provisioning profiles outside the repository.
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+credentials.json

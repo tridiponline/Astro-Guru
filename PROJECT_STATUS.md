@@ -22,10 +22,51 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   - Companion replies are signed, and only catalog place names reach the
     model.
   - A consent notice and privacy texts name Anthropic and its retention.
+  - "Use my location" keeps the position only to 0.01° (about 1 km): it is
+    rounded where it is captured, again when a question leaves the device
+    (for places saved earlier), and where the companion's context is built,
+    so the device preview matches the server. Measured effect on rise and
+    set times: at most 2.3 s up to 41° latitude, 4.6 s at 60°. The iOS
+    permission text no longer says the location never leaves the device
+    (audit SEC-M1, AI-M2).
+  - Native readiness: `docs/NATIVE.md` has exact run and signing steps for
+    iPhone, iOS Simulator, Android phone and emulator, Expo Go and
+    development builds. An Android release APK compiled and packaged here
+    (debug-signed, arm64-v8a, from 8029e19), but it has never been
+    installed or run: there is no device, and no emulator without KVM. The
+    iOS project was generated only (no macOS).
+  - Native configuration from the Android build check: Auto Backup is off
+    (the local database holds birth data), three unused template
+    permissions are removed, the iOS location and encryption keys are
+    accurate, `expo-system-ui` is installed for automatic dark mode, and
+    signing files are git-ignored. The API reads `apps/api/.env` and treats
+    `KEY=` as unset, so the example file no longer crashes it.
+  - The web app sends security headers on every page (audit SEC-10): a
+    Content-Security-Policy that allows connections only to this origin
+    and the API and forbids framing, plus the usual companions. Inline
+    scripts stay allowed (Next.js needs them on prerendered pages). E2E
+    checks all 7 routes for violations and that another site cannot frame
+    the app.
+  - A chart shared with the companion carries whole degrees and dasha
+    months, and the server cuts finer values. That still reveals the birth
+    date and time to within minutes (measured), so the consent notice
+    (raised to version 2, so everyone is asked again), the chart note and
+    the privacy text now say so plainly (audit AI-M1).
   - Replies can be reported.
   - ICS escaping is fixed.
   - The two high npm advisories are removed.
-  - CALC-1 (purnimanta month in adhika months) is fixed.
+  - Calculation (task 15), merged from three review branches; details in
+    docs/AUDIT_PHASE2.md, "Calculation fixes":
+    - Fixed: CALC-1 (purnimanta month in adhika months), CALC-2 (polar
+      transition days), CALC-3 (Brahma Muhurta in the planner), CALC-4
+      (polar ascendant), CALC-6 (ayanamsa tests), CALC-9 (samvat and month
+      at sunrise), CALC-12 (navamsa warning) and TEST-4 (table tests).
+    - Partly fixed: CALC-5 (historical local time is flagged; no override
+      yet, KUN-03), CALC-7 (table sources are not cited; no printed-almanac
+      fixture), CALC-11 (civil dates that never existed in a zone are still
+      accepted).
+    - MISS-1 documented: displayed times are truncated, so a shown time can
+      be up to 59 s earlier. Formatting is unchanged.
   - Account server side: email verification, password reset, deletion with
     re-authentication, data export, a labelled development mailbox instead of
     real email, and an origin check for cookie requests (commit 3cb4184).
@@ -60,7 +101,6 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     - Calendar export with alarms, including saved Muhurats with the reasons they qualified.
     - Not yet run on a device.
 - **In progress:**
-  - Calculation fixes CALC-2 to CALC-12 on review branches.
   - The navigation and UI redesign ("Quiet Sky", task 16) on web and mobile
     branches. Shared step landed with it: new colour, type-scale, elevation,
     motion and layout tokens (with contrast tests), the task 16 strings in
@@ -79,9 +119,12 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     companion's "Try again" feedback and a 44px Back button (see
     docs/AUDIT_PHASE2.md).
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
-  readiness. CI ran on GitHub (run 53049318787): every job passed except the
-  visual job, which differs on fonts; bundled fonts and baselines regenerated
-  in the pinned container are the fix in progress. See the backlog.
+  readiness. Calculation items still open: CALC-5 and CALC-7 remainders,
+  CALC-8, CALC-10, CALC-11 remainder, CALC-13, the rounding decision for
+  MISS-1, MISS-2 to MISS-4, TEST-5, TEST-6 and TEST-13. CI ran on GitHub
+  (run 53049318787): every job passed except the visual job, which differs
+  on fonts; bundled fonts and baselines regenerated in the pinned container
+  are the fix in progress. See the backlog.
 
 ## Where things stand
 
@@ -98,7 +141,15 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   result carries a `method` block.
 - **Reference verification**: USNO and JPL Horizons fixtures committed;
   measured agreement is in `docs/ACCURACY.md` (sunrise within USNO's own
-  rounding; tithi/nakshatra boundaries within 10 s of DE441).
+  rounding; day boundaries on polar transition days, 27 instants, max
+  28.8 s against a 45 s tolerance; tithi/nakshatra boundaries within 10 s of DE441). The
+  calculation verification register
+  ([docs/CALCULATION_VERIFICATION.md](docs/CALCULATION_VERIFICATION.md)) has
+  one row per verified calculation: 22 independently validated against USNO
+  or JPL fixtures, 26 pinned, 4 not verified. It is generated by
+  `npm run verification:register -w @astro-guru/astrology-engine -- --write`
+  from the tests' own comparison code, and a test fails when it is out of
+  date. Engine tests: 199 in 12 files.
 - **Domain** (`packages/domain`): Zod schemas, 3,524-place city catalog
   (import `@astro-guru/domain/cities` so the catalog is code-split),
   local-first versioned storage with export/import, a zustand store,
@@ -178,7 +229,27 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
 - The master prompt (sections 1–35) is not in the repo; requirements were
   reconstructed from the session brief. Add it as `docs/MASTER_PROMPT.md`.
 - Varjyam / Amrit Kalam intentionally not implemented (no verifiable table).
-- Dur Muhurtam table needs review by a practitioner.
+- Dur Muhurtam table needs review by a practitioner. The traditional tables
+  (Rahu Kaal, Yamaganda, Gulika, Dur Muhurtam, Choghadiya, Hora, the fixed
+  muhurtas) are pinned by tests, but their source notes cite no edition or
+  verse.
+- The IAE ayanamsa values in the tests are a secondary transcription (Swiss
+  Ephemeris documentation); the printed IAE was not consulted.
+- Polar day and polar night use a 24 h limit, an app convention rather than a
+  traditional rule. The Muhurat planner skips polar days with no sunset after
+  sunrise or no next sunrise. At polar places a date's span can overlap the
+  next date's, so a tithi or other limb can be listed on both dates; this is
+  intended, so that no hours fall between dates.
+- Historical Indian clock times (Bombay and Calcutta time, local mean time)
+  are flagged in the Kundli but cannot be overridden yet (KUN-03). The 1956
+  cut-off is a disclosure threshold taken from the tz database's notes, not a
+  per-city history.
+- Inside the polar circles the ascendant follows the Swiss Ephemeris rule
+  (the eastern, rising point); older software can differ.
+- Civil dates that never existed in a zone (Pacific/Apia 2011-12-30) are not
+  rejected; they get the next day's sunrise.
+- The New Year observance on a kshaya Chaitra Shukla Pratipada (19 Mar 2026)
+  waits for festival rules (PAN-17); the samvat changes at the next sunrise.
 - Hindi strings need review by a native speaker.
 - Hindi strings for task 16 need native-speaker review.
 - Only the Lahiri ayanamsa is implemented.
@@ -220,7 +291,10 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
 - Visual baselines depend on the capture environment's fonts (Linux,
   Playwright 1.63.0 Chromium, `system-ui` = Inter). The CI workflow (QA-03)
   runs them in the pinned Playwright container via `scripts/visual-docker.sh`;
-  bundling the web fonts (task 12) would make them portable.
+  bundling the web fonts (task 12) would make them portable. Four baselines
+  (web About, Companion at desktop and phone width, Expo Companion) predate
+  the "Report reply" button and the Anthropic privacy text and need a
+  reviewed refresh.
 - At phone width the web navigation (six items) wraps onto two rows; a
   compact menu may read better.
 - Mobile app identifiers `com.astroguru.app` (iOS bundle ID, Android package)

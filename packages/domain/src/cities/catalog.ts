@@ -1,6 +1,7 @@
 import rows from './cities.json';
 import countries from './countries.json';
 import type { Place } from '../schemas';
+import { coarsePlace } from '../place';
 
 /**
  * City catalog generated from GeoNames (geonames.org, CC BY 4.0) by
@@ -141,6 +142,16 @@ export function cityToPlace(city: City): Place {
     timeZone: city.timeZone,
     geonameId: city.id,
   };
+}
+
+/**
+ * A place for a device position: the nearest catalog city's name, region and
+ * time zone, with the device's own coordinates rounded by `coarsePlace`
+ * (about 1 km) so that a precise fix is never stored or sent.
+ */
+export function placeNearPosition(latitude: number, longitude: number): { place: Place; city: City; distanceKm: number } {
+  const { city, distanceKm } = nearestCity(latitude, longitude);
+  return { place: coarsePlace({ ...cityToPlace(city), latitude, longitude }), city, distanceKm };
 }
 
 export function formatPlace(place: Pick<Place, 'name' | 'region' | 'countryCode'>): string {

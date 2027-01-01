@@ -1,3 +1,4 @@
+import { coarsePlace } from '@astro-guru/domain';
 import { COMPANION_LIMITS, type CompanionMessage, type CompanionReportInput, type CompanionRequestInput } from './schemas';
 import type { CompanionStop } from './provider';
 
@@ -173,7 +174,8 @@ export async function* streamCompanion(request: CompanionRequestInput, opts: Str
     res = await doFetch(`${opts.baseUrl.replace(/\/$/, '')}/v1/companion`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...opts.headers },
-      body: JSON.stringify(request),
+      // Places saved before positions were rounded at capture still leave the device rounded.
+      body: JSON.stringify({ ...request, place: coarsePlace(request.place) }),
       signal: opts.signal,
       credentials: opts.credentials,
     });

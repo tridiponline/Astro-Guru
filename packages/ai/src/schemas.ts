@@ -10,8 +10,12 @@ import { CivilDateSchema, LANGUAGES, PlaceSchema } from '@astro-guru/domain';
  * place's name is replaced by a catalog name or coordinates (grounding.ts).
  */
 
-/** Version of the notice shown before the first question to an AI model; raise it when what is shared changes. */
-export const COMPANION_CONSENT_VERSION = 1;
+/**
+ * Version of the notice shown before the first question to an AI model; raise
+ * it when what is shared, or what the notice says about it, changes.
+ * 2: a chart's positions reveal the birth date and time to within minutes.
+ */
+export const COMPANION_CONSENT_VERSION = 2;
 
 export const COMPANION_LIMITS = {
   /** Messages per request (user and assistant turns together). */
@@ -46,8 +50,23 @@ export type CompanionMessage = z.infer<typeof CompanionMessageSchema>;
 const Rashi = z.enum(RASHI_KEYS);
 const Nakshatra = z.enum(NAKSHATRA_KEYS);
 const Graha = z.enum(GRAHAS);
-const Degree = z.number().min(0).lt(30);
-const Day = CivilDateSchema;
+/**
+ * Positions in a shared chart are whole degrees within the sign, and dasha
+ * dates are year and month: all an explanation needs. This does not hide the
+ * birth moment: the boundaries of degrees, padas and navamsas still narrow
+ * the birth time to minutes (measured: 10 s to 4 min for six charts; audit
+ * AI-M1), which the consent notice and the chart note say. Finer values from
+ * older clients are cut here, so the server never passes them on.
+ */
+const Degree = z
+  .number()
+  .min(0)
+  .lt(30)
+  .transform((d) => Math.floor(d));
+const Month = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/, 'Expected YYYY-MM')
+  .transform((s) => s.slice(0, 7));
 
 const PointSchema = z.object({
   rashi: Rashi,
@@ -57,7 +76,7 @@ const PointSchema = z.object({
   navamsa: Rashi,
 });
 
-const PeriodSchema = z.object({ lord: Graha, start: Day, end: Day });
+const PeriodSchema = z.object({ lord: Graha, start: Month, end: Month });
 
 /** A birth chart reduced to what the companion needs: no name, birth date, time or place. */
 export const ChartContextSchema = z.object({
@@ -73,7 +92,6 @@ export const ChartContextSchema = z.object({
   dasha: z
     .object({
       moonNakshatra: Nakshatra,
-      balanceYears: z.number().min(0).max(20),
       mahadashas: z.array(PeriodSchema).min(1).max(10),
       current: z.object({ mahadasha: PeriodSchema, antardasha: PeriodSchema.nullable() }).nullable(),
     })

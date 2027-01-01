@@ -83,7 +83,11 @@ same ref in every render branch (see `Screen` in `src/components/ui.tsx`).
    Varjyam / Amrit Kalam ghati tables), leave it unimplemented and list it in
    the feature register instead of shipping a plausible-looking guess.
 6. **Local-first and private.** Birth data stays on device unless the user
-   signs in and opts into sync. Never log birth details.
+   signs in and opts into sync. Never log birth details. The one exception:
+   a chart the person chooses to share with the AI companion. It carries no
+   birth date, time or place, but its positions reveal the birth date and
+   time to within minutes, and the consent notice and chart note say so.
+   Send only what an explanation needs (whole degrees, dasha months).
 7. **Respectful tone.** No fear-based messaging. Inauspicious periods are
    presented as traditional guidance, not threats. The AI companion only
    explains data the engine computed and never invents positions or
