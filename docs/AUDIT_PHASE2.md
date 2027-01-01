@@ -121,7 +121,7 @@ out of date.
 | ID | Finding | Severity | Status | Fix and test |
 | --- | --- | --- | --- | --- |
 | CALC-2 | Polar transition days dropped all daily periods and the next sunrise; Today and Calendar disagreed | low | Fixed | Day boundaries (`src/panchang/dayBoundaries.ts`): sunset is the first one within 24 h after sunrise, and the next sunrise the first within 24 h after that sunset. Only the periods whose boundary is missing are left out, each named in `warnings`. The day summary uses the same bounds. The planner skips such days with a reason. Web and mobile show one note per warning. Tests: `panchang.test.ts` (Tromsø, 36 dates; consecutive dates meet), `reference-polar-transitions.test.ts` (27 boundaries against two USNO fixtures, max 28.8 s), `muhurat.test.ts`, E2E `today.spec.ts` and `expo/mobile-app.spec.ts`. The 24 h limit is an app convention. |
-| CALC-3 | The planner's Brahma Muhurta preference could never score | medium | Fixed | The planner uses the Brahma Muhurta inside the sunrise-to-next-sunrise span: the 14th muhurta of the day's own night (`brahma-before-next-sunrise`). Tests: `muhurat.test.ts` (Delhi, 14 days equal the next date's Panchang value; Vardø 2026-05-14, where the night ends on the same date; property test with random preferred and avoided periods). |
+| CALC-3 | The planner's Brahma Muhurta preference could never score | medium | Fixed | The planner uses the Brahma Muhurta inside the sunrise-to-next-sunrise span: the 14th muhurta of the day's own night (`brahma-before-next-sunrise`). Tests: `muhurat.test.ts` (Delhi, 14 days equal the next date's Panchang value; Vardø 2026-05-14, where the night ends on the same date) and `muhurat-property.test.ts` (random preferred and avoided periods against a brute-force oracle). |
 | CALC-4 | Inside the polar circles the ascendant was sometimes the setting point | low | Fixed | `src/ascendant.ts` adds 180° when the textbook point is on the western horizon, as in the Swiss Ephemeris documentation §6.4. Tests: `kundli.test.ts` (1,000 instants within ±85° and 500 polar instants checked with astronomy-engine's horizon transform; the audit's Tromsø example; unchanged within ±66°). These are property checks, not a reference comparison. |
 | CALC-5 | Historical Indian local times were not modelled, could not be overridden and raised no warning | medium | Partly fixed | Warning `historical-local-time` for South Asian zones before 1956 and for any instant where the tz database gives local mean time (`isLocalMeanTime`). Tests: `kundli.test.ts` (23 cases). The 1956 cut-off is a disclosure threshold taken from the tz database's notes, not a per-city end date. **Remaining:** a per-birth clock override (KUN-03). |
 | CALC-6 | Ayanamsa accuracy claims were not enforced by a test | low | Fixed | `ayanamsa.test.ts`: anchor, J2000, five IAE mean values, Spica and the method-block value. The IAE values are a secondary transcription from the Swiss Ephemeris documentation; the Spica check is a consistency check. The register lists all of them as Pinned. |
@@ -132,6 +132,36 @@ out of date.
 | TEST-4 | Yamaganda, Gulika, Dur Muhurtam, Vijaya and Nishita had no value tests | medium | Fixed | Exact 12-hour-day table tests in `panchang.test.ts`. |
 | CALC MISS-1 | Displayed times are truncated to the minute, not rounded as documented | low | Documented | `docs/ACCURACY.md` now says times are truncated, so a shown time can be up to 59 s earlier. Formatting is unchanged; the choice between rounding and truncation is open. |
 | TEST MISS-1 | The Lahiri ayanamsa had no test of its documented checks | medium | Fixed | Same tests as CALC-6. PAN-02 and PAN-03 now say their boundaries are verified relative to the engine's ayanamsa. The Makara Sankranti instant is still tested only to the date. |
+
+## Muhurat property test (TEST-5)
+
+Branch `test/muhurat-property`. The old property test in `muhurat.test.ts`
+returned no window in 67% of runs (measured: 269 of 400 runs, seeds 1–10 × 40),
+and it only checked windows that came back. It is replaced by
+`test/muhurat-property.test.ts`.
+
+| ID | Finding | Severity | Status | Fix and test |
+| --- | --- | --- | --- | --- |
+| TEST-5 | The Muhurat property test was vacuous in about 69% of runs and never checked completeness | medium | Fixed | A brute-force oracle reads only the Panchang output and the Intl clock, samples every Hindu day each minute, and requires every allowed stretch of at least the minimum length to be one returned window and every window to be one allowed stretch. The only boundary tolerance is the one-minute sampling step; window edges are also checked to the second. Segment facts and scores are checked on the same grid. Inputs: 9 places (DST changes at 01:00, 02:00 and midnight, a 30-minute DST, +05:45, +12:45, 64° N); in zones with DST, one start date in four is a day or two before a change; 1–3 days; included nakshatras mostly ones that occur. 82% of runs now return a window (3,271 of 4,000); the test fails below 60%. 100 runs take about 6.5 s in the engine suite. Nine planner mutations (always empty, last window of a day dropped, day ends 30 min early, minimum length × 1.5, excluded nakshatras ignored, segment facts off by 1 ms, subtraction 1 s late, and the two bugs below) each fail the new test (the DST one in about 37% of runs, as the review measured; its four fixed-date tests in `muhurat.test.ts` fail every time); the old test caught only the segment one. |
+| TEST-5a | Repeated Choghadiya qualities lifted the restriction: the API accepts `['auspicious','auspicious','auspicious']`, and three entries were read as "all three" (reachable through `POST /v1/muhurat`; the apps send presets) | low | Fixed | The planner restricts unless all three qualities are named. Test: `muhurat.test.ts` "restricts to the named Choghadiya qualities even when they are repeated". |
+| TEST-5b | On daylight-saving days the local clock window was wrong: a skipped start began an hour late (New York 2026-03-08, 02:30–05:00 began at 03:30), a skipped end ran an hour long, and a repeated clock time counted once. Which occurrence counted depended on the date the search ran, because Luxon reads a repeated local time with the zone's current offset | low | Fixed | The window is computed on stretches of constant UTC offset (`utcOffsetStretches` in `src/time.ts`). Tests: `muhurat.test.ts` "local clock window on daylight-saving days" (New York both ways, Sydney; the fall-back case under two different "today" dates). Results for zones and dates without a change are unchanged (checked against the old planner: Varanasi 7 days, Delhi 30, New York 30 and 40). |
+
+Found while building the oracle, not fixed here (outside the planner):
+
+- **Repeated local midnight** [low]: where clocks go back across midnight
+  (America/Havana, 2026-11-01, 01:00 → 00:00), `startOfLocalDay` and
+  `endOfLocalDay` resolve the two midnights differently, and which one depends
+  on the date the code runs (Luxon). The Panchang of 2026-10-31 then ends at
+  06:34:40 and that of 2026-11-01 begins at 06:34:39, so consecutive days do
+  not meet as documented. Havana is left out of the property test until this
+  is fixed in `src/time.ts` (the first instant of a local date, worked out from
+  the offset, as the planner's clock window now is).
+- **Un-awaited fast-check assertions** [low, TEST-12]: fast-check 5 reports a
+  failed property by rejecting the promise `fc.assert` returns. Without
+  `await`, Vitest marks the test as passed and fails the run with an
+  "unhandled rejection" instead (checked with a broken `subtract`). The Muhurat
+  tests now await it; `kundli.test.ts` (5 calls) and `packages/ai` tests
+  (`client.test.ts`, `companion.test.ts`) still do not.
 
 ## Security review of the account server (commit 3cb4184)
 
@@ -277,7 +307,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - CALC-11 remainder: civil dates that never existed in a zone [low]
   - MISS-1: documented; rounding or truncation still to decide [low]
   - MISS-2 to MISS-4 (accuracy and vriddhi)
-  - TEST-5 [medium]
+  - TEST-5: fixed, with two planner bugs it found (see "Muhurat property test" above). Open from it: repeated local midnight [low].
   - TEST-6, TEST-13 [low]
 - **Task 16, UI/UX:** all fixed (tables above): MOBILE-02, MOBILE-03 and MOBILE-11 on mobile; PROD-11, MOBILE-05, MOBILE-06 [medium] and MOBILE-08, MOBILE-09, MOBILE-10 [low] on web. LIC-2 [medium] and MISSED-01 [low]: fixed. Every icon is rendered from one original mark (`packages/design-tokens/brand/mark.svg`, register UI-05); a test fails if a template icon returns, and the web app has Apple touch, SVG and manifest icons.
 - **Task 17, notifications and Muhurat:**
@@ -306,7 +336,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-3 [medium]
 - **Licensing and policy:** LIC-1 [medium]: partly fixed. Notices for every npm package the web browser build and the iOS and Android JavaScript bundles contain are generated from their source maps and checked in CI (register LEG-01). About on web links the notices file, and About on mobile opens an "Open-source licences" screen listing each package with its licence text (E2E with axe on both). Open: native-library notices, which need native builds. LIC-5 [low]: fixed. About on web and mobile credits GeoNames with links to its site and to the CC BY 4.0 licence, and says the data was modified (a selection of cities, only names, regions, coordinates and time zones, some former names added). The dataset's download date was never recorded, so none is claimed; LIC-6 [low]: fixed (license policy and an inventory by target in docs/THIRD_PARTY.md); LIC-7 [low]: fixed (`scripts/license-gate.mjs`, CI job "License gate"; a planted GPL package, an AGPL package inside an AND, a package with no license and Swiss Ephemeris as a dev dependency each fail it); LIC-8 [low]: fixed (react-i18next removed from both apps; lucide-react is now used by the web icons); LIC-9 [future]; LIC-M3 [low]: fixed with LIC-2 (the Expo web favicon is replaced too).
 - **Security headers:** SEC-10 [medium]: fixed (register WEB-10). One gap is deliberate: `script-src` keeps `'unsafe-inline'`, because Next.js streams page data in inline scripts and prerendered pages (cacheComponents) cannot carry per-request nonces; without it every page fails. The policy still confines script files to this origin and all connections to this origin and the API. Nonces would mean rendering every page per request; hashes would mean hashing each build's inline scripts. HSTS is sent without includeSubDomains; an operator can extend it.
-- **Testing infrastructure:** TEST-3 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future]. TEST-9 is fixed (table above). All 20 visual baselines were regenerated in the pinned container after the task 16 merges, reviewed, and matched by a second container run (20 of 20); CI then passed the visual job on GitHub.
+- **Testing infrastructure:** TEST-3 [medium]; TEST-8, TEST-10 to TEST-12 [low] (TEST-12 now includes un-awaited `fc.assert` calls in `kundli.test.ts` and `packages/ai`); TEST-15 [future]. TEST-9 is fixed (table above). All 20 visual baselines were regenerated in the pinned container after the task 16 merges, reviewed, and matched by a second container run (20 of 20); CI then passed the visual job on GitHub.
 - **Product:** PROD-6, PROD-13 [low], PROD-8 to PROD-10 [medium], PROD-14 [future].
 - **AI:**
   - AI-04 [high]: harness done; the real-model run needs authorization to spend (docs/AI_EVAL.md).
