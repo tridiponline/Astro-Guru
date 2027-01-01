@@ -88,9 +88,12 @@ function offsetText(iso: string): string {
   return off === 'Z' || off === '' ? 'UTC' : `UTC${off}`;
 }
 
-function dm(deg: number): string {
-  const totalMinutes = Math.floor(deg * 60 + 1e-9);
-  return `${Math.floor(totalMinutes / 60)}°${String(totalMinutes % 60).padStart(2, '0')}′`;
+/** Whole degrees, as a shared chart carries them. */
+const deg = (d: number) => `${Math.floor(d)}°`;
+
+/** "March 2031" from "2031-03". */
+function monthText(ym: string): string {
+  return new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${ym.slice(0, 7)}-15T12:00:00Z`));
 }
 
 /** Rounded to 0.1° (about 11 km): enough to describe the place, without sending a device's precise location to a model. */
@@ -174,7 +177,7 @@ function chartSection(c: ChartContext): string[] {
   lines.push(
     'BIRTH CHART the person chose to share for this conversation (calculated on their device; their name, birth date, birth time and birth place are not included).',
   );
-  lines.push(`Sidereal positions (Lahiri ayanamsa), ${c.method.nodes} lunar nodes, whole-sign houses.`);
+  lines.push(`Sidereal positions (Lahiri ayanamsa) in whole degrees within the sign, ${c.method.nodes} lunar nodes, whole-sign houses.`);
   if (!c.timeKnown) {
     lines.push(
       'The birth time is not known: there is no ascendant, no houses from the ascendant and no dasha. Positions are for local noon; houses are counted from the Moon’s sign (Chandra lagna).',
@@ -182,7 +185,7 @@ function chartSection(c: ChartContext): string[] {
   }
   if (c.ascendant) {
     const a = c.ascendant;
-    lines.push(`- Ascendant (Lagna): ${rashi(a.rashi)} ${dm(a.degreeInSign)}, ${nakshatra(a.nakshatra)} pada ${a.pada}, navamsa ${rashi(a.navamsa)}`);
+    lines.push(`- Ascendant (Lagna): ${rashi(a.rashi)} ${deg(a.degreeInSign)}, ${nakshatra(a.nakshatra)} pada ${a.pada}, navamsa ${rashi(a.navamsa)}`);
   }
   for (const g of c.grahas) {
     if (g.graha === 'moon' && c.moonDayRange) {
@@ -193,7 +196,7 @@ function chartSection(c: ChartContext): string[] {
     }
     const house = g.house !== null ? `, house ${g.house}` : '';
     lines.push(
-      `- ${graha(g.graha)}: ${rashi(g.rashi)} ${dm(g.degreeInSign)}, ${nakshatra(g.nakshatra)} pada ${g.pada}${house}, navamsa ${rashi(g.navamsa)}${g.retrograde ? ', retrograde' : ''}`,
+      `- ${graha(g.graha)}: ${rashi(g.rashi)} ${deg(g.degreeInSign)}, ${nakshatra(g.nakshatra)} pada ${g.pada}${house}, navamsa ${rashi(g.navamsa)}${g.retrograde ? ', retrograde' : ''}`,
     );
   }
   lines.push(`Houses (counted from the ${c.housesFrom === 'ascendant' ? 'ascendant' : 'Moon’s sign'}):`);
@@ -203,14 +206,17 @@ function chartSection(c: ChartContext): string[] {
   if (c.dasha) {
     const d = c.dasha;
     const lord = d.mahadashas[0]!.lord;
+    const span = (p: { start: string; end: string }) => `${monthText(p.start)} to ${monthText(p.end)}`;
     lines.push(
-      `Vimshottari dasha (a year is ${c.method.dashaYearDays} days): the Moon was in ${nakshatra(d.moonNakshatra)} at birth; ${d.balanceYears.toFixed(2)} years of the ${graha(lord)} period remained at birth.`,
+      `Vimshottari dasha (a year is ${c.method.dashaYearDays} days; dates to the month): the Moon was in ${nakshatra(d.moonNakshatra)} at birth, so the ${graha(lord)} period was already under way at birth.`,
     );
     if (d.current) {
-      const sub = d.current.antardasha ? `; ${graha(d.current.antardasha.lord)} antardasha ${d.current.antardasha.start} to ${d.current.antardasha.end}` : '';
-      lines.push(`- Current: ${graha(d.current.mahadasha.lord)} mahadasha ${d.current.mahadasha.start} to ${d.current.mahadasha.end}${sub}`);
+      const sub = d.current.antardasha ? `; ${graha(d.current.antardasha.lord)} antardasha ${span(d.current.antardasha)}` : '';
+      lines.push(`- Current: ${graha(d.current.mahadasha.lord)} mahadasha ${span(d.current.mahadasha)}${sub}`);
     }
-    lines.push(`- Mahadashas (the first began before birth): ${d.mahadashas.map((m) => `${graha(m.lord)} ${m.start} to ${m.end}`).join('; ')}`);
+    lines.push(
+      `- Mahadashas: ${d.mahadashas.map((m, i) => (i === 0 ? `${graha(m.lord)} until ${monthText(m.end)}` : `${graha(m.lord)} ${span(m)}`)).join('; ')}`,
+    );
   }
   if (c.warnings.length) {
     lines.push(`Notes shown with this chart: ${c.warnings.map((w) => name(`kundli.warning.${w}`)).join(' ')}`);

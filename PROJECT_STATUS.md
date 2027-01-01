@@ -29,6 +29,11 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
     set times: at most 2.3 s up to 41° latitude, 4.6 s at 60°. The iOS
     permission text no longer says the location never leaves the device
     (audit SEC-M1, AI-M2).
+  - A chart shared with the companion carries whole degrees and dasha
+    months, and the server cuts finer values. That still reveals the birth
+    date and time to within minutes (measured), so the consent notice
+    (raised to version 2, so everyone is asked again), the chart note and
+    the privacy text now say so plainly (audit AI-M1).
   - Replies can be reported.
   - ICS escaping is fixed.
   - The two high npm advisories are removed.

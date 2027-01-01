@@ -67,7 +67,7 @@ export function appData(prefs: Prefs = {}, profiles: SeedProfile[] = []) {
       quietHours: { start: '22:00', end: '06:00' },
       chartStyle: 'north',
       // Accepted the AI companion's data notice; companion.spec.ts tests the notice itself.
-      companionConsent: 1,
+      companionConsent: 2,
       ...prefs,
     },
     notificationRules: [],
