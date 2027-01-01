@@ -21,7 +21,8 @@ import * as schemaModule from '../src/db/schema';
  * 3. The committed SQL, applied to an empty database, against schema.ts
  *    created from scratch on another: same schemas, tables, columns, types,
  *    defaults, constraints, indexes, enums, sequences and views. This catches
- *    SQL edited by hand without its snapshot.
+ *    SQL edited by hand without its snapshot. Migrations that fail to apply
+ *    (a missing file, SQL that does not run) are reported as a problem too.
  *
  * Both databases are in-memory PGlite, so the check needs no server.
  * Run: npm run db:check -w @astro-guru/api (exit code 1 on drift).
@@ -52,7 +53,7 @@ export async function checkMigrations(opts: DriftOptions = {}): Promise<DriftRep
   const journal = JSON.parse(readFileSync(join(folder, 'meta/_journal.json'), 'utf8')) as Journal;
 
   // 1. Journal, files and snapshot chain.
-  const snapshots: Snapshot[] = [];
+  const snapshots: Array<Snapshot & { tag: string }> = [];
   journal.entries.forEach((e, i) => {
     const prev = journal.entries[i - 1];
     if (e.idx !== i) problems.push(`meta/_journal.json: entry ${i} (${e.tag}) has idx ${e.idx}`);
@@ -70,7 +71,7 @@ export async function checkMigrations(opts: DriftOptions = {}): Promise<DriftRep
     if (snapshot.prevId !== expectedPrev) {
       problems.push(`meta snapshot of ${e.tag} follows ${snapshot.prevId}, not the previous snapshot ${expectedPrev} (two branches added migrations?)`);
     }
-    snapshots.push(snapshot);
+    snapshots.push({ ...snapshot, tag: e.tag });
   });
   const listed = new Set(journal.entries.map((e) => `${e.tag}.sql`));
   for (const file of readdirSync(folder).filter((f) => f.endsWith('.sql') && !listed.has(f))) {
@@ -81,9 +82,10 @@ export async function checkMigrations(opts: DriftOptions = {}): Promise<DriftRep
   const current = plain(generateDrizzleJson(opts.schema ?? (schemaModule as Record<string, unknown>))) as Snapshot;
   const last = snapshots.at(-1);
   if (last) {
-    const differences = diff(withoutIds(last), withoutIds(current), '');
+    const { tag, ...snapshot } = last;
+    const differences = diff(withoutIds(snapshot), withoutIds(current), '');
     if (differences.length > 0) {
-      problems.push(`src/db/schema.ts differs from the last migration snapshot (${journal.entries.at(-1)!.tag}):\n${indent(differences)}\n  ${FIX}`);
+      problems.push(`src/db/schema.ts differs from the last migration snapshot (${tag}):\n${indent(differences)}\n  ${FIX}`);
     }
   } else {
     problems.push(`no migrations in ${folder}. ${FIX}`);
@@ -93,7 +95,15 @@ export async function checkMigrations(opts: DriftOptions = {}): Promise<DriftRep
   const fromMigrations = new PGlite();
   const fromSchema = new PGlite();
   try {
-    await migrate(drizzle({ client: fromMigrations }), { migrationsFolder: folder });
+    try {
+      await migrate(drizzle({ client: fromMigrations }), { migrationsFolder: folder });
+    } catch (err) {
+      // A missing file or SQL that does not run: report it with the rest instead of stopping.
+      // Drizzle wraps database errors ("Failed query: ..."); the reason is the cause.
+      const reason = err instanceof Error && err.cause instanceof Error ? err.cause : err;
+      problems.push(`the committed migrations fail on an empty database: ${(reason instanceof Error ? reason.message : String(reason)).split('\n')[0]}`);
+      return { migrations: journal.entries.length, problems };
+    }
     for (const statement of await generateMigration(plain(generateDrizzleJson({})) as never, current as never)) {
       await fromSchema.exec(statement);
     }

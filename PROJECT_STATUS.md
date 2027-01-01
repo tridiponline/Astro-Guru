@@ -88,8 +88,11 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     first run on Postgres 16 found two bugs PGlite cannot show, both fixed:
     API processes starting together failed their migrations (now under an
     advisory lock), and a connection closed by the server ended the process
-    (now logged). API tests: 126 pass on Postgres 16.16, 124 on PGlite (2
-    are Postgres-only).
+    (now logged). On Postgres the simultaneous-write tests in `sync.test.ts`
+    hold the requests behind a lock on `user_data` so they really overlap
+    (before, a racy update was caught in 1 run of 10). Every drift check is
+    tested. API tests: 129 pass on Postgres 16.16, 127 on PGlite (2 are
+    Postgres-only).
   - Local data safety (domain):
     - Browser tabs no longer overwrite each other's data.
     - A failed save is reported and retried instead of stopping all saves.
