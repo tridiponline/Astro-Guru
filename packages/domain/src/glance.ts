@@ -56,7 +56,7 @@ interface Candidate {
 }
 
 function edgeRank(e: GlanceEvent): number {
-  if (e.kind === 'sunrise' || e.kind === 'sunset') return 2;
+  if (!('edge' in e)) return 2;
   return e.edge === 'ends' ? 0 : 1;
 }
 

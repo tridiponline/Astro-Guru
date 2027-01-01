@@ -1,246 +1,271 @@
 'use client';
 
-import type { Panchang, LimbSpan, Quality } from '@astro-guru/astrology-engine';
+import type { Panchang } from '@astro-guru/astrology-engine';
 import { useAppStore } from '@/lib/store';
-import { useRangeFormatter, useT, useTimeFormatter } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
+import { GlanceCard } from './today/GlanceCard';
+import { LimbGrid } from './today/LimbGrid';
+import { SkyPanel } from './today/SkyPanel';
+import { Card, DayNightTabs, MethodPanel, NowBadge, QualityBadge, Section, SectionDisclosure, TimeRange } from './ui';
 
-const QUALITY_ICON: Record<Quality, string> = { auspicious: '✓', neutral: '•', inauspicious: '!' };
-
-export function QualityBadge({ quality }: { quality: Quality }) {
-  const t = useT();
-  return (
-    <span className={`badge badge--${quality}`}>
-      <span aria-hidden="true">{QUALITY_ICON[quality]}</span>
-      {t(`quality.${quality}`)}
-    </span>
-  );
-}
+export { QualityBadge };
 
 function isNow(start: string, end: string, nowMs: number | null): boolean {
   return nowMs !== null && Date.parse(start) <= nowMs && nowMs < Date.parse(end);
 }
 
-function SpanList({ spans, ns, fmt, extra }: { spans: LimbSpan<string>[]; ns: string; fmt: (iso: string) => string; extra?: (s: LimbSpan<string>) => string }) {
-  const t = useT();
-  return (
-    <ul className="span-list">
-      {spans.map((s) => (
-        <li key={`${s.key}-${s.start}`}>
-          <span className="span-name">{t(`${ns}.${s.key}`)}</span>
-          {extra ? <span className="muted"> {extra(s)}</span> : null}{' '}
-          <span className="span-time">{t('common.until', { time: fmt(s.end) })}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /**
- * Presentation of one computed Panchang. All times are shown in the place's
- * zone, with "(next day)" markers relative to the Panchang date. Limbs that
- * began before sunrise are listed from sunrise ("until …").
+ * Presentation of one computed Panchang (docs/DESIGN.md §4.1). All times are
+ * shown in the place's zone, with "(next day)" markers relative to the
+ * Panchang date. Limbs that began before sunrise are listed from sunrise.
+ *
+ * `prev` is the previous day's Panchang, passed only when the day shown is
+ * today and it is still before sunrise (the night Choghadiya and Hora then
+ * come from the day before).
  */
-export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }) {
+export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | null; prev?: Panchang | null }) {
   const t = useT();
-  const fmt = useTimeFormatter(p.timeZone, p.date);
-  const fmtRange = useRangeFormatter(p.timeZone, p.date);
   const monthSystem = useAppStore((s) => s.preferences.lunarMonthSystem);
   const month = p.lunarMonth[monthSystem];
   const sunriseMs = p.sun.sunrise ? Date.parse(p.sun.sunrise) : null;
+  const sunsetMs = p.sun.sunset ? Date.parse(p.sun.sunset) : null;
   const nextSunriseMs = p.sun.nextSunrise ? Date.parse(p.sun.nextSunrise) : null;
   const inDay = <T extends { end: string; start: string }>(list: T[]) =>
     sunriseMs === null || nextSunriseMs === null ? list : list.filter((s) => Date.parse(s.end) > sunriseMs && Date.parse(s.start) < nextSunriseMs);
 
-  const currentPeriods = p.periods.filter((x) => isNow(x.start, x.end, nowMs));
+  // The tab that contains now on today; otherwise the day.
+  const initialPart: 'day' | 'night' =
+    nowMs !== null && sunriseMs !== null && (nowMs < sunriseMs || (sunsetMs !== null && nowMs >= sunsetMs)) ? 'night' : 'day';
+  const range = (start: string | null, end: string | null) =>
+    start && end ? <TimeRange start={start} end={end} referenceDate={p.date} timeZone={p.timeZone} /> : null;
+  const captions = { day: range(p.sun.sunrise, p.sun.sunset), night: range(p.sun.sunset, p.sun.nextSunrise) };
+
+  const choghadiyaTable = (part: 'day' | 'night') => (
+    // Explicit roles keep table semantics when the rows are drawn as a list.
+    /* eslint-disable jsx-a11y/no-redundant-roles */
+    <table className="rtable rtable--list rtable--periods" role="table" aria-label={`${t('term.choghadiya')} · ${t(`term.${part}`)}`}>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader" data-col="name">
+            {t('term.choghadiya')}
+          </th>
+          <th scope="col" role="columnheader" data-col="time">
+            {t('ui.time')}
+          </th>
+          <th scope="col" role="columnheader" data-col="badge">
+            {t('ui.guidance')}
+          </th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {p.choghadiya
+          .filter((c) => c.part === part)
+          .map((c) => {
+            const now = isNow(c.start, c.end, nowMs);
+            return (
+              <tr key={c.start} role="row" className={now ? 'is-now' : undefined}>
+                <th scope="row" role="rowheader" data-col="name">
+                  {t(`choghadiya.${c.key}`)}
+                </th>
+                <td role="cell" data-col="time">
+                  <TimeRange start={c.start} end={c.end} referenceDate={p.date} timeZone={p.timeZone} />
+                </td>
+                <td role="cell" data-col="badge">
+                  <QualityBadge quality={c.quality} />
+                  {now ? <NowBadge /> : null}
+                </td>
+              </tr>
+            );
+          })}
+      </tbody>
+    </table>
+  );
+
+  const horaTable = (part: 'day' | 'night') => (
+    <table className="rtable rtable--hora" role="table" aria-label={`${t('term.hora')} · ${t(`term.${part}`)}`}>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader" data-col="num">
+            #
+          </th>
+          <th scope="col" role="columnheader" data-col="name">
+            {t('term.lord')}
+          </th>
+          <th scope="col" role="columnheader" data-col="time">
+            {t('ui.time')}
+          </th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {p.hora
+          .filter((h) => h.part === part)
+          .map((h) => {
+            const now = isNow(h.start, h.end, nowMs);
+            return (
+              <tr key={h.number} role="row" className={now ? 'is-now' : undefined}>
+                <td role="cell" data-col="num">
+                  {h.number}
+                </td>
+                <th scope="row" role="rowheader" data-col="name">
+                  {t(`graha.${h.lord}`)}
+                  {now ? <NowBadge /> : null}
+                </th>
+                <td role="cell" data-col="time">
+                  <TimeRange start={h.start} end={h.end} referenceDate={p.date} timeZone={p.timeZone} />
+                </td>
+              </tr>
+            );
+          })}
+      </tbody>
+    </table>
+    /* eslint-enable jsx-a11y/no-redundant-roles */
+  );
 
   return (
-    <div className="stack">
-      {p.warnings.length > 0 && (
-        <p className="notice" role="note">
-          {t('ui.noSunriseWarning')}
-        </p>
-      )}
-
-      {currentPeriods.length > 0 && (
-        <p className="notice" aria-live="polite">
-          <strong>{t('ui.now')}:</strong> {currentPeriods.map((c) => t(`period.${c.key}`)).join(', ')}
-        </p>
-      )}
-
-      <div className="grid">
-        <section className="card" aria-labelledby="sec-limbs">
-          <h2 id="sec-limbs">{t('ui.panchang')}</h2>
-          <dl className="facts">
-            <dt>{t('term.vara')}</dt>
-            <dd>{t(`vara.${p.vara.key}`)}</dd>
-            <dt>{t('term.tithi')}</dt>
-            <dd>
-              <SpanList spans={inDay(p.tithi)} ns="tithi" fmt={fmt} extra={(s) => `(${t(`paksha.${(s as Panchang['tithi'][number]).paksha}`)})`} />
-            </dd>
-            <dt>{t('term.nakshatra')}</dt>
-            <dd>
-              <SpanList spans={inDay(p.nakshatra)} ns="nakshatra" fmt={fmt} />
-            </dd>
-            <dt>{t('term.yoga')}</dt>
-            <dd>
-              <SpanList spans={inDay(p.yoga)} ns="yoga" fmt={fmt} />
-            </dd>
-            <dt>{t('term.karana')}</dt>
-            <dd>
-              <SpanList spans={inDay(p.karana)} ns="karana" fmt={fmt} />
-            </dd>
-          </dl>
-        </section>
-
-        <section className="card card--night" aria-labelledby="sec-sun">
-          <h2 id="sec-sun">{t('ui.sunAndMoon')}</h2>
-          <dl className="facts">
-            <dt>{t('term.sunrise')}</dt>
-            <dd className="span-time">{fmt(p.sun.sunrise)}</dd>
-            <dt>{t('term.sunset')}</dt>
-            <dd className="span-time">{fmt(p.sun.sunset)}</dd>
-            <dt>{t('term.moonrise')}</dt>
-            <dd className="span-time">{p.moon.moonrise ? fmt(p.moon.moonrise) : t('ui.noMoonEvent')}</dd>
-            <dt>{t('term.moonset')}</dt>
-            <dd className="span-time">{p.moon.moonset ? fmt(p.moon.moonset) : t('ui.noMoonEvent')}</dd>
-            <dt>{t('term.moonSign')}</dt>
-            <dd>
-              <SpanList spans={inDay(p.moonSign)} ns="rashi" fmt={fmt} />
-            </dd>
-            <dt>{t('term.sunSign')}</dt>
-            <dd>{t(`rashi.${p.sunSign[p.sunSign.length - 1]!.key}`)}</dd>
-          </dl>
-        </section>
-
-        <section className="card" aria-labelledby="sec-cal">
-          <h2 id="sec-cal">{t('ui.hinduCalendar')}</h2>
-          <dl className="facts">
-            <dt>
-              {t('term.lunarMonth')} ({t(`term.${monthSystem}`)})
-            </dt>
-            <dd>
-              {month.adhika ? `${t('term.adhika')} ` : ''}
-              {t(`month.${month.key}`)}
-            </dd>
-            <dt>{t('term.paksha')}</dt>
-            <dd>{t(`paksha.${p.tithi[0]!.paksha}`)}</dd>
-            <dt>{t('term.vikramSamvat')}</dt>
-            <dd>{p.samvat.vikram}</dd>
-            <dt>{t('term.shakaSamvat')}</dt>
-            <dd>{p.samvat.shaka}</dd>
-            <dt>{t('term.ritu')}</dt>
-            <dd>{t(`ritu.${p.ritu}`)}</dd>
-            <dt>{t('term.ayana')}</dt>
-            <dd>{t(`ayana.${p.ayana}`)}</dd>
-          </dl>
-        </section>
+    <>
+      <div className="today-top">
+        <GlanceCard p={p} nowMs={nowMs} prev={prev} />
+        <SkyPanel p={p} inDay={inDay} />
       </div>
 
-      {p.periods.length > 0 && (
-        <section className="card" aria-labelledby="sec-periods">
-          <h2 id="sec-periods">{t('term.periods')}</h2>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{t('ui.period')}</th>
-                  <th scope="col">{t('ui.time')}</th>
-                  <th scope="col">{t('ui.guidance')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.periods.map((x) => {
-                  const now = isNow(x.start, x.end, nowMs);
-                  return (
-                    <tr key={`${x.key}-${x.start}`} className={now ? 'is-now' : undefined}>
-                      <th scope="row">
-                        {t(`period.${x.key}`)}
-                        {x.note ? <div className="field__hint">{t(`periodNote.${x.note}`)}</div> : null}
-                      </th>
-                      <td className="span-time">{fmtRange(x.start, x.end)}</td>
-                      <td>
-                        <div className="row">
-                          <QualityBadge quality={x.quality} />
-                          {now ? <span className="badge badge--now">{t('ui.now')}</span> : null}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      <Section id="sec-limbs" title={t('ui.panchang')}>
+        <div className="limbs-layout">
+          <LimbGrid p={p} inDay={inDay} />
+          <Card variant="quiet" className="hindu-calendar" as="section" aria-labelledby="sec-cal">
+            <h3 id="sec-cal" className="t-subsection">
+              {t('ui.hinduCalendar')}
+            </h3>
+            <dl className="facts">
+              <div>
+                <dt className="t-eyebrow">
+                  {t('term.lunarMonth')} ({t(`term.${monthSystem}`)})
+                </dt>
+                <dd>
+                  {month.adhika ? `${t('term.adhika')} ` : ''}
+                  {t(`month.${month.key}`)}
+                </dd>
+              </div>
+              <div>
+                <dt className="t-eyebrow">{t('term.paksha')}</dt>
+                <dd>{t(`paksha.${p.tithi[0]!.paksha}`)}</dd>
+              </div>
+              <div>
+                <dt className="t-eyebrow">{t('term.vikramSamvat')}</dt>
+                <dd className="tabular">{p.samvat.vikram}</dd>
+              </div>
+              <div>
+                <dt className="t-eyebrow">{t('term.shakaSamvat')}</dt>
+                <dd className="tabular">{p.samvat.shaka}</dd>
+              </div>
+              <div>
+                <dt className="t-eyebrow">{t('term.ritu')}</dt>
+                <dd>{t(`ritu.${p.ritu}`)}</dd>
+              </div>
+              <div>
+                <dt className="t-eyebrow">{t('term.ayana')}</dt>
+                <dd>{t(`ayana.${p.ayana}`)}</dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
+      </Section>
 
-      {p.choghadiya.length > 0 && (
-        <section className="card" aria-labelledby="sec-chog">
-          <h2 id="sec-chog">{t('term.choghadiya')}</h2>
-          <div className="grid">
-            {(['day', 'night'] as const).map((part) => (
-              <div className="table-wrap" key={part}>
-                <table>
-                  <caption>{t(`term.${part}`)}</caption>
-                  <tbody>
-                    {p.choghadiya
-                      .filter((c) => c.part === part)
-                      .map((c) => {
-                        const now = isNow(c.start, c.end, nowMs);
+      {(p.periods.length > 0 || p.choghadiya.length > 0) && (
+        <div className="layout-split">
+          {p.periods.length > 0 && (
+            <Section id="sec-periods" title={t('term.periods')}>
+              <Card padding="flush">
+                <div className="rtable-wrap">
+                  {/* eslint-disable jsx-a11y/no-redundant-roles */}
+                  <table className="rtable rtable--list rtable--periods" role="table" aria-labelledby="sec-periods-title">
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th scope="col" role="columnheader" data-col="name">
+                          {t('ui.period')}
+                        </th>
+                        <th scope="col" role="columnheader" data-col="time">
+                          {t('ui.time')}
+                        </th>
+                        <th scope="col" role="columnheader" data-col="badge">
+                          {t('ui.guidance')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                      {p.periods.map((x) => {
+                        const now = isNow(x.start, x.end, nowMs);
                         return (
-                          <tr key={c.start} className={now ? 'is-now' : undefined}>
-                            <th scope="row">{t(`choghadiya.${c.key}`)}</th>
-                            <td className="span-time">{fmtRange(c.start, c.end)}</td>
-                            <td>
-                              <QualityBadge quality={c.quality} />
+                          <tr key={`${x.key}-${x.start}`} role="row" className={now ? 'is-now' : undefined}>
+                            <th scope="row" role="rowheader" data-col="name">
+                              {t(`period.${x.key}`)}
+                              {x.note ? <span className="rtable__note">{t(`periodNote.${x.note}`)}</span> : null}
+                            </th>
+                            <td role="cell" data-col="time">
+                              <TimeRange start={x.start} end={x.end} referenceDate={p.date} timeZone={p.timeZone} />
+                            </td>
+                            <td role="cell" data-col="badge">
+                              <QualityBadge quality={x.quality} />
+                              {now ? <NowBadge /> : null}
                             </td>
                           </tr>
                         );
                       })}
-                  </tbody>
-                </table>
-              </div>
-            ))}
-          </div>
-        </section>
+                    </tbody>
+                  </table>
+                  {/* eslint-enable jsx-a11y/no-redundant-roles */}
+                </div>
+              </Card>
+            </Section>
+          )}
+          {p.choghadiya.length > 0 && (
+            <Section id="sec-chog" title={t('term.choghadiya')}>
+              <Card padding="flush">
+                <div className="rtable-wrap tabs--flush">
+                  <DayNightTabs
+                    key={`${p.date}-${initialPart}`}
+                    label={t('term.choghadiya')}
+                    initial={initialPart}
+                    captions={captions}
+                    day={choghadiyaTable('day')}
+                    night={choghadiyaTable('night')}
+                  />
+                </div>
+              </Card>
+            </Section>
+          )}
+        </div>
       )}
 
       {p.hora.length > 0 && (
-        <section className="card">
-          <details>
-            <summary>{t('term.hora')}</summary>
-            <div className="table-wrap">
-              <table>
-                <tbody>
-                  {p.hora.map((h) => (
-                    <tr key={h.number} className={isNow(h.start, h.end, nowMs) ? 'is-now' : undefined}>
-                      <td>{h.number}</td>
-                      <th scope="row">{t(`graha.${h.lord}`)}</th>
-                      <td className="span-time">{fmtRange(h.start, h.end)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <Card padding="flush" className="hora-card">
+          <SectionDisclosure id="sec-hora" title={t('term.hora')} summary={t('ui.horaSummary')} className="disclosure--flush-body">
+            <div className="rtable-wrap tabs--flush">
+              <DayNightTabs
+                key={`${p.date}-${initialPart}`}
+                label={t('term.hora')}
+                initial={initialPart}
+                captions={captions}
+                day={horaTable('day')}
+                night={horaTable('night')}
+              />
             </div>
-          </details>
-        </section>
+          </SectionDisclosure>
+        </Card>
       )}
 
-      <section className="card">
-        <details>
-          <summary>{t('common.showMethod')}</summary>
-          <ul>
-            <li>{t('method.ayanamsa', { system: 'Lahiri', value: p.method.ayanamsa.dms })}</li>
-            <li>{t(p.method.riseSet === 'upper-limb-refracted' ? 'method.sunrise' : 'method.sunriseCenter')}</li>
-            <li>{t('method.day')}</li>
-            <li>{t('method.ephemeris', { name: p.method.ephemeris })}</li>
-            <li>{t('method.verified')}</li>
-            <li>{t('glossary.amantaPurnimanta')}</li>
-          </ul>
-          <p className="muted">
-            {p.location.latitude.toFixed(4)}°, {p.location.longitude.toFixed(4)}° · {p.timeZone}
-          </p>
-        </details>
-      </section>
-    </div>
+      <MethodPanel
+        id="sec-method"
+        summary={t('method.summary', { system: 'Lahiri', zone: p.timeZone })}
+        lines={[
+          t('method.ayanamsa', { system: 'Lahiri', value: p.method.ayanamsa.dms }),
+          t(p.method.riseSet === 'upper-limb-refracted' ? 'method.sunrise' : 'method.sunriseCenter'),
+          t('method.day'),
+          t('method.ephemeris', { name: p.method.ephemeris }),
+          t('method.verified'),
+          t('glossary.amantaPurnimanta'),
+        ]}
+        coords={`${p.location.latitude.toFixed(4)}°, ${p.location.longitude.toFixed(4)}° · ${p.timeZone}`}
+      />
+    </>
   );
 }

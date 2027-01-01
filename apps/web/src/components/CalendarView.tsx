@@ -4,12 +4,14 @@ import { useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { addDays, computeMonthSummaries, computePanchang, localDateOf, weekdayOf, type DaySummary, type Panchang, type RiseSetConvention, type TithiKey } from '@astro-guru/astrology-engine';
-import { buildIcs, NOTIFIABLE_PERIODS, panchangToEvents, type Place } from '@astro-guru/domain';
+import { buildIcs, NOTIFIABLE_PERIODS, pakshaDayNumber, panchangToEvents, type Place } from '@astro-guru/domain';
 import { INTL_TAGS } from '@astro-guru/i18n';
 import { useAppStore } from '@/lib/store';
 import { useDateFormatter, useLocale, useT } from '@/lib/i18n';
 import { useNow } from '@/lib/useNow';
+import { Icon, MoonGlyph, type MoonKind } from './icons';
 import { PlacePicker } from './PlacePicker';
+import { Button, Card, ChipCheckbox, ChipGroup, ChoosePlace, ListRow, PageHeader, PageSkeleton, PlaceEyebrow, Section } from './ui';
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const MARKED: ReadonlySet<TithiKey> = new Set(['ekadashi', 'purnima', 'amavasya']);
@@ -75,17 +77,15 @@ export function CalendarView() {
     [intlTag],
   );
 
-  if (!hydrated) return <div className="card skeleton" aria-busy="true">{t('common.loading')}</div>;
+  if (!hydrated) return <PageSkeleton kind="calendar" />;
   if (!place) {
     return (
-      <section className="card" aria-labelledby="choose-place">
-        <h1 id="choose-place">{t('ui.choosePlaceTitle')}</h1>
-        <p className="lede">{t('ui.choosePlaceLede')}</p>
+      <ChoosePlace>
         <PlacePicker autoFocus onSelect={(pl) => setPreferences({ place: pl })} />
-      </section>
+      </ChoosePlace>
     );
   }
-  if (!ym || !month) return <div className="card skeleton" aria-busy="true">{t('common.loading')}</div>;
+  if (!ym || !month) return <PageSkeleton kind="calendar" />;
 
   const title = new Intl.DateTimeFormat(intlTag, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(month.y, month.m - 1, 1));
   const lunarName = (l: { key: string; adhika: boolean }) => (l.adhika ? `${t('term.adhika')} ${t(`month.${l.key}`)}` : t(`month.${l.key}`));
@@ -110,79 +110,101 @@ export function CalendarView() {
       .map((x, i) => (i > 0 && x.paksha === d.tithis[i - 1]!.paksha ? t(`tithi.${x.key}`) : `${t(`paksha.${x.paksha}`)} ${t(`tithi.${x.key}`)}`))
       .join(', ');
 
+  const observances = month.days.flatMap((d) => {
+    const x = d.tithis.find((tt) => MARKED.has(tt.key));
+    return x ? [{ date: d.date, key: x.key as MoonKind, text: tithiText(d) }] : [];
+  });
+
   return (
-    <div className="stack">
-      <div className="spread">
-        <div>
-          <h1 id="month-title">{title}</h1>
-          <p className="lede">
-            {lunarText} ({t(`term.${monthSystem}`)}) · {place.name}
-            {place.region ? `, ${place.region}` : ''} · <Link href="/settings#place">{t('ui.changePlace')}</Link>
-          </p>
-        </div>
-        <nav aria-label={t('ui.monthNavigation')} className="row">
-          <button type="button" className="button" onClick={() => go(shiftMonth(ym, -1))}>
-            <span aria-hidden="true">‹</span> {t('ui.previousMonth')}
-          </button>
-          {today && today.slice(0, 7) !== ym && (
-            <button type="button" className="button" onClick={() => go(today.slice(0, 7))}>
-              {t('ui.thisMonth')}
-            </button>
-          )}
-          <button type="button" className="button" onClick={() => go(shiftMonth(ym, 1))}>
-            {t('ui.nextMonth')} <span aria-hidden="true">›</span>
-          </button>
-        </nav>
-      </div>
-      <p className="muted">
-        {t('ui.calendarLede')} {t('ui.markers')}
-      </p>
-      <div className="table-wrap">
-        <table className="month" aria-labelledby="month-title">
-          <thead>
-            <tr>
-              {weekdays.map((w) => (
-                <th key={w.long} scope="col">
-                  <abbr title={w.long}>{w.short}</abbr>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {weeks.map((wk, i) => (
-              <tr key={i}>
-                {wk.map((d, j) => {
-                  if (!d) return <td key={j} />;
-                  const isToday = d.date === today;
-                  const marker = d.tithis.find((x) => MARKED.has(x.key));
-                  return (
-                    <td key={d.date} className={isToday ? 'month__today' : undefined}>
-                      {/* The link's name comes from its content (WCAG 2.5.3 label in name):
-                          a hidden full date and the tithi. */}
-                      <Link className="month__cell" href={`/?date=${d.date}`} aria-current={isToday ? 'date' : undefined}>
-                        <span className="month__day" aria-hidden="true">
-                          {Number(d.date.slice(8))}
-                        </span>
-                        <span className="visually-hidden">{formatDate(d.date)}: </span>
-                        <span className="month__tithi">{tithiText(d)}</span>
-                        {marker && (
-                          // Visual highlight only: the tithi text above already names it.
-                          <span className="month__marker" aria-hidden="true">
-                            ● {t(`tithi.${marker.key}`)}
-                          </span>
-                        )}
-                      </Link>
-                    </td>
-                  );
-                })}
+    <>
+      <PageHeader
+        titleId="month-title"
+        title={title}
+        eyebrow={<PlaceEyebrow name={place.name} region={place.region} />}
+        lede={`${lunarText} (${t(`term.${monthSystem}`)})`}
+        actions={
+          <nav aria-label={t('ui.monthNavigation')} className="month-nav">
+            <Button className="month-nav__step" onClick={() => go(shiftMonth(ym, -1))}>
+              <Icon name="chevronLeft" />
+              <span className="month-nav__label">{t('ui.previousMonth')}</span>
+            </Button>
+            {today && today.slice(0, 7) !== ym && <Button onClick={() => go(today.slice(0, 7))}>{t('ui.thisMonth')}</Button>}
+            <Button className="month-nav__step" onClick={() => go(shiftMonth(ym, 1))}>
+              <span className="month-nav__label">{t('ui.nextMonth')}</span>
+              <Icon name="chevronRight" />
+            </Button>
+          </nav>
+        }
+      />
+      <div className="calendar-grid">
+        <p className="muted t-body-sm">
+          {t('ui.calendarLede')} {t('ui.markers')}
+        </p>
+        <Card padding="flush" className="month-card">
+          <table className="month" aria-labelledby="month-title">
+            <thead>
+              <tr>
+                {weekdays.map((w) => (
+                  <th key={w.long} scope="col">
+                    <abbr title={w.long}>{w.short}</abbr>
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {weeks.map((wk, i) => (
+                <tr key={i}>
+                  {wk.map((d, j) => {
+                    if (!d) return <td key={j} className="month__empty" />;
+                    const isToday = d.date === today;
+                    const marker = d.tithis.find((x) => MARKED.has(x.key));
+                    return (
+                      <td key={d.date} className={isToday ? 'month__today' : undefined}>
+                        {/* The link's name comes from its content (WCAG 2.5.3 label in name):
+                            a hidden full date and the tithi. Everything else is decorative. */}
+                        <Link className="month__cell" href={`/?date=${d.date}`} aria-current={isToday ? 'date' : undefined}>
+                          <span className="month__day" aria-hidden="true">
+                            {Number(d.date.slice(8))}
+                          </span>
+                          <span className="month__paksha-day" aria-hidden="true">
+                            {pakshaDayNumber(d.tithis[0]!.number)}
+                          </span>
+                          <span className="visually-hidden">{formatDate(d.date)}: </span>
+                          <span className="month__tithi">{tithiText(d)}</span>
+                          {marker && (
+                            // Visual highlight only: the tithi text above already names it.
+                            <span className="month__marker" aria-hidden="true">
+                              <MoonGlyph kind={marker.key as MoonKind} size={10} />
+                              <span className="month__marker-label">{t(`tithi.${marker.key}`)}</span>
+                            </span>
+                          )}
+                        </Link>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
       </div>
-      <p className="muted">{t('disclaimer.observance')}</p>
+
+      {observances.length > 0 && (
+        <Section id="observances" title={t('ui.observanceDays')}>
+          <Card padding="flush">
+            <ul className="row-list">
+              {observances.map((o) => (
+                <li key={o.date}>
+                  <ListRow href={`/?date=${o.date}`} leading={<MoonGlyph kind={o.key} size={12} />} title={o.text} description={formatDate(o.date)} />
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <p className="muted t-body-sm section__after">{t('disclaimer.observance')}</p>
+        </Section>
+      )}
       <CalendarExport startDate={`${ym}-01`} />
-    </div>
+    </>
   );
 }
 
@@ -242,50 +264,44 @@ function CalendarExport({ startDate }: { startDate: string }) {
   }
 
   return (
-    <section className="card" aria-labelledby="export-title">
-      <h2 id="export-title">{t('ui.exportTitle')}</h2>
-      <p className="muted">{t('ui.exportLede')}</p>
-      <form className="stack" onSubmit={onSubmit}>
-        <div className="field">
-          <label htmlFor="export-days">{t('ui.exportDays')}</label>
-          <select id="export-days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            {EXPORT_DAYS.map((n) => (
-              <option key={n} value={n}>
-                {t('ui.dayCount', { count: n })}
-              </option>
-            ))}
-          </select>
-        </div>
-        <fieldset>
-          <legend>{t('ui.exportTithis')}</legend>
-          {EXPORT_TITHIS.map((k) => (
-            <label key={k} className="check">
-              <input type="checkbox" checked={tithis.includes(k)} onChange={(e) => toggle(tithis, setTithis, k, e.target.checked)} />
-              {t(`tithi.${k}`)}
-            </label>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend>{t('ui.exportPeriods')}</legend>
-          {NOTIFIABLE_PERIODS.map((k) => (
-            <label key={k} className="check">
-              <input type="checkbox" checked={periods.includes(k)} onChange={(e) => toggle(periods, setPeriods, k, e.target.checked)} />
-              {t(`period.${k}`)}
-            </label>
-          ))}
-        </fieldset>
-        <div className="row">
-          <button type="submit" className="button button--primary" disabled={progress !== null}>
-            {t('ui.exportButton')}
-          </button>
-          {progress !== null && (
-            <progress max={days} value={progress} aria-label={t('ui.exportProgress', { done: progress, total: days })} />
-          )}
-        </div>
-        <p role="status" className={status?.kind === 'error' ? 'error-text' : undefined}>
-          {status?.text}
-        </p>
-      </form>
-    </section>
+    <Section id="export" title={t('ui.exportTitle')} description={t('ui.exportLede')}>
+      <Card>
+        <form className="form-groups" onSubmit={onSubmit}>
+          <div className="field export__days">
+            <label htmlFor="export-days">{t('ui.exportDays')}</label>
+            <select id="export-days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+              {EXPORT_DAYS.map((n) => (
+                <option key={n} value={n}>
+                  {t('ui.dayCount', { count: n })}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="export__groups">
+            <ChipGroup legend={t('ui.exportTithis')}>
+              {EXPORT_TITHIS.map((k) => (
+                <ChipCheckbox key={k} label={t(`tithi.${k}`)} checked={tithis.includes(k)} onChange={(on) => toggle(tithis, setTithis, k, on)} />
+              ))}
+            </ChipGroup>
+            <ChipGroup legend={t('ui.exportPeriods')}>
+              {NOTIFIABLE_PERIODS.map((k) => (
+                <ChipCheckbox key={k} label={t(`period.${k}`)} checked={periods.includes(k)} onChange={(on) => toggle(periods, setPeriods, k, on)} />
+              ))}
+            </ChipGroup>
+          </div>
+          <div className="export__submit">
+            <Button type="submit" variant="primary" className="export__button" disabled={progress !== null}>
+              {t('ui.exportButton')}
+            </Button>
+            {progress !== null && (
+              <progress className="progress" max={days} value={progress} aria-label={t('ui.exportProgress', { done: progress, total: days })} />
+            )}
+            <p role="status" className={status?.kind === 'error' ? 'error-text t-body-sm' : 't-body-sm'}>
+              {status?.text}
+            </p>
+          </div>
+        </form>
+      </Card>
+    </Section>
   );
 }

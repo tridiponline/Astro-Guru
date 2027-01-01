@@ -1,15 +1,16 @@
 'use client';
 
 import { useMemo } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { addDays, computePanchang, localDateOf } from '@astro-guru/astrology-engine';
+import { addDays, computePanchang, localDateOf, type Panchang } from '@astro-guru/astrology-engine';
 import { isSupportedDate } from '@/lib/dates';
 import { useActions, useAppStore } from '@/lib/store';
 import { useDateFormatter, useT } from '@/lib/i18n';
 import { useNow } from '@/lib/useNow';
 import { PanchangView } from './PanchangView';
 import { PlacePicker } from './PlacePicker';
+import { DateNav } from './today/DateNav';
+import { Card, ChoosePlace, ListRow, Notice, PageHeader, PageSkeleton, PlaceEyebrow } from './ui';
 
 export function TodayView() {
   const t = useT();
@@ -18,6 +19,7 @@ export function TodayView() {
   const hydrated = useAppStore((s) => s.hydrated);
   const place = useAppStore((s) => s.preferences.place);
   const riseSet = useAppStore((s) => s.preferences.riseSet);
+  const monthSystem = useAppStore((s) => s.preferences.lunarMonthSystem);
   const actions = useActions();
   const formatDate = useDateFormatter();
   const nowMs = useNow();
@@ -35,65 +37,63 @@ export function TodayView() {
     }
   }, [place, date, riseSet]);
 
-  if (!hydrated) {
-    return <div className="card skeleton" aria-busy="true">{t('common.loading')}</div>;
-  }
+  // Before today's sunrise the night Choghadiya and Hora still running belong to yesterday.
+  const isToday = date !== null && date === today;
+  const beforeSunrise = Boolean(isToday && result?.ok && result.p.sun.sunrise && nowMs !== null && nowMs < Date.parse(result.p.sun.sunrise));
+  const prev = useMemo<Panchang | null>(() => {
+    if (!beforeSunrise || !place || !date) return null;
+    try {
+      return computePanchang({ date: addDays(date, -1), location: place, timeZone: place.timeZone, options: { riseSet } });
+    } catch {
+      return null;
+    }
+  }, [beforeSunrise, place, date, riseSet]);
+
+  if (!hydrated) return <PageSkeleton kind="today" />;
 
   if (!place) {
     return (
-      <section className="card" aria-labelledby="choose-place">
-        <h1 id="choose-place">{t('ui.choosePlaceTitle')}</h1>
-        <p className="lede">{t('ui.choosePlaceLede')}</p>
+      <ChoosePlace>
         <PlacePicker autoFocus onSelect={(pl) => actions.setPreferences({ place: pl })} />
-      </section>
+      </ChoosePlace>
     );
   }
 
   const go = (d: string) => router.replace(`/?date=${d}`, { scroll: false });
 
+  let subline: string | null = null;
+  if (result?.ok) {
+    const p = result.p;
+    const udaya = p.tithi[0]!;
+    const month = p.lunarMonth[monthSystem];
+    subline = [
+      `${t(`paksha.${udaya.paksha}`)} ${t(`tithi.${udaya.key}`)}`,
+      `${month.adhika ? `${t('term.adhika')} ` : ''}${t(`month.${month.key}`)} (${t(`term.${monthSystem}`)})`,
+      `${t('term.vikramSamvat')} ${p.samvat.vikram}`,
+    ].join(' · ');
+  }
+
   return (
-    <div className="stack">
-      <div className="spread">
-        <div>
-          <h1>{date ? formatDate(date) : t('common.loading')}</h1>
-          <p className="lede">
-            {place.name}
-            {place.region ? `, ${place.region}` : ''} ·{' '}
-            <Link href="/settings#place">{t('ui.changePlace')}</Link>
-          </p>
-        </div>
-        {date && (
-          <nav aria-label={t('ui.dateNavigation')} className="row">
-            <button type="button" className="button" onClick={() => go(addDays(date, -1))}>
-              <span aria-hidden="true">‹</span> {t('common.previous')}
-            </button>
-            {today && date !== today && (
-              <button type="button" className="button" onClick={() => go(today)}>
-                {t('common.today')}
-              </button>
-            )}
-            <button type="button" className="button" onClick={() => go(addDays(date, 1))}>
-              {t('common.next')} <span aria-hidden="true">›</span>
-            </button>
-            <label className="visually-hidden" htmlFor="date-input">
-              {t('term.date')}
-            </label>
-            <input id="date-input" type="date" value={date} min="1900-01-01" max="2100-12-31" onChange={(e) => isSupportedDate(e.target.value) && go(e.target.value)} />
-          </nav>
-        )}
-      </div>
+    <>
+      <PageHeader
+        variant="display"
+        eyebrow={<PlaceEyebrow name={place.name} region={place.region} />}
+        title={date ? formatDate(date) : t('common.loading')}
+        lede={subline}
+        actions={date ? <DateNav date={date} today={today} onGo={go} /> : null}
+      />
       {result?.ok === false && (
-        <p className="notice error-text" role="alert">
+        <Notice tone="error">
           {t('common.error')}: {result.message}
-        </p>
+        </Notice>
       )}
-      {result?.ok && <PanchangView p={result.p} nowMs={date === today ? nowMs : null} />}
+      {result?.ok && <PanchangView p={result.p} nowMs={isToday ? nowMs : null} prev={prev} />}
       {result?.ok && (
-        <p>
-          <Link href={`/companion?date=${date}`}>{t('companion.askAboutDay')}</Link>
-        </p>
+        <Card variant="quiet" padding="flush">
+          <ListRow href={`/companion?date=${date}`} icon="companion" title={t('companion.askAboutDay')} />
+        </Card>
       )}
-      <p className="muted">{t('disclaimer.observance')}</p>
-    </div>
+      <p className="muted t-body-sm">{t('disclaimer.observance')}</p>
+    </>
   );
 }
