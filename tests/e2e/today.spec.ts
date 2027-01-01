@@ -24,7 +24,7 @@ test('Today shows the Panchang, the current period and date navigation', async (
   await expect(main.getByText(/Krishna Paksha/).first()).toBeVisible();
   await expect(main.getByText('Dwadashi').first()).toBeVisible();
   // The current period is called out and highlighted.
-  await expect(main.getByText(/^Now:\s*Yamaganda/)).toBeVisible();
+  await expect(main.getByRole('region', { name: 'At a glance' }).getByText('Yamaganda', { exact: true })).toBeVisible();
   await expect(main.getByRole('row', { name: /Yamaganda/ }).getByText('Now', { exact: true })).toBeVisible();
   await expect(main.getByRole('definition').filter({ hasText: /^6:45\s?am$/i })).toBeVisible();
 

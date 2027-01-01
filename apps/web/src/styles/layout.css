@@ -31,7 +31,8 @@
   max-width: var(--ag-container);
   margin: 0 auto;
   padding: 0 var(--ag-gutter);
-  min-height: 56px;
+  /* 56px with the 1px divider (64px at 64rem and above). */
+  min-height: 55px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -179,7 +180,7 @@
     z-index: 20;
   }
   .site-header__inner {
-    min-height: 64px;
+    min-height: 63px;
     justify-content: flex-start;
     gap: 40px;
   }
@@ -233,7 +234,7 @@
     content: '';
     position: absolute;
     inset-inline: 12px;
-    bottom: -10px;
+    bottom: -9.5px;
     height: 2px;
     border-radius: 2px;
     background: var(--ag-color-accent);

@@ -256,7 +256,7 @@ function KundliChart({ profile, birth }: { profile: Profile; birth: BirthDetails
         <h2 id="kundli-name">{profile.name}</h2>
         <p>
           {birth.time && birth.timeAccuracy !== 'unknown'
-            ? t('kundli.bornAt', { date: formatDate(birth.date), time: formatClockTime(birth.time, locale, hour12), place: placeText(birth.place) })
+            ? t('kundli.bornAt', { date: formatDate(birth.date), time: formatClockTime(birth.time, locale, hour12).replace(/ /g, '\u00a0'), place: placeText(birth.place) })
             : t('kundli.bornOn', { date: formatDate(birth.date), place: placeText(birth.place) })}
         </p>
         <p className="muted t-body-sm">{t('kundli.offset', { offset: formatOffset(k.birth.utcOffsetMinutes) })}</p>

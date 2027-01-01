@@ -944,3 +944,8 @@ progress.progress::-webkit-progress-value {
 progress.progress::-moz-progress-bar {
   background: var(--ag-color-accent);
 }
+
+/* A time never breaks across lines (§3.5). */
+.time-nowrap {
+  white-space: nowrap;
+}

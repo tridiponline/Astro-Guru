@@ -2,7 +2,7 @@
 
 import type { LimbSpan, Panchang } from '@astro-guru/astrology-engine';
 import { useT, useTimeFormatter } from '@/lib/i18n';
-import { Card } from '../ui';
+import { Card, Until } from '../ui';
 
 function Limb({
   term,
@@ -27,13 +27,13 @@ function Limb({
             <div key={`${s.key}-${s.start}`} className="limb__first">
               <span className="limb__name t-subsection">{t(`${ns}.${s.key}`)}</span>
               {extra ? <span className="limb__extra"> {extra(s)}</span> : null}
-              <span className="limb__until t-data">{t('common.until', { time: fmt(s.end) })}</span>
+              <Until className="limb__until t-data" iso={s.end} time={fmt(s.end)} />
             </div>
           ) : (
             <div key={`${s.key}-${s.start}`} className="limb__more">
               <span className="limb__more-name">{t(`${ns}.${s.key}`)}</span>
               {extra ? <span className="limb__extra"> {extra(s)}</span> : null}{' '}
-              <span className="limb__until">{t('common.until', { time: fmt(s.end) })}</span>
+              <Until className="limb__until" iso={s.end} time={fmt(s.end)} />
             </div>
           ),
         )}

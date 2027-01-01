@@ -26,6 +26,8 @@ export default defineConfig({
   projects: [
     { name: 'desktop', testIgnore: /expo\//, use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', testIgnore: /expo\//, use: { ...devices['Pixel 7'] }, grep: /@mobile/ },
+    // The narrowest supported phone (WCAG 1.4.10 reflow at 320 CSS px).
+    { name: 'narrow', testIgnore: /expo\//, use: { ...devices['Pixel 7'], viewport: { width: 320, height: 640 } }, grep: /@mobile/ },
     // The Expo app (apps/mobile) exported for web.
     { name: 'expo-web', testMatch: /expo\/.*\.spec\.ts/, use: { ...devices['Pixel 7'], baseURL: `http://localhost:${EXPO_PORT}` } },
   ],

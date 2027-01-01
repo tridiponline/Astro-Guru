@@ -196,6 +196,25 @@ export function Badge({ children }: { children: ReactNode }) {
  * break only after the dash or before a "(next day)" marker. The text is
  * exactly formatRangeOnDay's.
  */
+/** "until {time}" with the time (and its day marker) kept on one line. */
+export function Until({ iso, time, className }: { iso: string; time: string; className?: string }) {
+  const t = useT();
+  const segments = t('common.until').split(/(\{\{time\}\})/);
+  return (
+    <span className={className}>
+      {segments.map((seg, i) =>
+        seg === '{{time}}' ? (
+          <time key={i} dateTime={iso} className="time-nowrap">
+            {time}
+          </time>
+        ) : (
+          seg
+        ),
+      )}
+    </span>
+  );
+}
+
 export function TimeRange({ start, end, referenceDate, timeZone, className }: { start: string; end: string; referenceDate: string; timeZone: string; className?: string }) {
   const t = useT();
   const parts = useRangeParts(timeZone, referenceDate)(start, end);

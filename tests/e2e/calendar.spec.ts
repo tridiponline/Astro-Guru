@@ -11,9 +11,9 @@ test('month grid marks observance days and links to the day @mobile', async ({ p
   const marked = page.locator('a.month__cell').filter({ has: page.locator('.month__marker') });
   await expect(marked.locator('.month__day')).toHaveText(['3', '14', '18', '29']);
   await expect(page.locator('[aria-current="date"]')).toHaveAccessibleName(/^Thursday, 15 January 2026: Krishna Paksha Dwadashi$/);
-  await expect(page.locator('a[href="/?date=2026-01-14"]')).toHaveAccessibleName('Wednesday, 14 January 2026: Krishna Paksha Ekadashi');
+  await expect(page.locator('table.month a[href="/?date=2026-01-14"]')).toHaveAccessibleName('Wednesday, 14 January 2026: Krishna Paksha Ekadashi');
 
-  await page.getByRole('link', { name: /14 January 2026/ }).click();
+  await page.locator('table.month').getByRole('link', { name: /14 January 2026/ }).click();
   await expect(page).toHaveURL(/\?date=2026-01-14$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wednesday, 14 January 2026');
 });

@@ -4,7 +4,7 @@ import type { Panchang } from '@astro-guru/astrology-engine';
 import { glance, type GlanceEvent, type GlanceItem } from '@astro-guru/domain';
 import { formatDuration } from '@astro-guru/i18n';
 import { useLocale, useT, useTimeFormatter } from '@/lib/i18n';
-import { Notice, QualityBadge, TimeRange } from '../ui';
+import { Notice, QualityBadge, TimeRange, Until } from '../ui';
 
 /**
  * "At a glance": what is in force now, what changes next and the day's key
@@ -53,7 +53,7 @@ export function GlanceCard({ p, nowMs, prev }: { p: Panchang; nowMs: number | nu
               x.kind === 'hora' ? (
                 <li key={`${x.kind}-${x.start}`} className="glance__item glance__item--hora">
                   <span className="glance__hora">{itemName(x)}</span>{' '}
-                  <span className="glance__until t-data">{t('common.until', { time: fmt(x.end) })}</span>
+                  <Until className="glance__until t-data" iso={x.end} time={fmt(x.end)} />
                 </li>
               ) : (
                 <li key={`${x.kind}-${x.key}-${x.start}`} className="glance__item">
@@ -61,7 +61,7 @@ export function GlanceCard({ p, nowMs, prev }: { p: Panchang; nowMs: number | nu
                     <span className="glance__name t-subsection">{itemName(x)}</span>
                     {x.quality && <QualityBadge quality={x.quality} />}
                   </div>
-                  <span className="glance__until t-data">{t('common.until', { time: fmt(x.end) })}</span>
+                  <Until className="glance__until t-data" iso={x.end} time={fmt(x.end)} />
                   {x.note && <span className="glance__note t-body-sm">{t(`periodNote.${x.note}`)}</span>}
                 </li>
               ),

@@ -3,6 +3,7 @@
 import type { LimbSpan, Panchang } from '@astro-guru/astrology-engine';
 import { useT, useTimeFormatter } from '@/lib/i18n';
 import { Icon, type IconName } from '../icons';
+import { Until } from '../ui';
 
 export function SpanList({ spans, ns, fmt }: { spans: LimbSpan<string>[]; ns: string; fmt: (iso: string) => string }) {
   const t = useT();
@@ -10,7 +11,7 @@ export function SpanList({ spans, ns, fmt }: { spans: LimbSpan<string>[]; ns: st
     <ul className="span-list">
       {spans.map((s) => (
         <li key={`${s.key}-${s.start}`}>
-          <span className="span-name">{t(`${ns}.${s.key}`)}</span> <span className="span-time">{t('common.until', { time: fmt(s.end) })}</span>
+          <span className="span-name">{t(`${ns}.${s.key}`)}</span> <Until className="span-time" iso={s.end} time={fmt(s.end)} />
         </li>
       ))}
     </ul>

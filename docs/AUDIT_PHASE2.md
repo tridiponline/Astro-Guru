@@ -122,6 +122,19 @@ These are fixed in `packages/domain` and covered by `test/notifications-plan.tes
 | NOTIF-12 | Eve-of-tithi reminder lost at the horizon edge | Fixed in `planRemindersForData`: days cover the horizon plus the largest lead. |
 | PROD-7 (data part) | Muhurat windows could not be saved or reminded | `savedMuhurats` in the app document with an optional reminder; planned with the other reminders. UI open. |
 
+## Task 16 progress (web, branch `ui/web`)
+
+The "Quiet Sky" design (`docs/DESIGN.md`) on web. The native findings (MOBILE-02, MOBILE-03, MOBILE-11) are handled on the mobile branch.
+
+| ID | Finding | Status | Evidence |
+| --- | --- | --- | --- |
+| PROD-11 | Phone web: nav on two rows, Rahu Kaal far down, Kundli tables clipped | Fixed (web) | A bottom tab bar of five below 64rem; an "At a glance" card at the top of Today with what is in effect now, the next change and the key times (Rahu Kaal, Abhijit); Kundli positions and houses become cards. `tests/e2e/navigation.spec.ts` (one row of five at 320–412px in en and hi; no horizontal scroll at 320px on Today, Calendar, Muhurat results, Kundli and Settings), `today.spec.ts` (glance region). The D9 chart labels were not moved; the chart drawing is unchanged. |
+| MOBILE-05 | Kundli positions hid 4 of 7 columns on phones | Fixed | `rtable--cards`: below a 40rem container each graha is a card showing all 7 fields with labels; the table semantics stay (explicit roles). Reflow test for Kundli at 320px; `kundli.spec.ts` row assertions unchanged and passing. |
+| MOBILE-06 | Period and Choghadiya times broke across lines; "now" missed the name | Fixed | `TimeRange` keeps each time and its day marker on one line and breaks only between start and end; below a 34rem container the tables become two-line lists with the badge under it. `tr.is-now` tints every cell, with a 3px bar and a Now badge. `today.spec.ts` ("Yamaganda" row with "Now"), axe on Today at desktop, Pixel 7 and 320px. |
+| MOBILE-08 | Choghadiya grid overflowed at 320px | Fixed | Every grid uses `minmax(min(Xrem, 100%), 1fr)` or container queries. `narrow` Playwright project (320×640) runs every `@mobile` test including axe; `navigation.spec.ts` reflow checks. |
+| MOBILE-09 | Calendar observance labels wider than the cells on phones | Fixed | Below a 34rem container a cell shows the day, the paksha day number and a moon glyph; the marker name and tithi are visually hidden (clip), so the accessible names are unchanged. A list of observance days follows the grid. `calendar.spec.ts` (names unchanged), `navigation.spec.ts` (observance list rows). |
+| MOBILE-10 | Web header nav wrapped to two rows on phones | Fixed | One `nav` element: a 64px header row at 64rem and above; below it a 56px header with a Settings link and a bottom bar of five. `navigation.spec.ts` (phone and desktop rows, header height, `aria-current`, axe). |
+
 ## Remaining backlog (open)
 
 These are grouped by the task that will cover them. Severity is shown in brackets.
@@ -134,7 +147,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-1 to MISS-4 (accuracy and vriddhi)
   - TEST-4, TEST-5 [medium]
   - TEST-6, TEST-13 [low]
-- **Task 16, UI/UX:** MOBILE-05, MOBILE-06, PROD-11 [medium]; MOBILE-08, MOBILE-09, MOBILE-10, MOBILE-11 [low]; LIC-2 [medium]; MISSED-01 [low].
+- **Task 16, UI/UX:** web fixed on `ui/web` (PROD-11, MOBILE-05, 06, 08, 09, 10; see above). Open: MOBILE-11 [low] (native, mobile branch); LIC-2 [medium]; MISSED-01 [low].
 - **Task 17, notifications and Muhurat:**
   - NOTIF-01 to NOTIF-10 [medium]
   - NOTIF-11 to NOTIF-14 [low]

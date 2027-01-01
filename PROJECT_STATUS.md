@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation-v1` @ 712ed3d)._
+_Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation-v1` @ 712ed3d)._
 
 ## Phase 2 (in progress): audit, hardening, cross-platform
 
@@ -32,11 +32,22 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   - Reminder planner (domain): weekday filters, a place per rule, Sankranti
     rules, saved-Muhurat reminders, quiet hours in the device zone, one
     reminder per vriddhi tithi, absolute-time wording and a plan summary.
+  - Task 16 on web (branch `ui/web`): the "Quiet Sky" design in
+    [docs/DESIGN.md](docs/DESIGN.md). Shared tokens (dividers, night panel,
+    type roles, elevation, motion, layout), the task 16 strings (en, hi),
+    `formatRangePartsOnDay`, and the `glance` / `pakshaDayNumber` helpers in
+    the domain package. The web app has one navigation element: a header row
+    at 64rem and above, and a bottom bar of five tabs with a Settings gear in
+    the header below it. Every screen is rebuilt on shared components
+    (`apps/web/src/components/ui.tsx`); tables turn into lists or cards on
+    narrow screens, and nothing scrolls sideways at 320px. Fixes PROD-11 and
+    MOBILE-05, 06, 08, 09 and 10.
 - **In progress:**
   - An independent security review of the account server found 10 issues
     (5 medium, 5 low), including account takeover paths; fixes are next.
   - Calculation fixes CALC-2 to CALC-12 on review branches.
-  - The navigation and UI redesign on web and mobile branches.
+  - Task 16 on mobile (Expo) on its own branch: the same design with five
+    tabs (MOBILE-02, 03 and 11).
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. CI ran on GitHub (run 53049318787): every job passed except the
   visual job, which differs on fonts; bundled fonts and baselines regenerated
@@ -80,14 +91,18 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   caching) or an offline demo provider; replies stream as server-sent events;
   nothing is stored or logged. Screens show "What the companion sees" and the
   model that answered.
-- **Web** (`apps/web`): Today (date/place navigation, full Panchang, "now"
-  highlight, method disclosure), Calendar (month grid, observance markers,
+- **Web** (`apps/web`): Today (an "At a glance" card with what is in effect
+  now, the next change and key times; a night-sky Sun and Moon panel; full
+  Panchang, "now" highlight, method disclosure), Calendar (month grid, observance markers,
   ICS export), Settings (preferences, reminders, export/import/delete),
   About (method, accuracy, privacy, glossary) and a Muhurat planner (filters,
   results by date or score, each window explained part by part) and Kundli
   (birth profiles on the device, North/South Indian D1 and D9 charts,
   positions, houses, Vimshottari dasha) and the Companion (linked from Today
-  and Kundli). `NEXT_PUBLIC_API_URL` points it at the API.
+  and Kundli; an offline notice keeps "Ask" disabled until the connection
+  returns). Navigation: a header row at 64rem and above; below it, a bottom
+  bar with the five sections and a Settings link in the header.
+  `NEXT_PUBLIC_API_URL` points it at the API.
 - **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Muhurat,
   Kundli and Settings tabs (About opens from Settings; the Companion from
   Today and Kundli, using `EXPO_PUBLIC_API_URL`) on the same engine, domain store and strings as web; on-device
@@ -95,11 +110,14 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 124 Playwright tests against production builds of the
+- **E2E** (`tests/e2e`): Playwright tests against production builds of the
   web app and the Expo web export, plus the real API (in memory, offline
   companion): axe WCAG 2.2 AA scans of every route in light/dark and
-  English/Hindi on desktop and Pixel 7 viewports, live companion round trips,
-  and 19 visual-regression baselines (`tests/e2e/__screenshots__/`).
+  English/Hindi on desktop, Pixel 7 and a 320×640 `narrow` project,
+  navigation and reflow checks (`navigation.spec.ts`), live companion round
+  trips, and 19 visual-regression baselines (`tests/e2e/__screenshots__/`).
+  The web baselines predate the task 16 redesign and must be regenerated in
+  the pinned container (`scripts/visual-docker.sh`) and reviewed.
 
 ## Verification commands (last run green)
 
@@ -136,6 +154,8 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
 - Varjyam / Amrit Kalam intentionally not implemented (no verifiable table).
 - Dur Muhurtam table needs review by a practitioner.
 - Hindi strings need review by a native speaker.
+- Hindi strings for task 16 need native-speaker review (the `// Quiet Sky`
+  blocks in `packages/i18n/src/locales/hi.ts`).
 - Only the Lahiri ayanamsa is implemented.
 - Festival rules (Ekadashi etc.) not yet implemented.
 - Kundli shows whole-sign houses, D1 and D9 only; other house systems,
@@ -174,8 +194,6 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
   Playwright 1.63.0 Chromium, `system-ui` = Inter). The CI workflow (QA-03)
   runs them in the pinned Playwright container via `scripts/visual-docker.sh`;
   bundling the web fonts (task 12) would make them portable.
-- At phone width the web navigation (six items) wraps onto two rows; a
-  compact menu may read better.
 - Mobile app identifiers `com.astroguru.app` (iOS bundle ID, Android package)
   and the `astroguru` URL scheme are placeholders: the owner must confirm them
   before any store build. EAS is not configured.
