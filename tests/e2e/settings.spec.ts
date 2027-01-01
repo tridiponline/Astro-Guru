@@ -53,3 +53,17 @@ test('export, import and delete my data', async ({ page, consoleErrors }) => {
   await expect(page.getByRole('status').last()).toHaveText('All data was deleted from this device.');
   expect(await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY)).toBeNull();
 });
+
+test('"Use my location" keeps the nearest city and only a position rounded to about 1 km', async ({ page, context, consoleErrors }) => {
+  void consoleErrors;
+  // A fix about 2 km from the centre of Varanasi, to 11 m.
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 25.331_234, longitude: 83.021_987, accuracy: 20 });
+  await seed(page);
+  await page.goto('/settings');
+  await page.getByRole('button', { name: /Use my location/ }).click();
+  await expect(page.getByText(/nearest city Varanasi/)).toBeVisible();
+  const storedPlace = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null')?.preferences?.place, STORAGE_KEY);
+  await expect.poll(storedPlace).toMatchObject({ name: 'Varanasi', latitude: 25.33, longitude: 83.02, timeZone: 'Asia/Kolkata' });
+  expect(JSON.stringify(await storedPlace())).not.toMatch(/25\.331|83\.021/);
+});

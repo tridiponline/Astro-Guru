@@ -55,7 +55,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Astro Guru uses your location once, when you ask, to find your nearest city for Panchang timings. It stays on your device."
+          "locationWhenInUsePermission": "Astro Guru uses your location once, when you ask, to find your nearest city for Panchang timings. It keeps the position only to about 1 km, on this device, and sends it only with a question you ask the companion."
         }
       ]
     ],

@@ -138,7 +138,8 @@ describe('streamCompanion', () => {
     expect(seen?.url).toBe('https://api.example/v1/companion');
     expect(seen?.init.method).toBe('POST');
     expect(seen?.init.credentials).toBe('include');
-    expect(JSON.parse(String(seen?.init.body))).toEqual(REQUEST);
+    // The place leaves the device rounded to about 1 km (coarsePlace); everything else unchanged.
+    expect(JSON.parse(String(seen?.init.body))).toEqual({ ...REQUEST, place: { ...REQUEST.place, latitude: 25.32, longitude: 83.01 } });
     expect(events).toEqual<CompanionStreamEvent[]>([
       { type: 'text', text: 'Na' },
       { type: 'text', text: 'mas\nte' },

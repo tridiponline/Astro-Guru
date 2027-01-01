@@ -22,6 +22,13 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   - Companion replies are signed, and only catalog place names reach the
     model.
   - A consent notice and privacy texts name Anthropic and its retention.
+  - "Use my location" keeps the position only to 0.01° (about 1 km): it is
+    rounded where it is captured, again when a question leaves the device
+    (for places saved earlier), and where the companion's context is built,
+    so the device preview matches the server. Measured effect on rise and
+    set times: at most 2.3 s up to 41° latitude, 4.6 s at 60°. The iOS
+    permission text no longer says the location never leaves the device
+    (audit SEC-M1, AI-M2).
   - Replies can be reported.
   - ICS escaping is fixed.
   - The two high npm advisories are removed.

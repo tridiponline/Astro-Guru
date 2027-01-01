@@ -7,7 +7,7 @@ import {
   type DaySummary,
   type Panchang,
 } from '@astro-guru/astrology-engine';
-import type { Place } from '@astro-guru/domain';
+import { coarsePlace, type Place } from '@astro-guru/domain';
 import { lookup } from '@astro-guru/i18n';
 import type { ChartContext, CompanionRequest } from './schemas';
 
@@ -224,7 +224,9 @@ export function buildCompanionContext(
   nowMs: number,
   opts: { comingDays?: number; placeLabel?: PlaceLabel } = {},
 ): CompanionContext {
-  const { place, date, settings } = input;
+  const { date, settings } = input;
+  // Positions are used to about 1 km (see coarsePlace), so the device's preview and the server agree even for places saved before rounding.
+  const place = coarsePlace(input.place);
   const location = { latitude: place.latitude, longitude: place.longitude };
   const panchang = computePanchang({ date, location, timeZone: place.timeZone, options: { riseSet: settings.riseSet } });
   const count = opts.comingDays ?? COMING_DAYS;

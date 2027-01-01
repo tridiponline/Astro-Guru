@@ -10,20 +10,16 @@ export type LocateResult =
 
 /**
  * One foreground position fix mapped to the nearest catalog city (for its
- * time zone), keeping the device's exact coordinates. Nothing is sent anywhere.
+ * name and time zone). The device's coordinates are rounded to about 1 km
+ * (`placeNearPosition`); the precise fix is neither stored nor sent.
  */
 export async function locateNearestPlace(catalog: Catalog): Promise<LocateResult> {
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') return { kind: 'denied' };
     const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    const { city, distanceKm } = catalog.nearestCity(pos.coords.latitude, pos.coords.longitude);
-    return {
-      kind: 'ok',
-      place: { ...catalog.cityToPlace(city), latitude: pos.coords.latitude, longitude: pos.coords.longitude },
-      cityName: city.name,
-      distanceKm,
-    };
+    const { place, city, distanceKm } = catalog.placeNearPosition(pos.coords.latitude, pos.coords.longitude);
+    return { kind: 'ok', place, cityName: city.name, distanceKm };
   } catch {
     return { kind: 'unavailable' };
   }

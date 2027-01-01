@@ -12,6 +12,7 @@ import {
   type CompanionEvent,
   type CompanionRequestInput,
 } from '../src';
+import { coarsePlace } from '@astro-guru/domain';
 import { getCity, distanceKm, searchCities, cityToPlace } from '@astro-guru/domain/cities';
 import { anthropicProvider, CompanionStreamError, DEFAULT_COMPANION_MODEL, DEFAULT_MAX_TOKENS } from '../src/anthropic';
 import { catalogPlaceLabel, defuseTags } from '../src';
@@ -67,8 +68,8 @@ describe('grounding', () => {
           const date = new Date(Date.UTC(2020, 0, 1) + day * 86_400_000).toISOString().slice(0, 10);
           const place = { name: 'Test', latitude: lat, longitude: lon, timeZone: zone };
           const { text } = buildCompanionContext({ date, place, settings: SETTINGS, chart: null }, NOW, { comingDays: 0 });
-          // An independent engine call, not the context's own copy.
-          const p = computePanchang({ date, location: { latitude: lat, longitude: lon }, timeZone: zone });
+          // An independent engine call, not the context's own copy, at the position rounded to about 1 km as the context documents.
+          const p = computePanchang({ date, location: coarsePlace({ latitude: lat, longitude: lon }), timeZone: zone });
           const hm = (iso: string) => iso.slice(11, 16);
           for (const t of p.periods) expect(text).toContain(`${hm(t.start)}`);
           for (const t of p.tithi) expect(text).toContain(hm(t.end));
@@ -101,6 +102,15 @@ describe('grounding', () => {
     expect(text).toContain('The birth time is not known: there is no ascendant');
     expect(text).toContain('- Moon (Chandra): exact position unknown without a birth time; that day it moved through Rohini → Mrigashira, in Vrishabha (Taurus)');
     expect(text).not.toContain('Vimshottari');
+  });
+
+  it('works from the position rounded to about 1 km, so the device preview matches the server for places saved unrounded', () => {
+    const exact = { ...VARANASI, latitude: 25.317_649, longitude: 83.004_991 };
+    const a = buildCompanionContext({ date: '2026-06-21', place: exact, settings: SETTINGS, chart: null }, NOW);
+    const b = buildCompanionContext({ date: '2026-06-21', place: coarsePlace(exact), settings: SETTINGS, chart: null }, NOW);
+    expect(a.text).toBe(b.text);
+    expect(a.panchang).toEqual(b.panchang);
+    expect(a.panchang).toEqual(computePanchang({ date: '2026-06-21', location: { latitude: 25.32, longitude: 83 }, timeZone: 'Asia/Kolkata' }));
   });
 
   it('never puts free-text place names in the prompt: only catalog names checked on the server, else rounded coordinates', () => {

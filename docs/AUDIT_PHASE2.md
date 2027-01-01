@@ -240,4 +240,5 @@ These are grouped by the task that will cover them. Severity is shown in bracket
 - **AI:**
   - AI-04 [high]: harness done; the real-model run needs authorization to spend (docs/AI_EVAL.md).
   - AI-11 [low]
-  - AI-M1, AI-M2, SEC-M1 [medium]: exact device coordinates still reach the server, which uses them for the Panchang. The model sees them rounded to 0.1°.
+  - AI-M2, SEC-M1 [medium]: fixed. Device positions are rounded to 0.01° (about 1 km) at capture, in the companion client and in the context builder; the iOS permission text is corrected. Places saved before the fix keep their precise position on the device until the person picks the place again, but leave it only rounded.
+  - AI-M1 [medium]: a shared chart is precise enough to recover the birth instant. Open.
