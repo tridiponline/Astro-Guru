@@ -127,19 +127,17 @@ export default function CalendarScreen() {
                     onPress={() => open(d.date)}
                     style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.cell, edge, (pressed || hovered) && { backgroundColor: c.surfaceSunken }]}
                   >
-                    <View style={styles.dayWrap}>
-                      {isToday ? <View style={[styles.todayDisc, { backgroundColor: c.accent }]} /> : null}
-                      {/* One text run so the visible text reads "15 12", matching the start of the label. */}
-                      <AppText variant="body" weight={600} maxFontSizeMultiplier={1.5} style={styles.cellText}>
-                        <AppText variant="body" weight={600} maxFontSizeMultiplier={1.5} style={[styles.dayText, { color: isToday ? c.onAccent : c.text }]}>
-                          {String(Number(d.date.slice(8)))}
-                        </AppText>
-                        {'\n'}
-                        <AppText variant="caption" tone="muted" lang="en" maxFontSizeMultiplier={1.5} style={styles.pakshaDay}>
-                          {String(pakshaDay(d))}
-                        </AppText>
+                    {/* Today's number sits in a 32px accent circle with the paksha day clear below it.
+                        The visible text reads "15 12", the start of the label (WCAG 2.5.3): the hair
+                        space before the paksha day separates the two numbers without moving them. */}
+                    <View style={[styles.dayCircle, isToday && { backgroundColor: c.accent }]}>
+                      <AppText variant="body" weight={600} maxFontSizeMultiplier={1.5} style={[styles.dayText, { color: isToday ? c.onAccent : c.text }]}>
+                        {String(Number(d.date.slice(8)))}
                       </AppText>
                     </View>
+                    <AppText variant="caption" tone="muted" lang="en" maxFontSizeMultiplier={1.5} style={styles.pakshaDay}>
+                      {`\u200A${pakshaDay(d)}`}
+                    </AppText>
                     {glyph ? <MoonGlyph kind={glyph} size={8} /> : <View style={styles.noGlyph} />}
                   </Pressable>
                 );
@@ -178,11 +176,9 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row' },
   weekday: { flex: 1, textAlign: 'center', paddingVertical: space[2] },
   cell: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: space[1], gap: 2 },
-  dayWrap: { alignSelf: 'stretch', alignItems: 'center' },
-  // Behind the first line (20 high): a 28px accent disc for today.
-  todayDisc: { position: 'absolute', top: -4, left: '50%', marginLeft: -14, width: 28, height: 28, borderRadius: radius.pill },
-  cellText: { textAlign: 'center', lineHeight: 20 },
-  dayText: { fontSize: 16, lineHeight: 20, fontVariant: ['tabular-nums'] },
-  pakshaDay: { fontSize: 12, lineHeight: 16 },
+  // 32px, as on the web: today's accent circle is drawn by this box, so it never reaches the paksha day.
+  dayCircle: { minWidth: 32, minHeight: 32, paddingHorizontal: 2, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  dayText: { fontSize: 16, lineHeight: 20, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  pakshaDay: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
   noGlyph: { height: 8 },
 });

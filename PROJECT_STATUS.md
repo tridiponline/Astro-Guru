@@ -71,6 +71,13 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     stack screens with Back, bundled fonts (Fraunces, Inter, Noto Sans
     Devanagari) loaded before the splash screen hides, and every screen and
     state in the new components; fixes MOBILE-02, MOBILE-03 and MOBILE-11.
+    The independent review's findings are fixed on `ui/mobile-fix` (which
+    also merges the current development branch): wrapping buttons, Day/Night
+    per date, labels under the tab icons on tablets, the quality in period
+    rows' spoken labels, no time broken inside "(next day)" at 320, Hindi
+    chart labels of 14px or more, the calendar's today circle, the offline
+    companion's "Try again" feedback and a 44px Back button (see
+    docs/AUDIT_PHASE2.md).
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. CI ran on GitHub (run 53049318787): every job passed except the
   visual job, which differs on fonts; bundled fonts and baselines regenerated

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, StyleSheet } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import { HeaderBackButton } from 'expo-router/react-navigation';
 import { useFonts } from 'expo-font';
@@ -80,9 +80,13 @@ function ThemedStack() {
           contentStyle: { backgroundColor: c.background },
           headerBackTitle: t('common.back'),
           // The web back button's name would otherwise be the route name plus an English "back".
+          // Its default box is 30×30; navigation targets are at least 44×44 (spec §2.6).
           headerLeft:
             Platform.OS === 'web'
-              ? (props) => (props.canGoBack ? <HeaderBackButton {...props} accessibilityLabel={t('common.back')} onPress={() => router.back()} /> : null)
+              ? (props) =>
+                  props.canGoBack ? (
+                    <HeaderBackButton {...props} accessibilityLabel={t('common.back')} onPress={() => router.back()} style={styles.back} />
+                  ) : null
               : undefined,
         }}
       >
@@ -120,3 +124,8 @@ export default function RootLayout() {
     </AppStoreProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  // Same icon position as the default (11px from the edge), in a 44×44 box.
+  back: { minWidth: 44, minHeight: 44, marginHorizontal: 4, marginVertical: 0, justifyContent: 'center' },
+});

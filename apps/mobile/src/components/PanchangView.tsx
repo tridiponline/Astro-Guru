@@ -1,7 +1,6 @@
-import type { ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
-import type { Panchang } from '@astro-guru/astrology-engine';
+import type { Panchang, Quality } from '@astro-guru/astrology-engine';
 import { useAppStore } from '@/lib/store';
 import { useRangeText, useT } from '@/lib/i18n';
 import { space, useColors } from '@/lib/theme';
@@ -15,33 +14,40 @@ function isNow(start: string, end: string, nowMs: number | null): boolean {
 }
 
 /**
- * A row in a list of timed periods: name and badges on the first line, the
- * time range below. The "now" row has the accent-soft background, a 3px
- * accent bar and a Now badge; it is read as one item.
+ * A row in a list of timed periods: the name (and note) with the quality badge
+ * on the right, then the time range under it with the Now badge (if any) on
+ * the right. The time no longer shares its line with the badge column, so a
+ * range such as "11:40 pm – 12:33 am (next day)" has room at 320 and can
+ * break only after the dash. The "now" row has the accent-soft background and
+ * a 3px accent bar. It is read as one item whose label includes the
+ * traditional quality: on iOS and Android that label replaces the children,
+ * and the badge is the only other place the quality appears.
  */
-export function PeriodRow({ name, note, start, end, p, badge, now }: { name: string; note?: string; start: string; end: string; p: Panchang; badge?: ReactNode; now: boolean }) {
+export function PeriodRow({ name, note, quality, start, end, p, now }: { name: string; note?: string; quality: Quality; start: string; end: string; p: Panchang; now: boolean }) {
   const c = useColors();
   const t = useT();
   const range = useRangeText(p.timeZone, p.date);
   return (
     <View
       accessible
-      accessibilityLabel={[name, note, range(start, end), now ? t('ui.now') : null].filter(Boolean).join(', ')}
+      accessibilityLabel={[name, note, t(`quality.${quality}`), range(start, end), now ? t('ui.now') : null].filter(Boolean).join(', ')}
       style={[styles.row, now && { backgroundColor: c.accentSoft, borderLeftColor: c.accent, borderLeftWidth: 3, paddingLeft: space[5] - 3 }]}
     >
-      <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="body" weight={600} tone={now ? 'onAccentSoft' : 'default'}>
-          {name}
-        </AppText>
-        {note ? (
-          <AppText variant="bodySm" tone={now ? 'onAccentSoft' : 'muted'}>
-            {note}
+      <View style={styles.rowLine}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="body" weight={600} tone={now ? 'onAccentSoft' : 'default'}>
+            {name}
           </AppText>
-        ) : null}
-        <TimeRange start={start} end={end} referenceDate={p.date} timeZone={p.timeZone} tone={now ? 'onAccentSoft' : 'default'} />
+          {note ? (
+            <AppText variant="bodySm" tone={now ? 'onAccentSoft' : 'muted'}>
+              {note}
+            </AppText>
+          ) : null}
+        </View>
+        <QualityBadge quality={quality} />
       </View>
-      <View style={styles.badges}>
-        {badge}
+      <View style={[styles.rowLine, { alignItems: 'center' }]}>
+        <TimeRange start={start} end={end} referenceDate={p.date} timeZone={p.timeZone} tone={now ? 'onAccentSoft' : 'default'} style={{ flex: 1 }} />
         {now ? <NowBadge /> : null}
       </View>
     </View>
@@ -153,7 +159,7 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
                   start={x.start}
                   end={x.end}
                   p={p}
-                  badge={<QualityBadge quality={x.quality} />}
+                  quality={x.quality}
                   now={isNow(x.start, x.end, nowMs)}
                 />
               ))}
@@ -184,7 +190,7 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
                           start={c.start}
                           end={c.end}
                           p={p}
-                          badge={<QualityBadge quality={c.quality} />}
+                          quality={c.quality}
                           now={isNow(c.start, c.end, nowMs)}
                         />
                       ))}
@@ -240,8 +246,8 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: space[3], minHeight: 52, paddingVertical: space[3], paddingHorizontal: space[5] },
-  badges: { gap: space[1], alignItems: 'flex-end' },
+  row: { gap: 2, minHeight: 52, paddingVertical: space[3], paddingHorizontal: space[5] },
+  rowLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
   horaRow: { flexDirection: 'row', gap: space[3], paddingVertical: space[2], paddingHorizontal: space[3], borderRadius: 6 },
   horaNum: { width: 32 },
   horaHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },

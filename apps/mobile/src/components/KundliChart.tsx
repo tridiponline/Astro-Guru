@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { G, Polygon, Rect, Text as SvgText, TSpan } from 'react-native-svg';
 import type { RashiKey } from '@astro-guru/astrology-engine';
@@ -8,6 +9,15 @@ import { AppText } from './ui';
 
 const LINE = 15;
 const LABEL_SIZE = 14;
+/**
+ * Devanagari labels: at least 14 px as drawn (spec §1.7), so the size in chart
+ * units grows as the chart gets narrower (20 units at most, which still fits
+ * two labels a row in the smallest cells), and a line step of 1.45 em, so the
+ * vowel signs below one line (सू, गु) clear those above the next (शु, के).
+ */
+const HI_MIN_PX = 14;
+const HI_LABEL_UNITS = { min: 16, max: 20 };
+const HI_LINE_EM = 1.45;
 const NUMBER_SIZE = 12;
 const STROKE = 1.25;
 /** Vertical nudge that centres a line of text on its y (react-native-svg has no reliable dominant-baseline). */
@@ -38,11 +48,16 @@ export function KundliChart({
   const labelFont = nativeTextStyle('badge', language, 600).fontFamily;
   const numberFont = nativeTextStyle('bodySm', language, 400).fontFamily;
   const cells = chartCells(style, firstRashi, placements);
+  // Drawn width, to keep Hindi labels at 14 px or more (the SVG scales with the screen).
+  const [width, setWidth] = useState(CHART_SIZE);
+  const labelSize = language === 'hi' ? Math.min(HI_LABEL_UNITS.max, Math.max(HI_LABEL_UNITS.min, (HI_MIN_PX * CHART_SIZE) / width)) : LABEL_SIZE;
+  const line = language === 'hi' ? Math.round(labelSize * HI_LINE_EM) : LINE;
+  const titleSize = language === 'hi' ? Math.max(15, labelSize) : 15;
   const caption = t('kundli.chartCaption', { chart: title, style: t(`kundli.chartStyleOption.${style}`) });
 
   return (
     <View style={{ gap: space[2], width: '100%', maxWidth: 448, alignSelf: 'center' }}>
-      <View role="img" aria-label={caption} style={{ width: '100%', aspectRatio: 1 }}>
+      <View role="img" aria-label={caption} style={{ width: '100%', aspectRatio: 1 }} onLayout={(e) => e.nativeEvent.layout.width > 0 && setWidth(e.nativeEvent.layout.width)}>
         <Svg width="100%" height="100%" viewBox={`0 0 ${CHART_SIZE} ${CHART_SIZE}`}>
           <Rect x={0.5} y={0.5} width={CHART_SIZE - 1} height={CHART_SIZE - 1} fill={c.surface} stroke={c.border} strokeWidth={STROKE} />
           {cells.map((cell) => {
@@ -51,7 +66,7 @@ export function KundliChart({
               ...cell.grahas.map((g) => `${t(`grahaShort.${g.graha}`)}${g.retrograde ? `(${t('kundli.retrogradeShort')})` : ''}`),
             ];
             const rows = labelRows(labels, 2);
-            const top = cell.center[1] - ((rows.length - 1) * LINE) / 2 + centred(LABEL_SIZE);
+            const top = cell.center[1] - ((rows.length - 1) * line) / 2 + centred(labelSize);
             const first = cell.isFirstHouse;
             return (
               <G key={cell.rashi}>
@@ -72,9 +87,9 @@ export function KundliChart({
                   {String(cell.number)}
                 </SvgText>
                 {rows.length > 0 && (
-                  <SvgText x={cell.center[0]} y={top} fontSize={LABEL_SIZE} fontFamily={labelFont} fill={first ? c.onAccentSoft : c.text} textAnchor="middle">
+                  <SvgText x={cell.center[0]} y={top} fontSize={labelSize} fontFamily={labelFont} fill={first ? c.onAccentSoft : c.text} textAnchor="middle">
                     {rows.map((row, i) => (
-                      <TSpan key={i} x={cell.center[0]} dy={i === 0 ? 0 : LINE}>
+                      <TSpan key={i} x={cell.center[0]} dy={i === 0 ? 0 : line}>
                         {row.join(' ')}
                       </TSpan>
                     ))}
@@ -84,7 +99,7 @@ export function KundliChart({
             );
           })}
           {style === 'south' && (
-            <SvgText x={CHART_SIZE / 2} y={CHART_SIZE / 2 + centred(15)} fontSize={15} fontFamily={labelFont} fill={c.textMuted} textAnchor="middle">
+            <SvgText x={CHART_SIZE / 2} y={CHART_SIZE / 2 + centred(titleSize)} fontSize={titleSize} fontFamily={labelFont} fill={c.textMuted} textAnchor="middle">
               {title}
             </SvgText>
           )}

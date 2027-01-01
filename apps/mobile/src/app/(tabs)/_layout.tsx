@@ -25,6 +25,10 @@ const TITLE_KEYS: Record<string, string> = { index: 'nav.today', calendar: 'nav.
  */
 const styles = StyleSheet.create({
   tabButton: { paddingVertical: 0, paddingHorizontal: 2, justifyContent: 'center' },
+  // Like the web bar's minmax(max-content, 1fr): each tab is at least as wide as its
+  // pill or label, and the rest is shared. At 320 "Companion" (67px) gets its width
+  // instead of an equal 64px column that cut it to "Compan…".
+  tabItem: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
 });
 
 export default function TabLayout() {
@@ -50,6 +54,10 @@ export default function TabLayout() {
           paddingBottom: 6 + insets.bottom,
         },
         tabBarIconStyle: { width: 56, height: 32 },
+        tabBarItemStyle: styles.tabItem,
+        // Phone layout at every width (spec §1.1): React Navigation would put the labels beside
+        // the icons at 768 and wider and in landscape, where the pill then touches its label.
+        tabBarLabelPosition: 'below-icon',
         // The default button pads 5px on every side, which left the label 9px of the 55px row and
         // clipped its descenders (MOBILE-11). Icon 32 + 2 + label line (16, Hindi 20) fit centred.
         tabBarButton: ({ style, ...props }) => <PlatformPressable {...props} style={[style, styles.tabButton]} />,
@@ -58,8 +66,10 @@ export default function TabLayout() {
             variant="caption"
             weight={focused ? 600 : 500}
             numberOfLines={1}
+            // Only under large text on the narrowest phones, where even content-wide tabs
+            // cannot fit all five labels (iOS honours the minimum; Android shrinks as needed).
             adjustsFontSizeToFit
-            minimumFontScale={0.85}
+            minimumFontScale={0.75}
             maxFontSizeMultiplier={1.3}
             style={{ color: focused ? c.text : c.textMuted, marginTop: 2 }}
           >

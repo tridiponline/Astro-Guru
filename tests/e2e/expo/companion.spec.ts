@@ -1,4 +1,4 @@
-import { done, mockCompanion, SIGNATURE, sse } from '../companion-mock';
+import { API, done, mockCompanion, SIGNATURE, sse } from '../companion-mock';
 import { ASHA, expect, expectNoAxeViolations, seed, test } from '../fixtures';
 
 /** The mobile companion screen through react-native-web, against the mocked API. */
@@ -101,4 +101,37 @@ test('Companion: asking about another chart from Kundli selects that chart (MOBI
   await expect(page.getByRole('heading', { name: 'Try asking' })).toBeVisible();
   expect(sent).toHaveLength(1);
   await expectNoAxeViolations(page);
+});
+
+// No consoleErrors check: the dropped requests are logged by the browser on purpose.
+test('Companion: offline notice; "Try again" says whether the connection is back', async ({ page }) => {
+  await mockCompanion(page, [{ body: sse(['text', { text: 'Ekadashi falls on 29 January.' }], done()) }]);
+  await seed(page);
+  await page.goto('/companion');
+  const suggestion = page.getByRole('button', { name: 'When is the next Ekadashi?' });
+  await expect(suggestion).toBeVisible();
+  // Suggestions are a list of questions: wrapped lines start at the left, not centred.
+  expect(await suggestion.locator('[dir="auto"]').last().evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(start|left)$/);
+
+  // The connection drops (the newest route wins over the mock).
+  const drop = (route: Parameters<Parameters<typeof page.route>[1]>[0]) => route.abort('internetdisconnected');
+  await page.route(API, drop);
+  await suggestion.click();
+  await expect(page.getByText('You are offline. The companion needs an internet connection. Everything else in Astro Guru works without it.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask', exact: true })).toBeDisabled();
+
+  // Still offline: the check is announced, and so is its result; the notice stays.
+  const note = page.locator('[aria-live="polite"]', { hasText: /^You are offline\. The companion needs an internet connection\.$/ });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(note).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  await expectNoAxeViolations(page);
+
+  // Back online: the next check clears the notice and questions can be asked again.
+  await page.unroute(API, drop);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText(/^You are offline/)).toHaveCount(0);
+  await page.getByLabel('Your question').fill('When is the next Ekadashi?');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByText('Ekadashi falls on 29 January.')).toBeVisible();
 });

@@ -358,19 +358,27 @@ function WindowCard({ w, timeZone }: { w: MuhuratWindow; timeZone: string }) {
   const range = fmtRange(w.start, w.end, w.date);
   // Keep each time whole; a line may break only around the dash.
   const timeText = range.split(' – ').map(nb).join(' – ');
+  // The score sits on the date line, so the time below has the card's full width (at 320 a
+  // badge column beside it left too little room for "6:44 am (next day)"). The badge stays
+  // outside the heading, which is one accessible element on iOS and Android.
+  const [badgeWidth, setBadgeWidth] = useState(0);
 
   return (
     <View role="listitem">
       <Card>
-        <View style={styles.windowHead}>
+        <View>
           {/* One heading named "date · time", drawn as a date overline and a large time. */}
-          <View accessible {...headingProps(3)} accessibilityLabel={`${date} · ${range}`} style={{ flex: 1, gap: 2 }}>
-            <AppText variant="eyebrow" tone="muted">
-              {date}
-            </AppText>
+          <View accessible {...headingProps(3)} accessibilityLabel={`${date} · ${range}`} style={{ gap: 2 }}>
+            <View style={[styles.windowDate, { paddingRight: badgeWidth + space[3] }]}>
+              <AppText variant="eyebrow" tone="muted">
+                {date}
+              </AppText>
+            </View>
             <AppText variant="dataLg">{timeText}</AppText>
           </View>
-          <ScoreBadge score={w.bestScore} />
+          <View style={styles.windowScore} onLayout={(e) => setBadgeWidth(Math.ceil(e.nativeEvent.layout.width))}>
+            <ScoreBadge score={w.bestScore} />
+          </View>
         </View>
         <AppText variant="bodySm" tone="muted">
           {formatDuration(w.durationMinutes, locale)} · {t('term.tithi')}: {tithis} · {t('term.nakshatra')}: {nakshatras}
@@ -406,6 +414,7 @@ const styles = StyleSheet.create({
   more: { borderTopWidth: 1, borderBottomWidth: 1, marginHorizontal: -space[5] },
   progress: { height: 6, borderRadius: radius.pill, overflow: 'hidden' },
   progressValue: { height: 6, borderRadius: radius.pill },
-  windowHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
+  windowDate: { minHeight: 24, justifyContent: 'center' },
+  windowScore: { position: 'absolute', top: 0, right: 0 },
   part: { paddingLeft: space[3], borderLeftWidth: 2 },
 });

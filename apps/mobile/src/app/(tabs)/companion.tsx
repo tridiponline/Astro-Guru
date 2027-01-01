@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { computeKundli, localDateOf, parseCivilDate } from '@astro-guru/astrology-engine';
 import { kundliInputFor, type Place, type Profile } from '@astro-guru/domain';
@@ -272,8 +272,24 @@ function Conversation({
       </Card>
 
       {offline.value ? (
-        <Notice tone="attention" action={<Button label={t('common.retry')} onPress={offline.recheck} style={{ alignSelf: 'flex-start' }} />}>
-          {`${t('companion.offline')} ${t('companion.unavailableLede')}`}
+        <Notice
+          tone="attention"
+          action={<Button label={t('common.retry')} onPress={offline.recheck} busy={offline.checking} style={{ alignSelf: 'flex-start' }} />}
+        >
+          <AppText variant="body" tone="onAccentSoft">
+            {`${t('companion.offline')} ${t('companion.unavailableLede')}`}
+          </AppText>
+          {/* Always mounted so each check is announced. Seen while checking; afterwards the
+              repeated offline message is for screen readers only (the text above says it). */}
+          <AppText
+            variant="bodySm"
+            tone="onAccentSoft"
+            aria-live="polite"
+            accessibilityLiveRegion="polite"
+            style={offline.checking ? undefined : visuallyHidden}
+          >
+            {offline.note}
+          </AppText>
         </Notice>
       ) : null}
 
@@ -289,6 +305,7 @@ function Conversation({
                 label={t(`companion.suggestion.${s}`)}
                 onPress={() => void ask(t(`companion.suggestion.${s}`))}
                 disabled={offline.value}
+                align="start"
                 style={styles.suggestion}
               />
             ))}
@@ -395,10 +412,17 @@ function Conversation({
 /**
  * Offline state for the companion (the only feature that needs the network).
  * Native: set after a request fails with a network error, cleared when a
- * status check succeeds. Web: also follows the browser's online/offline events.
+ * status check reaches the server ("Try again", or the app coming back to the
+ * foreground). Web: also follows the browser's online/offline events.
+ * `note` is what the notice's live region says: "Checking…" while a check
+ * runs, then the offline message again when the server is still unreachable,
+ * so pressing "Try again" is never silent.
  */
 function useOffline() {
+  const t = useT();
   const [value, setValue] = useState(() => Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false);
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState('');
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const on = () => setValue(false);
@@ -411,11 +435,27 @@ function useOffline() {
     };
   }, []);
   const recheck = useCallback(() => {
+    setChecking(true);
+    setNote(t('companion.checking'));
+    // Any answer from the server means the device is online again; only a failed request is offline.
     fetch(`${API_URL}/v1/companion`, { credentials: CREDENTIALS })
-      .then((r) => r.ok && setValue(false))
-      .catch(() => {});
+      .then(() => {
+        setValue(false);
+        setNote('');
+      })
+      .catch(() => setNote(t('companion.offline')))
+      .finally(() => setChecking(false));
+  }, [t]);
+  useEffect(() => {
+    if (Platform.OS === 'web' || !value) return;
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && recheck());
+    return () => sub.remove();
+  }, [value, recheck]);
+  const set = useCallback((v: boolean) => {
+    setValue(v);
+    setNote('');
   }, []);
-  return { value, set: setValue, recheck };
+  return { value, set, recheck, checking, note };
 }
 
 /** Mounted only while the disclosure is open, so the 15-day summary is computed on demand. */

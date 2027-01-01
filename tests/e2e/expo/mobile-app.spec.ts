@@ -168,14 +168,26 @@ test('Tab bar: five tabs, Settings in every header, Back returns to the tab it c
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await expect(page.getByRole('tab', { name: /Kundli/ })).toHaveCount(0);
   await expectNoAxeViolations(page);
+  // Navigation targets are at least 44×44 (the web header's Back button defaults to 30×30).
+  for (const target of [page.getByRole('link', { name: 'Back', exact: true })]) {
+    const box = (await target.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
   await page.getByRole('link', { name: 'Back', exact: true }).click();
   await expect(page).toHaveURL(/\/kundli$/);
   await expect(page.getByRole('tab', { name: /Kundli/ })).toHaveAttribute('aria-selected', 'true');
 });
 
-for (const language of ['en', 'hi'] as const) {
-  test(`Tab labels are not clipped (MOBILE-11, ${language})`, async ({ page, consoleErrors }) => {
+for (const [language, width] of [
+  ['en', 412],
+  ['hi', 412],
+  // The narrowest phones: "Companion" (67px) is wider than an equal fifth of 320.
+  ['en', 320],
+  ['hi', 320],
+] as const) {
+  test(`Tab labels are not clipped (MOBILE-11, ${language}, ${width}px)`, async ({ page, consoleErrors }) => {
     void consoleErrors;
+    await page.setViewportSize({ width, height: 800 });
     await seed(page, { language });
     await page.goto('/');
     const tabs = page.getByRole('tablist').last().getByRole('tab');
@@ -191,7 +203,7 @@ for (const language of ['en', 'hi'] as const) {
           line: parseFloat(s.lineHeight),
           family: s.fontFamily,
           height: box.height,
-          inside: box.top >= bar.top && box.bottom <= bar.bottom + 0.5,
+          inside: box.top >= bar.top && box.bottom <= bar.bottom + 0.5 && box.left >= bar.left - 0.5 && box.right <= bar.right + 0.5,
           truncated: el.scrollWidth > el.clientWidth + 1,
         };
       });
@@ -249,4 +261,177 @@ test('Today on a polar transition day explains what is missing', async ({ page, 
   await expect(page.getByRole('heading', { name: 'Day', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Night', exact: true })).toHaveCount(0);
   await expectNoAxeViolations(page);
+});
+
+/** Visible elements that run past either edge of the screen, and text cut off with an ellipsis. */
+async function offScreen(page: Page) {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const out: string[] = [];
+    for (const el of Array.from(document.querySelectorAll('body *'))) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      const s = getComputedStyle(el);
+      if (s.visibility === 'hidden' || s.opacity === '0') continue;
+      const text = (el.textContent ?? '').trim().slice(0, 40);
+      if (r.right > width + 0.5 || r.left < -0.5) out.push(`${el.tagName} "${text}" [${Math.round(r.left)}, ${Math.round(r.right)}]`);
+      if (s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) out.push(`cut off: "${text}"`);
+    }
+    return out;
+  });
+}
+
+/** The lines a text element is drawn on (no-break spaces as spaces). */
+async function textLines(el: ReturnType<Page['locator']>) {
+  return el.evaluate((node) => {
+    const rows: { top: number; text: string }[] = [];
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const text = t.textContent ?? '';
+      for (let i = 0; i < text.length; i++) {
+        const range = document.createRange();
+        range.setStart(t, i);
+        range.setEnd(t, i + 1);
+        const rect = range.getClientRects()[0];
+        if (!rect) continue;
+        const row = rows.find((r) => Math.abs(r.top - rect.top) < 4) ?? rows[rows.push({ top: rect.top, text: '' }) - 1]!;
+        row.text += text[i];
+      }
+    }
+    return rows.sort((a, b) => a.top - b.top).map((r) => r.text.replace(/\u00A0/g, ' ').trim());
+  });
+}
+
+for (const width of [320, 360]) {
+  test(`Nothing runs past the screen edge at ${width}px (Today, Calendar, Muhurat results, Kundli, Settings)`, async ({ page, consoleErrors }) => {
+    void consoleErrors;
+    await page.setViewportSize({ width, height: 800 });
+    await seed(page, {}, [ASHA]);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Thursday, 15 January 2026' })).toBeVisible();
+    expect(await offScreen(page)).toEqual([]);
+    await openTab(page, /Calendar/);
+    await expect(page.getByRole('heading', { level: 1, name: 'January 2026' })).toBeVisible();
+    expect(await offScreen(page)).toEqual([]);
+    await openTab(page, /Muhurat/);
+    await page.getByRole('button', { name: 'Find times' }).click();
+    await expect(page.getByRole('heading', { name: /^Thu, 15 Jan, 2026 · / }).first()).toBeVisible();
+    expect(await offScreen(page)).toEqual([]);
+    await openTab(page, /Kundli/);
+    await expect(page.getByRole('img', { name: /^Rashi chart \(D1\)/ })).toBeVisible();
+    expect(await offScreen(page)).toEqual([]);
+    // "Delete all my data from this device" used to run past the card and the screen at 320-375.
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    const del = page.getByRole('button', { name: 'Delete all my data from this device' });
+    await del.scrollIntoViewIfNeeded();
+    expect(await offScreen(page)).toEqual([]);
+    expect(await textLines(del.locator('[dir="auto"]').last())).toHaveLength(2);
+  });
+}
+
+test('Time ranges break only after the dash at 320px (Nishita, Muhurat windows)', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await page.setViewportSize({ width: 320, height: 800 });
+  await seed(page);
+  await page.goto('/');
+  const nishita = page.getByLabel(/^Nishita Muhurta, Neutral, 11:40\spm – 12:33\sam\s\(next\sday\)$/);
+  await nishita.scrollIntoViewIfNeeded();
+  const lines = await textLines(nishita.getByText(/^11:40/));
+  expect(lines.join(' ')).toBe('11:40 pm – 12:33 am (next day)');
+  for (const line of lines.slice(0, -1)) expect(line).toMatch(/–$/);
+
+  await openTab(page, /Muhurat/);
+  await page.getByRole('button', { name: 'Find times' }).click();
+  const heading = page.getByRole('heading', { name: /\(next day\)$/ }).first();
+  await heading.scrollIntoViewIfNeeded();
+  const time = await textLines(heading.locator('[dir="auto"]').last());
+  expect(time.join(' ')).toMatch(/^\d{1,2}:\d\d [ap]m – \d{1,2}:\d\d [ap]m \(next day\)$/);
+  for (const line of time.slice(0, -1)) expect(line).toMatch(/–$/);
+});
+
+test('Period rows are read with their traditional quality', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page);
+  await page.goto('/');
+  // On iOS and Android the row's label replaces its children, so it must carry the badge's words too.
+  await expect(page.getByLabel(/^Yamaganda, Usually avoided, 6:45\sam – 8:05\sam, Now$/)).toBeVisible();
+  await expect(page.getByLabel(/^Abhijit Muhurta, Favourable, 11:45\sam – 12:28\spm$/)).toBeVisible();
+  await expect(page.getByLabel(/^Shubh, Favourable, 6:45\sam – 8:05\sam, Now$/)).toBeVisible();
+});
+
+test('Day or Night follows the date: the part holding now on today, Day on other dates', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  // 20:30 IST on 15 January, after sunset in Varanasi.
+  await page.clock.setFixedTime(new Date('2026-01-15T15:00:00Z'));
+  await seed(page);
+  await page.goto('/');
+  const part = (name: 'Day' | 'Night') => page.getByRole('tablist', { name: 'Choghadiya' }).getByRole('tab', { name });
+  await expect(part('Night')).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: /Next/ }).click();
+  await expect(page).toHaveURL(/\?date=2026-01-16/);
+  await expect(part('Day')).toHaveAttribute('aria-selected', 'true');
+  await expect(part('Night')).toHaveAttribute('aria-selected', 'false');
+  await page.getByRole('button', { name: /Previous/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Thursday, 15 January 2026' })).toBeVisible();
+  await expect(part('Night')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('Tablets keep the phone tab bar: labels under the icons (768px)', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await seed(page);
+  await page.goto('/calendar');
+  const tabs = page.getByRole('tablist').last().getByRole('tab');
+  await expect(tabs).toHaveCount(5);
+  for (const tab of await tabs.all()) {
+    const gap = await tab.evaluate((el) => {
+      const pill = Array.from(el.querySelectorAll('div')).find((d) => {
+        const r = d.getBoundingClientRect();
+        return Math.round(r.width) === 56 && Math.round(r.height) === 32;
+      })!;
+      const label = Array.from(el.querySelectorAll('[dir="auto"]')).at(-1)!;
+      return label.getBoundingClientRect().top - pill.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test('Calendar: today’s circle clears the paksha day below it (320px)', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await page.setViewportSize({ width: 320, height: 800 });
+  await seed(page);
+  await page.goto('/calendar');
+  const today = page.locator('[aria-current="date"]');
+  await expect(today).toHaveAccessibleName('15 12: Today, Thursday, 15 January 2026, Krishna Paksha Dwadashi');
+  const m = await today.evaluate((el) => {
+    const [day, paksha] = Array.from(el.querySelectorAll('[dir="auto"]'));
+    const circle = day!.parentElement!.getBoundingClientRect();
+    const digits = document.createRange();
+    digits.selectNodeContents(paksha!);
+    return { day: day!.textContent, paksha: paksha!.textContent?.trim(), width: circle.width, height: circle.height, gap: digits.getBoundingClientRect().top - circle.bottom };
+  });
+  expect(m).toMatchObject({ day: '15', paksha: '12' });
+  expect(Math.round(m.width)).toBe(32);
+  expect(Math.round(m.height)).toBe(32);
+  expect(m.gap).toBeGreaterThanOrEqual(0);
+});
+
+test('Kundli chart labels in Hindi: 14px or more and lines that do not touch (320px)', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await page.setViewportSize({ width: 320, height: 800 });
+  await seed(page, { language: 'hi' }, [ASHA]);
+  await page.goto('/kundli');
+  const chart = page.getByRole('img').first();
+  await expect(chart).toBeVisible();
+  const m = await chart.evaluate((el) => {
+    const svg = el.querySelector('svg')!;
+    const scale = svg.getBoundingClientRect().width / 400;
+    // Labels are the texts with a line per row of grahas (tspans); house numbers are plain texts.
+    const labels = Array.from(svg.querySelectorAll('text')).filter((t) => t.querySelector('tspan'));
+    const size = Math.min(...labels.map((t) => parseFloat(getComputedStyle(t).fontSize)));
+    const steps = labels.flatMap((t) => Array.from(t.querySelectorAll('tspan')).slice(1).map((s) => Number(s.getAttribute('dy'))));
+    return { px: size * scale, size, minStep: Math.min(...steps) };
+  });
+  expect(m.px).toBeGreaterThanOrEqual(13.9);
+  expect(m.minStep / m.size).toBeGreaterThanOrEqual(1.4);
 });

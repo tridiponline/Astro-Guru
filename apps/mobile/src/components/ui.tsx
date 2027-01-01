@@ -189,9 +189,18 @@ export function Button({
   icon,
   busy,
   disabled,
+  align = 'center',
   style,
   ...rest
-}: Omit<PressableProps, 'children' | 'style'> & { label: string; variant?: ButtonVariant; icon?: IconName; busy?: boolean; style?: StyleProp<ViewStyle> }) {
+}: Omit<PressableProps, 'children' | 'style'> & {
+  label: string;
+  variant?: ButtonVariant;
+  icon?: IconName;
+  busy?: boolean;
+  /** `start` for list-like buttons (companion suggestions) whose wrapped lines should not be centred. */
+  align?: 'center' | 'start';
+  style?: StyleProp<ViewStyle>;
+}) {
   const c = useColors();
   const off = !!disabled || !!busy;
   const fg = off ? c.textMuted : variant === 'primary' ? c.onAccent : variant === 'danger' ? c.inauspicious : variant === 'tertiary' ? c.link : c.text;
@@ -203,6 +212,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.button,
+        align === 'start' && { justifyContent: 'flex-start' },
         variant === 'tertiary' && styles.tertiary,
         off
           ? // Disabled controls are never faded: the surface, border and muted text say it.
@@ -224,7 +234,7 @@ export function Button({
           <AppText
             variant="body"
             weight={variant === 'primary' ? 600 : 500}
-            style={[{ color: fg, textAlign: 'center', flexShrink: 1 }, variant === 'tertiary' && (pressed || hovered) && { textDecorationLine: 'underline' }]}
+            style={[{ color: fg, textAlign: align === 'start' ? 'auto' : 'center', flexShrink: 1 }, variant === 'tertiary' && (pressed || hovered) && { textDecorationLine: 'underline' }]}
           >
             {label}
           </AppText>
@@ -748,6 +758,9 @@ export const styles = StyleSheet.create({
   padded: { padding: space[5], gap: space[3] },
   flush: { overflow: 'hidden' },
   button: {
+    // Never wider than its row, so a long label (Hindi, or "Delete all my data from this device"
+    // at 320-375) wraps inside the card instead of running past the screen edge.
+    maxWidth: '100%',
     minHeight: minTouchTarget,
     paddingHorizontal: space[4],
     paddingVertical: space[2],
