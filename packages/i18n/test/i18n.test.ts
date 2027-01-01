@@ -14,7 +14,7 @@ import {
   VARA_KEYS,
   YOGA_KEYS,
 } from '@astro-guru/astrology-engine';
-import { createI18n, en, formatClockTime, formatDuration, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
+import { createI18n, en, formatCivilDate, formatClockTime, formatDuration, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
 
 function leaves(obj: unknown, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
@@ -89,7 +89,7 @@ describe('lookup and formatting', () => {
 
   it('i18next instance renders interpolations', () => {
     const t = createI18n('hi').t;
-    expect(t('notify.tithi.today', { tithi: 'एकादशी', paksha: 'कृष्ण पक्ष' })).toBe('आज एकादशी है (कृष्ण पक्ष)');
+    expect(t('notify.dailyShort', { tithi: 'एकादशी', nakshatra: 'रोहिणी' })).toBe('आज का पंचांग: एकादशी, रोहिणी');
     expect(interpolate('{{a}}-{{b}}', { a: 1 })).toBe('1-{{b}}');
   });
 
@@ -100,17 +100,70 @@ describe('lookup and formatting', () => {
     expect(civilDateInZone(iso, 'America/New_York')).toBe('2026-01-14');
   });
 
-  it('renders planned notifications with localized names and times', () => {
+  it('renders planned notifications with localized names and absolute times', () => {
+    const opts = { locale: 'en' as const, timeZone: 'Asia/Kolkata', hour12: false };
     const text = formatNotification(
       { messageKey: 'notify.period.soon', params: { period: 'rahu-kaal', minutes: 10, start: '2026-01-15T13:49:29+05:30', end: '2026-01-15T15:08:24+05:30' } },
-      { locale: 'en', timeZone: 'Asia/Kolkata', hour12: false },
+      opts,
     );
-    expect(text).toBe('Rahu Kaal starts in 10 min (13:49–15:08)');
+    // No "in 10 min": a reminder the OS delivers late must still be true.
+    expect(text).toBe('Rahu Kaal begins at 13:49 and lasts until 15:08');
     const hiText = formatNotification(
-      { messageKey: 'notify.tithi.tomorrow', params: { tithi: 'ekadashi', paksha: 'krishna' } },
-      { locale: 'hi', timeZone: 'Asia/Kolkata', hour12: false },
+      {
+        messageKey: 'notify.tithi.tomorrow',
+        params: { tithi: 'ekadashi', paksha: 'krishna', date: '2026-01-14', start: '2026-01-13T15:18:00+05:30', end: '2026-01-14T17:53:00+05:30' },
+      },
+      { ...opts, locale: 'hi' },
     );
-    expect(hiText).toBe('कल एकादशी है (कृष्ण पक्ष)');
+    expect(hiText).toBe(`कल, ${formatCivilDate('2026-01-14', 'hi', 'medium')}, एकादशी है (कृष्ण पक्ष)। तिथि: 15:18 (पिछले दिन) – 17:53`);
+  });
+
+  it('shows times in the event’s zone and names the place when asked', () => {
+    const text = formatNotification(
+      {
+        messageKey: 'notify.period.now',
+        params: { period: 'rahu-kaal', minutes: 0, start: '2026-01-15T13:49:29+05:30', end: '2026-01-15T15:08:24+05:30', place: 'Bengaluru' },
+        timeZone: 'Asia/Kolkata',
+      },
+      { locale: 'en', timeZone: 'America/New_York', hour12: false },
+    );
+    expect(text).toBe('Rahu Kaal is in effect from 13:49 until 15:08 (Bengaluru time)');
+  });
+
+  it('renders the daily digest, Sankranti, saved Muhurat and refresh notices', () => {
+    const opts = { locale: 'en' as const, timeZone: 'Asia/Kolkata', hour12: false };
+    expect(
+      formatNotification(
+        {
+          messageKey: 'notify.daily',
+          params: {
+            date: '2026-01-15',
+            tithi: 'dwadashi',
+            nakshatra: 'jyeshtha',
+            sunrise: '2026-01-15T07:14:58+05:30',
+            sunset: '2026-01-15T17:47:00+05:30',
+            rahuStart: '2026-01-15T13:49:29+05:30',
+            rahuEnd: '2026-01-15T15:08:24+05:30',
+          },
+        },
+        opts,
+      ),
+    ).toBe('Today’s Panchang: Dwadashi, Jyeshtha. Sunrise 07:14, sunset 17:47, Rahu Kaal 13:49–15:08');
+    expect(
+      formatNotification({ messageKey: 'notify.sankranti.today', params: { sign: 'makara', date: '2026-01-14', time: '2026-01-14T15:07:10+05:30' } }, opts),
+    ).toBe('Sankranti today: the Sun enters sidereal Makara (Capricorn) at 15:07');
+    expect(
+      formatNotification(
+        {
+          messageKey: 'notify.muhurat',
+          params: { title: 'Griha pravesh', date: '2026-02-05', start: '2026-02-05T23:30:00+05:30', end: '2026-02-06T00:40:00+05:30' },
+        },
+        opts,
+      ),
+    ).toBe(`Your saved Muhurat “Griha pravesh”: ${formatCivilDate('2026-02-05', 'en', 'medium')}, 23:30 – 00:40 (next day)`);
+    expect(formatNotification({ messageKey: 'notify.refresh', params: { until: '2026-01-19T09:00:00+05:30' } }, opts)).toBe(
+      `Reminders are planned until ${formatCivilDate('2026-01-19', 'en', 'medium')}, 09:00. Open Astro Guru to plan the next ones.`,
+    );
   });
 
   it('marks times and ranges that cross midnight once', () => {

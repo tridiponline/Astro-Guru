@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IANAZone, DateTime } from 'luxon';
-import { TITHI_KEYS, type PeriodKey } from '@astro-guru/astrology-engine';
+import { NAKSHATRA_KEYS, PREFERRABLE_PERIODS, RASHI_KEYS, TITHI_KEYS, VARA_KEYS, type PeriodKey } from '@astro-guru/astrology-engine';
 
 /**
  * Data contracts shared by web, mobile and API. Everything persisted or sent
@@ -96,10 +96,40 @@ export const NOTIFIABLE_PERIODS = [
   'abhijit-muhurta',
   'brahma-muhurta',
   'vijaya-muhurta',
+  'nishita-muhurta',
   'dur-muhurtam',
 ] as const satisfies readonly PeriodKey[];
 
-const RuleBase = { id: z.string().min(1).max(64), enabled: z.boolean() };
+/** 0 = Sunday … 6 = Saturday. */
+export const WEEKDAY_NUMBERS = [0, 1, 2, 3, 4, 5, 6] as const;
+export const WEEKDAYS_MON_FRI: readonly number[] = [1, 2, 3, 4, 5];
+
+const WeekdaysSchema = z
+  .array(z.number().int().min(0).max(6))
+  .min(1)
+  .max(7)
+  .refine((d) => new Set(d).size === d.length, 'Weekdays must not repeat');
+
+/**
+ * Fields every reminder rule has. The optional ones were added after
+ * version 1 shipped; a stored rule without them behaves as before.
+ */
+const RuleBase = {
+  id: z.string().min(1).max(64),
+  enabled: z.boolean(),
+  /**
+   * Days of the week on which the reminder may fire (0 = Sunday … 6 =
+   * Saturday), judged by the civil date in the rule's place. Absent: every day.
+   */
+  weekdays: WeekdaysSchema.optional(),
+  /**
+   * A fixed place for this rule, e.g. the home city while travelling. Absent:
+   * the default place in preferences, which follows the place being viewed.
+   */
+  place: PlaceSchema.optional(),
+  /** Fire even inside quiet hours (e.g. Brahma Muhurta for early risers). */
+  ignoreQuietHours: z.boolean().optional(),
+};
 
 export const NotificationRuleSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -127,8 +157,57 @@ export const NotificationRuleSchema = z.discriminatedUnion('kind', [
     kind: z.literal('daily-summary'),
     at: TimeOfDaySchema,
   }),
+  /**
+   * Sankranti: the Sun's sidereal ingress into a sign (astronomical, from the
+   * engine's sign spans). `signs` limits it to some signs (e.g. ['makara']);
+   * absent means all twelve. The reminder fires at `at` on the civil date of
+   * the ingress, or the day before.
+   */
+  z.object({
+    ...RuleBase,
+    kind: z.literal('sankranti'),
+    signs: z
+      .array(z.enum(RASHI_KEYS))
+      .min(1)
+      .max(12)
+      .refine((d) => new Set(d).size === d.length, 'Signs must not repeat')
+      .optional(),
+    daysBefore: z.union([z.literal(0), z.literal(1)]),
+    at: TimeOfDaySchema,
+  }),
 ]);
 export type NotificationRule = z.infer<typeof NotificationRuleSchema>;
+
+/**
+ * A Muhurat window the person saved from the planner. The window is copied
+ * from the engine result, so it stays readable after the planner criteria or
+ * the engine change; `facts` keeps what made it qualify.
+ */
+export const SavedMuhuratSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    /** The person's label for the occasion, e.g. "Griha pravesh". */
+    title: z.string().trim().min(1).max(80),
+    start: z.iso.datetime({ offset: true }),
+    end: z.iso.datetime({ offset: true }),
+    /** Hindu (sunrise-based) day the window belongs to. */
+    date: CivilDateSchema,
+    place: PlaceSchema,
+    facts: z.object({
+      vara: z.enum(VARA_KEYS),
+      tithis: z.array(z.enum(TITHI_KEYS)).max(4),
+      nakshatras: z.array(z.enum(NAKSHATRA_KEYS)).max(4),
+      preferred: z.array(z.enum(PREFERRABLE_PERIODS)).max(PREFERRABLE_PERIODS.length),
+      bestScore: z.number().int().min(0).max(10),
+    }),
+    /** Remind this many minutes before the start; null: no reminder. */
+    remindMinutesBefore: z.number().int().min(0).max(10_080).nullable(),
+    /** Fire the reminder even inside quiet hours. */
+    ignoreQuietHours: z.boolean().optional(),
+    savedAt: z.iso.datetime({ offset: true }),
+  })
+  .refine((m) => Date.parse(m.end) > Date.parse(m.start), { message: 'End must be after start', path: ['end'] });
+export type SavedMuhurat = z.infer<typeof SavedMuhuratSchema>;
 
 export const APP_DATA_VERSION = 1 as const;
 
@@ -139,6 +218,8 @@ export const AppDataSchema = z
     activeProfileId: z.string().nullable(),
     preferences: PreferencesSchema,
     notificationRules: z.array(NotificationRuleSchema).max(50),
+    /** Added after version 1 shipped, so it has a default. */
+    savedMuhurats: z.array(SavedMuhuratSchema).max(100).default([]),
   })
   .refine((d) => d.activeProfileId === null || d.profiles.some((p) => p.id === d.activeProfileId), {
     message: 'Active profile must exist',
@@ -172,5 +253,6 @@ export function defaultAppData(): AppData {
       { id: 'default-ekadashi', kind: 'tithi', tithi: 'ekadashi', paksha: 'any', daysBefore: 1, at: '19:00', enabled: false },
       { id: 'default-daily', kind: 'daily-summary', at: '07:00', enabled: false },
     ],
+    savedMuhurats: [],
   };
 }

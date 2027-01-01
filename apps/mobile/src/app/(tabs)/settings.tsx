@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Alert, Linking, Share, StyleSheet, View } from 'react-native';
-import { exportAppData, type NotificationRule } from '@astro-guru/domain';
+import { appDataOf, exportAppData, type NotificationRule } from '@astro-guru/domain';
 import { LOCALE_NAMES, SUPPORTED_LOCALES } from '@astro-guru/i18n';
 import { SwitchRow, TimeField } from '@/components/fields';
 import { PlacePicker } from '@/components/PlacePicker';
@@ -95,13 +95,7 @@ function DataSection() {
   const [status, setStatus] = useState('');
 
   function onShare() {
-    const json = exportAppData({
-      schemaVersion: state.schemaVersion,
-      profiles: state.profiles,
-      activeProfileId: state.activeProfileId,
-      preferences: state.preferences,
-      notificationRules: state.notificationRules,
-    });
+    const json = exportAppData(appDataOf(state));
     void Share.share({ title: t('ui.exportData'), message: json });
   }
 

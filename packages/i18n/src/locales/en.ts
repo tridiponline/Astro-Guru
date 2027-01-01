@@ -377,18 +377,26 @@ export const en = {
   },
   notify: {
     period: {
-      soon: '{{period}} starts in {{minutes}} min ({{start}}–{{end}})',
-      now: '{{period}} has started ({{start}}–{{end}})',
+      soon: '{{period}} begins at {{start}} and lasts until {{end}}',
+      now: '{{period}} is in effect from {{start}} until {{end}}',
     },
     tithi: {
-      tomorrow: 'Tomorrow is {{tithi}} ({{paksha}})',
-      today: 'Today is {{tithi}} ({{paksha}})',
+      tomorrow: 'Tomorrow, {{date}}, is {{tithi}} ({{paksha}}). Tithi: {{start}} – {{end}}',
+      today: 'Today, {{date}}, is {{tithi}} ({{paksha}}). Tithi: {{start}} – {{end}}',
     },
     sun: {
       sunrise: 'Sunrise at {{time}}',
       sunset: 'Sunset at {{time}}',
     },
-    daily: 'Today: {{tithi}}, {{nakshatra}}',
+    daily: 'Today’s Panchang: {{tithi}}, {{nakshatra}}. Sunrise {{sunrise}}, sunset {{sunset}}, Rahu Kaal {{rahuStart}}–{{rahuEnd}}',
+    dailyShort: 'Today’s Panchang: {{tithi}}, {{nakshatra}}',
+    sankranti: {
+      today: 'Sankranti today: the Sun enters sidereal {{sign}} at {{time}}',
+      tomorrow: 'Sankranti tomorrow, {{date}}: the Sun enters sidereal {{sign}} at {{time}}',
+    },
+    muhurat: 'Your saved Muhurat “{{title}}”: {{date}}, {{start}} – {{end}}',
+    refresh: 'Reminders are planned until {{until}}. Open Astro Guru to plan the next ones.',
+    withPlace: '{{text}} ({{place}} time)',
   },
   mail: {
     signature: 'Astro Guru',

@@ -374,18 +374,26 @@ export const hi: Messages = {
   },
   notify: {
     period: {
-      soon: '{{period}} {{minutes}} मिनट में शुरू होगा ({{start}}–{{end}})',
-      now: '{{period}} शुरू हो गया है ({{start}}–{{end}})',
+      soon: '{{period}} {{start}} पर शुरू होगा और {{end}} तक रहेगा',
+      now: '{{period}} {{start}} से {{end}} तक है',
     },
     tithi: {
-      tomorrow: 'कल {{tithi}} है ({{paksha}})',
-      today: 'आज {{tithi}} है ({{paksha}})',
+      tomorrow: 'कल, {{date}}, {{tithi}} है ({{paksha}})। तिथि: {{start}} – {{end}}',
+      today: 'आज, {{date}}, {{tithi}} है ({{paksha}})। तिथि: {{start}} – {{end}}',
     },
     sun: {
       sunrise: 'सूर्योदय {{time}} पर',
       sunset: 'सूर्यास्त {{time}} पर',
     },
-    daily: 'आज: {{tithi}}, {{nakshatra}}',
+    daily: 'आज का पंचांग: {{tithi}}, {{nakshatra}}। सूर्योदय {{sunrise}}, सूर्यास्त {{sunset}}, राहु काल {{rahuStart}}–{{rahuEnd}}',
+    dailyShort: 'आज का पंचांग: {{tithi}}, {{nakshatra}}',
+    sankranti: {
+      today: 'आज संक्रांति: सूर्य {{time}} पर निरयण {{sign}} राशि में प्रवेश करेगा',
+      tomorrow: 'कल, {{date}}, संक्रांति: सूर्य {{time}} पर निरयण {{sign}} राशि में प्रवेश करेगा',
+    },
+    muhurat: 'आपका सहेजा मुहूर्त “{{title}}”: {{date}}, {{start}} – {{end}}',
+    refresh: 'रिमाइंडर {{until}} तक तय हैं। अगले रिमाइंडर तय करने के लिए एस्ट्रो गुरु खोलें।',
+    withPlace: '{{text}} ({{place}} का समय)',
   },
   mail: {
     signature: 'Astro Guru',

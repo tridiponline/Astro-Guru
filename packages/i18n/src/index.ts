@@ -133,17 +133,37 @@ export function formatDuration(minutes: number, locale: Locale): string {
 export interface NotificationLike {
   messageKey: string;
   params: Record<string, string | number>;
+  /** Zone the event's times are shown in (the event's place); overrides opts.timeZone. */
+  timeZone?: string;
 }
 
-/** Render a planned notification (from @astro-guru/domain) as text. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const CIVIL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_PARAMS = ['start', 'end', 'time', 'sunrise', 'sunset', 'rahuStart', 'rahuEnd'] as const;
+
+/**
+ * Render a planned notification (from @astro-guru/domain) as text. Times are
+ * shown in the event's zone; when the notification names a civil `date`,
+ * times on other dates get a "(next day)" / "(previous day)" marker. A
+ * `place` parameter adds "(<place> time)".
+ */
 export function formatNotification(n: NotificationLike, opts: TimeFormatOptions): string {
+  const o = { ...opts, timeZone: n.timeZone ?? opts.timeZone };
   const p = n.params;
-  const time = (v: string | number | undefined) => (typeof v === 'string' && v.includes('T') ? formatTime(v, opts) : String(v ?? ''));
+  const ref = typeof p.date === 'string' && CIVIL_DATE.test(p.date) ? p.date : null;
+  const time = (v: string | number | undefined) =>
+    typeof v === 'string' && ISO_INSTANT.test(v) ? (ref ? formatTimeOnDay(v, ref, o) : formatTime(v, o)) : String(v ?? '');
   const params: Record<string, string | number> = { ...p };
-  if (typeof p.period === 'string') params.period = lookup(opts.locale, `period.${p.period}`);
-  if (typeof p.tithi === 'string') params.tithi = lookup(opts.locale, `tithi.${p.tithi}`);
-  if (typeof p.paksha === 'string') params.paksha = lookup(opts.locale, `paksha.${p.paksha}`);
-  if (typeof p.nakshatra === 'string') params.nakshatra = lookup(opts.locale, `nakshatra.${p.nakshatra}`);
-  for (const k of ['start', 'end', 'time'] as const) if (k in p) params[k] = time(p[k]);
-  return interpolate(lookup(opts.locale, n.messageKey), params);
+  if (typeof p.period === 'string') params.period = lookup(o.locale, `period.${p.period}`);
+  if (typeof p.tithi === 'string') params.tithi = lookup(o.locale, `tithi.${p.tithi}`);
+  if (typeof p.paksha === 'string') params.paksha = lookup(o.locale, `paksha.${p.paksha}`);
+  if (typeof p.nakshatra === 'string') params.nakshatra = lookup(o.locale, `nakshatra.${p.nakshatra}`);
+  if (typeof p.sign === 'string') params.sign = lookup(o.locale, `rashi.${p.sign}`);
+  for (const k of TIME_PARAMS) if (k in p) params[k] = time(p[k]);
+  if (ref) params.date = formatCivilDate(ref, o.locale, 'medium');
+  if (typeof p.until === 'string' && ISO_INSTANT.test(p.until)) {
+    params.until = `${formatCivilDate(civilDateInZone(p.until, o.timeZone), o.locale, 'medium')}, ${formatTime(p.until, o)}`;
+  }
+  const text = interpolate(lookup(o.locale, n.messageKey), params);
+  return typeof p.place === 'string' && p.place ? interpolate(lookup(o.locale, 'notify.withPlace'), { text, place: p.place }) : text;
 }

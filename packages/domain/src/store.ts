@@ -4,12 +4,14 @@ import {
   BirthDetailsSchema,
   NotificationRuleSchema,
   PreferencesSchema,
+  SavedMuhuratSchema,
   defaultAppData,
   type AppData,
   type BirthDetails,
   type NotificationRule,
   type Preferences,
   type Profile,
+  type SavedMuhurat,
 } from './schemas';
 import { deleteAllData, loadAppData, saveAppData, type KeyValueStorage, type LoadStatus } from './storage';
 
@@ -28,6 +30,9 @@ export interface AppActions {
   setPreferences(patch: Partial<Preferences>): void;
   upsertRule(rule: NotificationRule): void;
   removeRule(id: string): void;
+  /** Add or replace a saved Muhurat window (matched by id). */
+  saveMuhurat(item: SavedMuhurat): void;
+  removeMuhurat(id: string): void;
   replaceAll(data: AppData): void;
   resetAll(): Promise<void>;
   flush(): Promise<void>;
@@ -52,15 +57,18 @@ function defaultId(): string {
   return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function dataOf(s: AppState): AppData {
+/** The persisted document inside the store state (no actions or load flags). */
+export function appDataOf(s: AppData): AppData {
   return {
     schemaVersion: s.schemaVersion,
     profiles: s.profiles,
     activeProfileId: s.activeProfileId,
     preferences: s.preferences,
     notificationRules: s.notificationRules,
+    savedMuhurats: s.savedMuhurats,
   };
 }
+const dataOf = appDataOf;
 
 export type AppStore = StoreApi<AppState>;
 
@@ -143,6 +151,19 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
       removeRule(id) {
         const s = dataOf(get());
         commit({ ...s, notificationRules: s.notificationRules.filter((r) => r.id !== id) });
+      },
+      saveMuhurat(item) {
+        const valid = SavedMuhuratSchema.parse(item);
+        const s = dataOf(get());
+        const exists = s.savedMuhurats.some((m) => m.id === valid.id);
+        commit({
+          ...s,
+          savedMuhurats: exists ? s.savedMuhurats.map((m) => (m.id === valid.id ? valid : m)) : [...s.savedMuhurats, valid],
+        });
+      },
+      removeMuhurat(id) {
+        const s = dataOf(get());
+        commit({ ...s, savedMuhurats: s.savedMuhurats.filter((m) => m.id !== id) });
       },
       replaceAll(data) {
         commit(data);

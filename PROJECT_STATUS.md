@@ -25,9 +25,22 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   - Replies can be reported.
   - ICS escaping is fixed.
   - The two high npm advisories are removed.
-- **Not yet done:** CI has not run on GitHub. Still to do: auth UI and email
-  verification, calculation fixes (CALC-1), the navigation redesign,
-  notification and Muhurat upgrades, and native readiness. See the backlog.
+  - CALC-1 (purnimanta month in adhika months) is fixed.
+  - Account server side: email verification, password reset, deletion with
+    re-authentication, data export, a labelled development mailbox instead of
+    real email, and an origin check for cookie requests (commit 3cb4184).
+  - Reminder planner (domain): weekday filters, a place per rule, Sankranti
+    rules, saved-Muhurat reminders, quiet hours in the device zone, one
+    reminder per vriddhi tithi, absolute-time wording and a plan summary.
+- **In progress:**
+  - An independent security review of the account server found 10 issues
+    (5 medium, 5 low), including account takeover paths; fixes are next.
+  - Calculation fixes CALC-2 to CALC-12 on review branches.
+  - The navigation and UI redesign on web and mobile branches.
+- **Not yet done:** auth UI, the reminder rule editor and app wiring, native
+  readiness. CI ran on GitHub (run 53049318787): every job passed except the
+  visual job, which differs on fonts; bundled fonts and baselines regenerated
+  in the pinned container are the fix in progress. See the backlog.
 
 ## Where things stand
 

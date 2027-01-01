@@ -97,6 +97,55 @@ describe('app store', () => {
     ).toThrow();
   });
 
+  it('accepts the newer rule fields and rejects bad ones', async () => {
+    const store = createAppStore(new MemoryStorage(), { saveDelayMs: 0 });
+    await store.getState().actions.hydrate();
+    const { upsertRule } = store.getState().actions;
+    upsertRule({ id: 'w', kind: 'period', period: 'rahu-kaal', minutesBefore: 15, enabled: true, weekdays: [1, 2, 3, 4, 5], place, ignoreQuietHours: false });
+    upsertRule({ id: 's', kind: 'sankranti', signs: ['makara', 'mesha'], daysBefore: 1, at: '19:00', enabled: true });
+    expect(store.getState().notificationRules.map((r) => r.id)).toContain('s');
+    expect(() => upsertRule({ id: 'x', kind: 'period', period: 'rahu-kaal', minutesBefore: 5, enabled: true, weekdays: [] })).toThrow();
+    expect(() => upsertRule({ id: 'x', kind: 'period', period: 'rahu-kaal', minutesBefore: 5, enabled: true, weekdays: [1, 1] })).toThrow();
+    expect(() => upsertRule({ id: 'x', kind: 'period', period: 'rahu-kaal', minutesBefore: 5, enabled: true, weekdays: [7] })).toThrow();
+    expect(() => upsertRule({ id: 'x', kind: 'sankranti', signs: ['makara', 'makara'], daysBefore: 0, at: '08:00', enabled: true })).toThrow();
+  });
+
+  it('saves, replaces and removes Muhurat windows, and persists them', async () => {
+    const storage = new MemoryStorage();
+    const store = createAppStore(storage, { saveDelayMs: 0 });
+    await store.getState().actions.hydrate();
+    const item = {
+      id: 'm1',
+      title: 'Griha pravesh',
+      start: '2026-01-15T10:05:00+05:30',
+      end: '2026-01-15T11:40:00+05:30',
+      date: '2026-01-15',
+      place,
+      facts: { vara: 'thursday' as const, tithis: ['dwadashi' as const], nakshatras: ['jyeshtha' as const], preferred: ['abhijit-muhurta' as const], bestScore: 2 },
+      remindMinutesBefore: 60,
+      savedAt: '2026-01-10T09:00:00+05:30',
+    };
+    store.getState().actions.saveMuhurat(item);
+    store.getState().actions.saveMuhurat({ ...item, remindMinutesBefore: null });
+    expect(store.getState().savedMuhurats).toEqual([{ ...item, remindMinutesBefore: null }]);
+    expect(() => store.getState().actions.saveMuhurat({ ...item, id: 'bad', end: item.start })).toThrow();
+    expect(() => store.getState().actions.saveMuhurat({ ...item, id: 'bad', title: '   ' })).toThrow();
+    await store.getState().actions.flush();
+    const { data } = await loadAppData(storage);
+    expect(data.savedMuhurats.map((m) => m.id)).toEqual(['m1']);
+    store.getState().actions.removeMuhurat('m1');
+    expect(store.getState().savedMuhurats).toEqual([]);
+  });
+
+  it('loads documents written before saved Muhurats existed', async () => {
+    const storage = new MemoryStorage();
+    const { savedMuhurats: _omit, ...old } = defaultAppData();
+    storage.setItem(STORAGE_KEY, JSON.stringify(old));
+    const { data, status } = await loadAppData(storage);
+    expect(status).toBe('loaded');
+    expect(data.savedMuhurats).toEqual([]);
+  });
+
   it('resetAll deletes everything from the device', async () => {
     const storage = new MemoryStorage();
     const store = createAppStore(storage, { saveDelayMs: 0 });

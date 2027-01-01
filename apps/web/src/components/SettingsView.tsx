@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react';
-import { exportAppData, ImportError, importAppData, type AppData, type AppState, type NotificationRule } from '@astro-guru/domain';
+import { appDataOf, exportAppData, ImportError, importAppData, type AppData, type AppState, type NotificationRule } from '@astro-guru/domain';
 import { LOCALE_NAMES, SUPPORTED_LOCALES, isLocale } from '@astro-guru/i18n';
 import { useActions, useAppStore } from '@/lib/store';
 import { useT } from '@/lib/i18n';
@@ -47,13 +47,7 @@ function Section({ id, title, children, lede }: { id: string; title: string; led
 }
 
 export function toAppData(s: AppState): AppData {
-  return {
-    schemaVersion: s.schemaVersion,
-    profiles: s.profiles,
-    activeProfileId: s.activeProfileId,
-    preferences: s.preferences,
-    notificationRules: s.notificationRules,
-  };
+  return appDataOf(s);
 }
 
 function download(filename: string, text: string, type: string) {

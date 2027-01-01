@@ -16,16 +16,17 @@ function ReminderSync() {
   const schemaVersion = useAppStore((s) => s.schemaVersion);
   const profiles = useAppStore((s) => s.profiles);
   const activeProfileId = useAppStore((s) => s.activeProfileId);
+  const savedMuhurats = useAppStore((s) => s.savedMuhurats);
 
   useEffect(() => {
     if (!hydrated) return;
-    const data = { schemaVersion, profiles, activeProfileId, preferences: prefs, notificationRules: rules };
+    const data = { schemaVersion, profiles, activeProfileId, preferences: prefs, notificationRules: rules, savedMuhurats };
     void rescheduleReminders(data).catch(() => {});
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') void rescheduleReminders(data).catch(() => {});
     });
     return () => sub.remove();
-  }, [hydrated, rules, prefs, schemaVersion, profiles, activeProfileId]);
+  }, [hydrated, rules, prefs, schemaVersion, profiles, activeProfileId, savedMuhurats]);
   return null;
 }
 
