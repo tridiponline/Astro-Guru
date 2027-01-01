@@ -29,6 +29,12 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     set times: at most 2.3 s up to 41° latitude, 4.6 s at 60°. The iOS
     permission text no longer says the location never leaves the device
     (audit SEC-M1, AI-M2).
+  - Native readiness: `docs/NATIVE.md` has exact run and signing steps for
+    iPhone, iOS Simulator, Android phone and emulator, Expo Go and
+    development builds. An Android release APK compiled and packaged here
+    (debug-signed, arm64-v8a, from 8029e19), but it has never been
+    installed or run: there is no device, and no emulator without KVM. The
+    iOS project was generated only (no macOS).
   - Native configuration from the Android build check: Auto Backup is off
     (the local database holds birth data), three unused template
     permissions are removed, the iOS location and encryption keys are

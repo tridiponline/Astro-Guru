@@ -248,12 +248,15 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - PROD-4, PROD-5, PROD-7 [medium]
   - CALC-14 [future]
   - New Year observance on a kshaya Chaitra Shukla Pratipada (CALC-9 follow-up, PAN-17)
-- **Task 18, native readiness:**
+- **Task 18, native readiness:** docs/NATIVE.md gives run and signing steps for every target, checked against the SDK 58 Expo docs. An Android release APK compiled and packaged here (debug-signed, arm64-v8a; never installed or run: no device, no KVM); the iOS project was generated, not built.
   - MOBILE-01 [high]
-  - MOBILE-02, MOBILE-03, MOBILE-04 [medium]
-  - MOBILE-07, MOBILE-12 to MOBILE-15 [low]
-  - TEST-7 [high]
-  - SEC-09 [low]
+  - MOBILE-02, MOBILE-03 [medium]
+  - MOBILE-04 [medium]: placeholders remain; no notification small icon.
+  - MOBILE-07 [low]: fixed (`expo-system-ui` installed; prebuild not re-run).
+  - MOBILE-13 [low]: partly fixed. The iOS location strings are accurate and the motion and full-accuracy keys are gone; the Android channel is created at launch (8029e19). Notification taps still open nothing specific.
+  - MOBILE-12, MOBILE-14, MOBILE-15 [low]
+  - TEST-7 [high]: partly addressed: a release build compiles; nothing native has run.
+  - SEC-09 [low]: partly fixed. Android Auto Backup is off (`allowBackup: false`). iCloud backup on iOS and the unencrypted SQLite file remain open decisions.
   - MISSED-02 to MISSED-04 [low]
 - **Data layer:**
   - ARCH-01, ARCH-02, ARCH-05, TEST-2, SEC-08, ARCH-06: fixed in the domain (see the table above). The app notices are still open.
