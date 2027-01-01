@@ -143,20 +143,28 @@ and it only checked windows that came back. It is replaced by
 
 | ID | Finding | Severity | Status | Fix and test |
 | --- | --- | --- | --- | --- |
-| TEST-5 | The Muhurat property test was vacuous in about 69% of runs and never checked completeness | medium | Fixed | A brute-force oracle reads only the Panchang output and the Intl clock, samples every Hindu day each minute, and requires every allowed stretch of at least the minimum length to be one returned window and every window to be one allowed stretch. The only boundary tolerance is the one-minute sampling step; window edges are also checked to the second. Segment facts and scores are checked on the same grid. Inputs: 9 places (DST changes at 01:00, 02:00 and midnight, a 30-minute DST, +05:45, +12:45, 64° N); in zones with DST, one start date in four is a day or two before a change; 1–3 days; included nakshatras mostly ones that occur. 82% of runs now return a window (3,271 of 4,000); the test fails below 60%. 100 runs take about 6.5 s in the engine suite. Nine planner mutations (always empty, last window of a day dropped, day ends 30 min early, minimum length × 1.5, excluded nakshatras ignored, segment facts off by 1 ms, subtraction 1 s late, and the two bugs below) each fail the new test (the DST one in about 37% of runs, as the review measured; its four fixed-date tests in `muhurat.test.ts` fail every time); the old test caught only the segment one. |
+| TEST-5 | The Muhurat property test was vacuous in about 69% of runs and never checked completeness | medium | Fixed | A brute-force oracle reads only the Panchang output and the Intl clock, samples every Hindu day each minute, and requires every allowed stretch of at least the minimum length to be one returned window and every window to be one allowed stretch. The only boundary tolerance is the one-minute sampling step; window edges are also checked to the second. Segment facts and scores are checked on the same grid. Inputs: 10 places (DST changes at 01:00, 02:00 and midnight, a 30-minute DST, +05:45, +12:45, 64° N, and Havana, whose clocks go back across midnight); in zones with DST, one start date in four is a day or two before a change; 1–3 days; included nakshatras mostly ones that occur. 83% of runs now return a window (827 of 1,000, seeds 1–10, with Havana; 82% before Havana was added); the test fails below 60%. 100 runs take about 6.5 s in the engine suite. Nine planner mutations (always empty, last window of a day dropped, day ends 30 min early, minimum length × 1.5, excluded nakshatras ignored, segment facts off by 1 ms, subtraction 1 s late, and the two bugs below) each fail the new test (the DST one in about 37% of runs, as the review measured; its four fixed-date tests in `muhurat.test.ts` fail every time); the old test caught only the segment one. |
 | TEST-5a | Repeated Choghadiya qualities lifted the restriction: the API accepts `['auspicious','auspicious','auspicious']`, and three entries were read as "all three" (reachable through `POST /v1/muhurat`; the apps send presets) | low | Fixed | The planner restricts unless all three qualities are named. Test: `muhurat.test.ts` "restricts to the named Choghadiya qualities even when they are repeated". |
 | TEST-5b | On daylight-saving days the local clock window was wrong: a skipped start began an hour late (New York 2026-03-08, 02:30–05:00 began at 03:30), a skipped end ran an hour long, and a repeated clock time counted once. Which occurrence counted depended on the date the search ran, because Luxon reads a repeated local time with the zone's current offset | low | Fixed | The window is computed on stretches of constant UTC offset (`utcOffsetStretches` in `src/time.ts`). Tests: `muhurat.test.ts` "local clock window on daylight-saving days" (New York both ways, Sydney; the fall-back case under two different "today" dates). Results for zones and dates without a change are unchanged (checked against the old planner: Varanasi 7 days, Delhi 30, New York 30 and 40). |
 
-Found while building the oracle, not fixed here (outside the planner):
+Found while building the oracle (outside the planner):
 
-- **Repeated local midnight** [low]: where clocks go back across midnight
-  (America/Havana, 2026-11-01, 01:00 → 00:00), `startOfLocalDay` and
-  `endOfLocalDay` resolve the two midnights differently, and which one depends
-  on the date the code runs (Luxon). The Panchang of 2026-10-31 then ends at
-  06:34:40 and that of 2026-11-01 begins at 06:34:39, so consecutive days do
-  not meet as documented. Havana is left out of the property test until this
-  is fixed in `src/time.ts` (the first instant of a local date, worked out from
-  the offset, as the planner's clock window now is).
+- **Repeated local midnight** [low, fixed after the merge]: where clocks go
+  back across midnight (America/Havana, 2026-11-01, 01:00 → 00:00),
+  `startOfLocalDay` and `endOfLocalDay` resolved the two midnights
+  differently, and which one depended on the date the code ran (Luxon guesses
+  the offset from the current time). The Panchang of 2026-10-31 then ended
+  slightly after that of 2026-11-01 began (1 s in the review's run, 29 ms on
+  2027-01-01), so consecutive days did not meet as documented. Fix:
+  `startOfLocalDay` returns the first instant of the date (the earlier of two
+  midnights, or the clock change when midnight is skipped), and `endOfLocalDay`
+  and `nextLocalMidnight` are defined through it. Tests:
+  `test/local-day.test.ts` (Havana and Santiago under a summer and a winter
+  "today"; every offset change 1990–2035 in 11 zones, including Beirut, Lord
+  Howe, Troll, and the skipped dates at Apia and Kiritimati; random dates).
+  Havana is back in the property test, which catches the old code on its
+  first Havana case near a November change. Each of these tests fails on the
+  old `src/time.ts`.
 - **Un-awaited fast-check assertions** [low, TEST-12]: fast-check 5 reports a
   failed property by rejecting the promise `fc.assert` returns. Without
   `await`, Vitest marks the test as passed and fails the run with an
@@ -309,7 +317,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - CALC-11 remainder: civil dates that never existed in a zone [low]
   - MISS-1: documented; rounding or truncation still to decide [low]
   - MISS-2 to MISS-4 (accuracy and vriddhi)
-  - TEST-5: fixed, with two planner bugs it found (see "Muhurat property test" above). Open from it: repeated local midnight [low].
+  - TEST-5: fixed, with two planner bugs it found (see "Muhurat property test" above). The repeated local midnight it found is fixed too.
   - TEST-6, TEST-13 [low]
 - **Task 16, UI/UX:** all fixed (tables above): MOBILE-02, MOBILE-03 and MOBILE-11 on mobile; PROD-11, MOBILE-05, MOBILE-06 [medium] and MOBILE-08, MOBILE-09, MOBILE-10 [low] on web. LIC-2 [medium] and MISSED-01 [low]: fixed. Every icon is rendered from one original mark (`packages/design-tokens/brand/mark.svg`, register UI-05); a test fails if a template icon returns, and the web app has Apple touch, SVG and manifest icons.
 - **Task 17, notifications and Muhurat:**

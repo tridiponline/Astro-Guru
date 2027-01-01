@@ -28,31 +28,50 @@ export function parseCivilDate(date: string): { year: number; month: number; day
   return { year, month, day };
 }
 
-/** UTC epoch ms of local midnight that starts `date` in `timeZone`. */
+const HOUR_MS = 3_600_000;
+
+/**
+ * UTC epoch ms of the first instant of `date` in `timeZone`: its local
+ * midnight, or the moment of a clock change that skips midnight.
+ *
+ * Where the clock goes back across midnight (America/Havana on 2026-11-01,
+ * 01:00 → 00:00) midnight occurs twice. The day starts at the first one, and
+ * the previous day ends there (endOfLocalDay, nextLocalMidnight). Luxon alone
+ * resolves such a time to either occurrence, depending on the date the code
+ * runs, so consecutive Panchang days could overlap (audit TEST-5).
+ */
 export function startOfLocalDay(date: string, timeZone: string): number {
   assertValidZone(timeZone);
   const { year, month, day } = parseCivilDate(date);
-  return DateTime.fromObject({ year, month, day }, { zone: timeZone }).startOf('day').toMillis();
+  const guess = DateTime.fromObject({ year, month, day }, { zone: timeZone }).startOf('day').toMillis();
+  // Midnight as the clock reads it, in ms; at instant t the clock reads t + offset(t).
+  const midnightOnClock = DateTime.utc(year, month, day).toMillis();
+  const offsetMsAt = (t: number) => Math.round(offsetMinutes(t, timeZone) * 60_000);
+  let first = guess;
+  // An earlier reading of the same midnight happens under an offset in force
+  // shortly before the guess (a day before, for a change of a whole day).
+  for (const probe of [guess - 3 * HOUR_MS, guess - 26 * HOUR_MS]) {
+    const offsetMs = offsetMsAt(probe);
+    const t = midnightOnClock - offsetMs;
+    if (t < first && offsetMsAt(t) === offsetMs) first = t;
+  }
+  return first;
 }
 
-/** UTC epoch ms of the local midnight that ends `date` (start of the next day). */
+/** UTC epoch ms of the instant that ends `date`: the first instant of the next date (startOfLocalDay). */
 export function endOfLocalDay(date: string, timeZone: string): number {
-  assertValidZone(timeZone);
-  const { year, month, day } = parseCivilDate(date);
-  return DateTime.fromObject({ year, month, day }, { zone: timeZone })
-    .plus({ days: 1 })
-    .startOf('day')
-    .toMillis();
+  return startOfLocalDay(addDays(date, 1), timeZone);
 }
 
 /**
- * UTC epoch ms of the local midnight one civil day after the local midnight
- * `midnightMs`: the end of the day that starts there. Same instant as
- * endOfLocalDay for that day, without needing its date string.
+ * The end of the local date that `midnightMs` falls on (endOfLocalDay of it).
+ * For a value from startOfLocalDay that is the end of that day, without
+ * needing its date string; for a date the clock skipped entirely (Pacific/Apia
+ * 2011-12-30) it is the end of the next date that exists.
  */
 export function nextLocalMidnight(midnightMs: number, timeZone: string): number {
   assertValidZone(timeZone);
-  return DateTime.fromMillis(midnightMs, { zone: timeZone }).plus({ days: 1 }).startOf('day').toMillis();
+  return endOfLocalDay(localDateOf(midnightMs, timeZone), timeZone);
 }
 
 /** Convert local wall-clock date and time in a zone to UTC epoch ms. */
@@ -103,8 +122,6 @@ export interface OffsetStretch {
   end: number;
   offsetMs: number;
 }
-
-const HOUR_MS = 3_600_000;
 
 /**
  * [from, to) cut wherever `timeZone` changes its UTC offset (daylight saving,

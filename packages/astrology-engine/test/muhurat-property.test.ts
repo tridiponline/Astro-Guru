@@ -59,12 +59,8 @@ const SECOND = 1000;
  * York and London change at 02:00 and 01:00 local time, Sydney in the other
  * half of the year, Santiago at midnight, Lord Howe Island by 30 minutes,
  * Chatham is +12:45, Kathmandu +05:45, and Reykjavik (64° N) has nights of
- * about 3 hours in June and sunsets after midnight.
- *
- * Not included: a zone whose clocks go back across midnight (America/Havana,
- * 01:00 → 00:00). There the Panchang's consecutive days can miss each other
- * by a second on that date, a day-boundary issue outside the planner that is
- * recorded in docs/AUDIT_PHASE2.md (TEST-5).
+ * about 3 hours in June and sunsets after midnight, and Havana's clocks go
+ * back across midnight (01:00 → 00:00) in November and skip midnight in March.
  */
 const PLACES = [
   { name: 'Delhi', location: { latitude: 28.6139, longitude: 77.209 }, timeZone: 'Asia/Kolkata' },
@@ -76,6 +72,7 @@ const PLACES = [
   { name: 'Santiago', location: { latitude: -33.4489, longitude: -70.6693 }, timeZone: 'America/Santiago' },
   { name: 'Lord Howe', location: { latitude: -31.5553, longitude: 159.0821 }, timeZone: 'Australia/Lord_Howe' },
   { name: 'Chatham', location: { latitude: -43.9535, longitude: -176.5597 }, timeZone: 'Pacific/Chatham' },
+  { name: 'Havana', location: { latitude: 23.1136, longitude: -82.3666 }, timeZone: 'America/Havana' },
 ] as const;
 type Place = (typeof PLACES)[number];
 
@@ -358,9 +355,10 @@ const caseArb = fc
 
 const RUNS = 100;
 /**
- * At least this share of runs must return a window. Measured: 82% (822 of
- * 1,000 runs, seeds 1–10); the old arbitraries gave 33%. Falling below 60% in
- * 100 runs at a true rate of 82% is more than 5 standard deviations away.
+ * At least this share of runs must return a window. Measured: 83% (827 of
+ * 1,000 runs, seeds 1–10, the 10 places above); the old arbitraries gave 33%.
+ * Falling below 60% in 100 runs at a true rate of 83% is more than 5 standard
+ * deviations away.
  */
 const MIN_NON_EMPTY_SHARE = 0.6;
 
