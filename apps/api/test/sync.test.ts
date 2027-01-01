@@ -101,9 +101,24 @@ describe('accounts and opt-in sync', () => {
 
   it('rejects invalid documents', async () => {
     const { bearer } = await signUp();
-    const res = await put(bearer, { ...defaultAppData(), schemaVersion: 99 });
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
+    for (const bad of [{ ...defaultAppData(), profiles: 'x' }, { ...defaultAppData(), schemaVersion: 0 }, [1, 2]]) {
+      const res = await put(bearer, bad);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps what a newer app added, and refuses a document that needs a newer server (audit ARCH-02)', async () => {
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const newer = { ...doc, schemaVersion: 2, futureTopLevel: [1], preferences: { ...doc.preferences, futurePref: 'x' } };
+    expect((await put(bearer, newer)).status).toBe(200);
+    const got = (await (await app.request(`${BASE}/v1/me/data`, { headers: bearer })).json()) as { data: Record<string, unknown> };
+    expect(got.data).toMatchObject({ schemaVersion: 2, futureTopLevel: [1], preferences: { futurePref: 'x' } });
+
+    const tooNew = await put(bearer, { ...doc, schemaVersion: 99, minReaderVersion: 99, profiles: 'new shape' }, '1');
+    expect(tooNew.status).toBe(422);
+    expect(await tooNew.json()).toMatchObject({ error: 'document_too_new' });
   });
 
   it('rejects text Postgres cannot store, without logging the document', async () => {

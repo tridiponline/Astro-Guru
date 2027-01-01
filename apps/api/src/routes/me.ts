@@ -3,7 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import { eq, and } from 'drizzle-orm';
 import { isAPIError } from 'better-auth/api';
 import { z } from 'zod';
-import { AppDataSchema } from '@astro-guru/domain';
+import { APP_DATA_VERSION, appDocument, parseAppDocument } from '@astro-guru/domain';
 import type { Auth } from '../auth';
 import type { Database } from '../db/client';
 import { account, session, user, userData } from '../db/schema';
@@ -25,7 +25,8 @@ const DeleteBodySchema = z.object({ password: z.string().min(1).max(128).optiona
  * - GET  /v1/me/data → { data, revision } or 404 when nothing is stored yet
  * - PUT  /v1/me/data with If-Match: <revision> (omit for the first upload)
  *        → 200 { revision } or 409 { data, revision } when another device
- *        wrote first; the client merges and retries.
+ *        wrote first; the client merges and retries. 422 document_too_new
+ *        when the document needs a newer server (its minReaderVersion).
  * - GET  /v1/me/export → everything the server holds about the account, as a JSON download
  * - DELETE /v1/me with { password } (or a session younger than Better Auth's
  *        freshAge) → deletes the account and every stored row (cascade), then
@@ -52,9 +53,21 @@ export function meRoutes(db: Database, auth: Auth, opts: MeRouteOptions = {}) {
     return c.json({ data: row.data, revision: row.revision, updatedAt: row.updatedAt.toISOString() });
   });
 
-  r.put('/data', writes, zv('json', AppDataSchema), async (c) => {
+  r.put('/data', writes, zv('json', z.unknown()), async (c) => {
     const userId = c.get('userId');
-    const data = c.req.valid('json');
+    // Same rules as the apps (see AppDataSchema, "Compatibility"): older
+    // documents are upgraded, newer ones keep the fields this server does not
+    // know, and one this server must not open is refused with its own code so
+    // the app can say that the server needs updating.
+    const parsed = parseAppDocument(c.req.valid('json'));
+    if (!parsed.ok && parsed.reason === 'too-new') {
+      return c.json(
+        { error: 'document_too_new', message: `This document needs a server that reads version ${parsed.minReaderVersion}; this one reads up to ${APP_DATA_VERSION}` },
+        422,
+      );
+    }
+    if (!parsed.ok) return c.json({ error: 'invalid_request', message: 'Invalid request', issues: parsed.issues }, 400);
+    const data = appDocument(parsed.data, parsed.extras);
     // Postgres cannot store U+0000 in JSON; reject it as bad input rather than failing with 500.
     if (JSON.stringify(data).includes('\\u0000')) throw new HTTPException(400, { message: 'Text must not contain NUL characters' });
     const ifMatch = c.req.header('If-Match')?.replace(/"/g, '');

@@ -81,11 +81,11 @@ passed 40 of 40 runs. Native builds use one bundle and were never affected.
 | NOTIF-02 | Mobile reminders stop after about 7 days | Partly fixed | Planner side: `planReminders` can end the queue with a notice to open the app and reports how far reminders are planned (`summary.coveredUntilMs`). Test: `notifications-plan.test.ts`. **Remaining:** use it in the mobile app, background refresh. |
 | MOBILE-01 | No keyboard avoidance in the native app | Open (task 18) | |
 | TEST-1 | No CI | Partly fixed | `.github/workflows/ci.yml` has separate jobs: install, unit, integration, typecheck, web lint, mobile lint, web build plus a client-bundle secret scan, Expo exports (web, Android, iOS), E2E, visual in a pinned Playwright container, and a vulnerability gate. Not yet run on GitHub. |
-| TEST-2, SEC-08, ARCH-06 | Delete-all leaves corrupt-data backups | Open (task 15 follow-up) | |
+| TEST-2, SEC-08, ARCH-06 | Delete-all leaves corrupt-data backups | Fixed (domain); UI part open | Backups live under one key (at most 3, no duplicates). Delete-all removes every `astro-guru:` key, including backups from older builds. Test: `storage-store.test.ts` "delete-all leaves no astro-guru key". **Remaining:** the apps do not yet tell the person that data was recovered, or offer the backup for export. |
 | TEST-7 | Native code and web reminders untested | Open (task 18) | |
-| ARCH-01 | Web tabs overwrite each other's data | Open | |
-| ARCH-02 | Stored-document versioning breaks across app versions | Open | New fields are optional with defaults (for example `companionConsent`), which avoids the problem for this phase's change only. |
-| ARCH-05 | The store never saves again after one failed save | Open | |
+| ARCH-01 | Web tabs overwrite each other's data | Fixed | Saves are operations. Before writing, a tab reads the stored copy and replays only its own unsaved changes on top of another tab's write; stale changes that no longer apply are dropped. Tabs follow each other through `storage` events, and a deletion in one tab clears the others. Tests: `storage-store.test.ts` "several tabs on one storage". **Limit:** the read and the write are not atomic across tabs, so two saves within the same few milliseconds can still lose one. |
+| ARCH-02 | Stored-document versioning breaks across app versions | Fixed (domain and API); UI part open | Compatibility policy above `AppDataSchema`. Stored objects keep unknown fields, top-level ones included. `minReaderVersion` marks breaking changes. A document that needs a newer build loads as `too-new`: read-only and never overwritten. The sync API uses the same parser: it keeps unknown fields and answers 422 `document_too_new`. Tests: `storage-store.test.ts` "documents from other app versions" and `sync.test.ts`. **Remaining:** the apps do not yet show the `too-new` notice. |
+| ARCH-05 | The store never saves again after one failed save | Fixed (domain); UI part open | A failed save is recorded as `saveError`, and the changes are kept and retried (1 s, 5 s, then every 30 s). `flush()` never rejects; it reports whether everything was saved. Delete-all works after a failure. Tests: `storage-store.test.ts` "failed saves". **Remaining:** the apps do not yet show the notice. |
 
 ## Medium and low items fixed in this phase
 
@@ -192,9 +192,8 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - SEC-09 [low]
   - MISSED-02 to MISSED-04 [low]
 - **Data layer:**
-  - ARCH-01, ARCH-02, ARCH-05 [high]
-  - TEST-2, SEC-08 [high/medium]
-  - ARCH-06, ARCH-07 [medium]
+  - ARCH-01, ARCH-02, ARCH-05, TEST-2, SEC-08, ARCH-06: fixed in the domain (see the table above). The app notices are still open.
+  - ARCH-07 [medium]
   - ARCH-12, ARCH-M3 [low]
   - PROD-12 [medium]
   - MISS-3 [medium]

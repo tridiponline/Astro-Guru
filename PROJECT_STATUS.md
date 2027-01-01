@@ -40,6 +40,12 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
     - Sign-up and reset answers no longer reveal registered addresses.
     - Account email is capped per recipient.
     See `docs/AUDIT_PHASE2.md`.
+  - Local data safety (domain):
+    - Browser tabs no longer overwrite each other's data.
+    - A failed save is reported and retried instead of stopping all saves.
+    - "Delete all" removes backups too.
+    - Documents from newer app versions are kept, not emptied.
+    - The apps still need to show these states (after the UI merge).
   - Reminder planner (domain): weekday filters, a place per rule, Sankranti
     rules, saved-Muhurat reminders, quiet hours in the device zone, one
     reminder per vriddhi tithi, absolute-time wording and a plan summary.

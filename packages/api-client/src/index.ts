@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AppDataSchema, type AppData } from '@astro-guru/domain';
+import { appDocument, parseAppDocument, type AppData, type AppDocumentResult } from '@astro-guru/domain';
 
 /**
  * Typed client for the account and sync endpoints, shared by the web and
@@ -32,8 +32,10 @@ export type AccountUser = z.infer<typeof AccountUserSchema>;
 const SessionSchema = z.object({ user: AccountUserSchema }).nullable();
 const SignUpSchema = z.object({ token: z.string().nullable().optional(), user: AccountUserSchema });
 const SignInSchema = z.object({ token: z.string().nullable().optional(), user: AccountUserSchema });
-const SyncSchema = z.object({ data: AppDataSchema, revision: z.number().int(), updatedAt: z.string() });
-const ConflictSchema = z.object({ error: z.literal('conflict'), data: AppDataSchema.nullable(), revision: z.number().int() });
+// The document itself is read with parseAppDocument, which also handles
+// versions this build does not know (see AppDataSchema, "Compatibility").
+const SyncSchema = z.object({ data: z.unknown(), revision: z.number().int(), updatedAt: z.string() });
+const ConflictSchema = z.object({ error: z.literal('conflict'), data: z.unknown(), revision: z.number().int() });
 
 export const DevMailSchema = z.object({
   id: z.string(),
@@ -55,6 +57,7 @@ export type AccountErrorCode =
   | 'invalid-name'
   | 'invalid-token'
   | 'reauth-required'
+  | 'document-too-new'
   | 'signed-out'
   | 'rate-limited'
   | 'unavailable'
@@ -82,6 +85,7 @@ const BY_SERVER_CODE: Record<string, AccountErrorCode> = {
   INVALID_IMAGE: 'invalid-name',
   INVALID_TOKEN: 'invalid-token',
   reauth_required: 'reauth-required',
+  document_too_new: 'document-too-new',
 };
 
 async function failure(res: Response): Promise<AccountError> {
@@ -111,7 +115,11 @@ export interface AccountClientOptions {
   fetch?: typeof fetch;
 }
 
-export type PutResult = { ok: true; revision: number } | { ok: false; conflict: { data: AppData | null; revision: number } };
+/**
+ * A conflict carries the server's copy, already read with parseAppDocument:
+ * it can be too new for this build (then do not merge; ask for an update).
+ */
+export type PutResult = { ok: true; revision: number } | { ok: false; conflict: { document: AppDocumentResult | null; revision: number } };
 
 export function createAccountClient(opts: AccountClientOptions) {
   const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
@@ -221,19 +229,28 @@ export function createAccountClient(opts: AccountClientOptions) {
     },
 
     /** The synced document, or null before the first upload. */
-    async getSyncData(): Promise<{ data: AppData; revision: number } | null> {
+    async getSyncData(): Promise<{ document: AppDocumentResult; revision: number } | null> {
       const res = await call('/v1/me/data');
       if (res.status === 404) return null;
       const body = await parse(res, SyncSchema);
-      return { data: body.data, revision: body.revision };
+      return { document: parseAppDocument(body.data), revision: body.revision };
     },
 
-    /** Uploads with optimistic concurrency; a conflict returns the server's copy to merge. */
-    async putSyncData(data: AppData, revision: number | null): Promise<PutResult> {
-      const res = await call('/v1/me/data', { method: 'PUT', json: data, headers: revision === null ? {} : { 'if-match': `"${revision}"` } });
+    /**
+     * Uploads with optimistic concurrency; a conflict returns the server's
+     * copy to merge. Pass `extras` (from parseAppDocument) to keep fields a
+     * newer app version added. A server too old for the document answers
+     * AccountError 'document-too-new'.
+     */
+    async putSyncData(data: AppData, revision: number | null, extras: Record<string, unknown> = {}): Promise<PutResult> {
+      const res = await call('/v1/me/data', {
+        method: 'PUT',
+        json: appDocument(data, extras),
+        headers: revision === null ? {} : { 'if-match': `"${revision}"` },
+      });
       if (res.status === 409) {
         const body = await parse(new Response(await res.text(), { status: 200 }), ConflictSchema);
-        return { ok: false, conflict: { data: body.data, revision: body.revision } };
+        return { ok: false, conflict: { document: body.data === null ? null : parseAppDocument(body.data), revision: body.revision } };
       }
       const body = await parse(res, z.object({ revision: z.number().int() }));
       return { ok: true, revision: body.revision };
