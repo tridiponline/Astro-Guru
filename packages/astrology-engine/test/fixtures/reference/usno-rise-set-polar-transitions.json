@@ -1,0 +1,457 @@
+{
+ "source": "US Naval Observatory, Astronomical Applications API v4 (rstt/oneday)",
+ "convention": "Upper limb on sea-level horizon with standard refraction; times local (tz offset given, dst=false), rounded to the minute; every Rise and Set on the date is listed in order",
+ "retrievedAt": "2027-01-01T03:47:23.525Z",
+ "records": [
+  {
+   "location": "tromso",
+   "date": "2026-01-14",
+   "tzOffsetHours": 1,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-01-14&coords=69.6492,18.9553&tz=1&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "09:00"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "14:47"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-01-15",
+   "tzOffsetHours": 1,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-01-15&coords=69.6492,18.9553&tz=1&dst=false",
+   "sun": [
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "08:57"
+    },
+    {
+     "phen": "Rise",
+     "time": "11:29"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:54"
+    },
+    {
+     "phen": "Set",
+     "time": "12:19"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "14:51"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-01-16",
+   "tzOffsetHours": 1,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-01-16&coords=69.6492,18.9553&tz=1&dst=false",
+   "sun": [
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "08:54"
+    },
+    {
+     "phen": "Rise",
+     "time": "11:13"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:54"
+    },
+    {
+     "phen": "Set",
+     "time": "12:35"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "14:54"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-05-17",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-05-17&coords=69.6492,18.9553&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Set",
+     "time": "00:02"
+    },
+    {
+     "phen": "Rise",
+     "time": "01:18"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "12:41"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "00:42"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "13:14"
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-05-18",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-05-18&coords=69.6492,18.9553&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Set",
+     "time": "00:27"
+    },
+    {
+     "phen": "Rise",
+     "time": "00:53"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "12:41"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "01:48"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "14:21"
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-05-19",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-05-19&coords=69.6492,18.9553&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "00:41"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "12:41"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "02:55"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "15:28"
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-07-25",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-07-25&coords=69.6492,18.9553&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "00:51"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "12:51"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-07-26",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-07-26&coords=69.6492,18.9553&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Set",
+     "time": "00:36"
+    },
+    {
+     "phen": "Rise",
+     "time": "01:06"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "12:51"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-07-27",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-07-27&coords=69.6492,18.9553&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Set",
+     "time": "00:13"
+    },
+    {
+     "phen": "Rise",
+     "time": "01:29"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "12:51"
+    },
+    {
+     "phen": "Set",
+     "time": "23:59"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-07-28",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-07-28&coords=69.6492,18.9553&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Rise",
+     "time": "01:44"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "12:51"
+    },
+    {
+     "phen": "Set",
+     "time": "23:48"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-11-26",
+   "tzOffsetHours": 1,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-11-26&coords=69.6492,18.9553&tz=1&dst=false",
+   "sun": [
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "08:33"
+    },
+    {
+     "phen": "Rise",
+     "time": "10:57"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:31"
+    },
+    {
+     "phen": "Set",
+     "time": "12:05"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "14:29"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "00:53"
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "13:27"
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-11-27",
+   "tzOffsetHours": 1,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-11-27&coords=69.6492,18.9553&tz=1&dst=false",
+   "sun": [
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "08:36"
+    },
+    {
+     "phen": "Rise",
+     "time": "11:20"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:32"
+    },
+    {
+     "phen": "Set",
+     "time": "11:42"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "14:27"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "02:00"
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "14:32"
+    }
+   ]
+  },
+  {
+   "location": "tromso",
+   "date": "2026-11-28",
+   "tzOffsetHours": 1,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-11-28&coords=69.6492,18.9553&tz=1&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "08:40"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "14:24"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "03:03"
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "15:33"
+    }
+   ]
+  }
+ ]
+}

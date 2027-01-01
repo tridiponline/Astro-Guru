@@ -16,7 +16,8 @@ import {
   type RashiKey,
 } from '../panchang/tables';
 import type { GeoLocation } from '../riseSet';
-import { assertValidZone, endOfLocalDay, isLocalMeanTime, localToUtcMs, offsetMinutes, parseCivilDate, startOfLocalDay, toLocalIso } from '../time';
+import { endOfLocalDay, isLocalMeanTime, localToUtcMs, offsetMinutes, startOfLocalDay, toLocalIso } from '../time';
+import { assertValidPlaceAndDate } from '../validate';
 import { DASHA_YEAR_DAYS, navamsaSign, type DashaYear } from './tables';
 
 const NAKSHATRA_SPAN = 360 / 27;
@@ -288,11 +289,9 @@ function siderealGraha(graha: Graha, ms: number, system: AyanamsaSystem, nodeTyp
  * houses, dasha) is left out rather than guessed.
  */
 export function computeKundli(input: KundliInput): Kundli {
-  assertValidZone(input.timeZone);
-  parseCivilDate(input.date);
+  assertValidPlaceAndDate(input);
   if (input.time !== null && !TIME_RE.test(input.time)) throw new RangeError('time must be HH:MM or HH:MM:SS (24-hour)');
   const { latitude, longitude } = input.location;
-  if (!(latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180)) throw new RangeError('latitude/longitude out of range');
   const system = input.options?.ayanamsa ?? 'lahiri';
   const nodeType = input.options?.nodeType ?? 'mean';
   const dashaYear = input.options?.dashaYear ?? 'julian';

@@ -45,6 +45,16 @@ export function endOfLocalDay(date: string, timeZone: string): number {
     .toMillis();
 }
 
+/**
+ * UTC epoch ms of the local midnight one civil day after the local midnight
+ * `midnightMs`: the end of the day that starts there. Same instant as
+ * endOfLocalDay for that day, without needing its date string.
+ */
+export function nextLocalMidnight(midnightMs: number, timeZone: string): number {
+  assertValidZone(timeZone);
+  return DateTime.fromMillis(midnightMs, { zone: timeZone }).plus({ days: 1 }).startOf('day').toMillis();
+}
+
 /** Convert local wall-clock date and time in a zone to UTC epoch ms. */
 export function localToUtcMs(date: string, time: string, timeZone: string): number {
   assertValidZone(timeZone);

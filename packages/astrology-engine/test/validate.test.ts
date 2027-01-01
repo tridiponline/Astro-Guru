@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { computeKundli } from '../src/kundli/kundli';
+import { findMuhurat } from '../src/muhurat/planner';
+import { computeDaySummary } from '../src/panchang/daySummary';
+import { computePanchang } from '../src/panchang/panchang';
+import { assertValidPlaceAndDate } from '../src/validate';
+
+/**
+ * One input check for every engine entry point that takes a place and a date
+ * (audit CALC-11). Before it, computePanchang computed longitude 400 as 40° E,
+ * let latitude 95 or NaN reach astronomy-engine (which throws a plain string,
+ * not an Error), and accepted the abbreviation "EST", while computeKundli
+ * range-checked coordinates on its own.
+ */
+const DELHI = { latitude: 28.6139, longitude: 77.209 };
+const good = { date: '2026-01-15', location: DELHI, timeZone: 'Asia/Kolkata' };
+
+const entryPoints: Array<[string, (input: typeof good) => unknown]> = [
+  ['computePanchang', (i) => computePanchang(i)],
+  ['computeKundli', (i) => computeKundli({ ...i, time: '06:30' })],
+  ['computeDaySummary', (i) => computeDaySummary(i.date, i.location, i.timeZone)],
+  ['findMuhurat', (i) => findMuhurat({ startDate: i.date, days: 1, location: i.location, timeZone: i.timeZone })],
+];
+
+type Patch = Partial<Omit<typeof good, 'location'>> & { location?: Record<string, unknown> };
+const bad: Array<[string, Patch, RegExp]> = [
+  ['latitude above 90', { location: { latitude: 95, longitude: 77 } }, /^latitude must be a finite number of degrees from -90 to 90, got 95$/],
+  ['latitude below -90', { location: { latitude: -90.5, longitude: 77 } }, /latitude .* got -90\.5$/],
+  ['latitude NaN', { location: { latitude: Number.NaN, longitude: 77 } }, /latitude .* got NaN$/],
+  ['latitude infinite', { location: { latitude: Number.POSITIVE_INFINITY, longitude: 77 } }, /latitude .* got Infinity$/],
+  ['latitude missing', { location: { longitude: 77 } }, /latitude .* got undefined$/],
+  ['longitude 400 (was computed as 40° E)', { location: { latitude: 28, longitude: 400 } }, /^longitude must be a finite number of degrees from -180 to 180, got 400$/],
+  ['longitude below -180', { location: { latitude: 28, longitude: -180.01 } }, /longitude .* got -180\.01$/],
+  ['longitude NaN', { location: { latitude: 28, longitude: Number.NaN } }, /longitude .* got NaN$/],
+  ['longitude as a string', { location: { latitude: 28, longitude: '77' } }, /longitude .* got 77$/],
+  ['elevation NaN', { location: { latitude: 28, longitude: 77, elevation: Number.NaN } }, /^elevation must be a finite number of metres/],
+  ['date not YYYY-MM-DD', { date: '2026-1-15' }, /Expected a date as YYYY-MM-DD/],
+  ['date that does not exist', { date: '2026-02-30' }, /Invalid calendar date: 2026-02-30/],
+  ['unknown zone', { timeZone: 'Mars/Olympus' }, /Unknown IANA time zone: Mars\/Olympus/],
+  ['abbreviation EST (a fixed offset)', { timeZone: 'EST' }, /Ambiguous time zone "EST"/],
+  ['abbreviation IST (India, Israel or Ireland)', { timeZone: 'IST' }, /time zone/],
+];
+
+describe('shared input validation', () => {
+  for (const [name, call] of entryPoints) {
+    it.each(bad)(`${name} rejects %s with a RangeError`, (_label, patch, message) => {
+      const input = { ...good, ...patch, location: (patch.location ?? good.location) as typeof DELHI };
+      expect(() => call(input)).toThrow(RangeError);
+      expect(() => call(input)).toThrow(message);
+    });
+  }
+
+  it('accepts the full coordinate range, elevation and IANA names including UTC and Etc/…', () => {
+    for (const location of [
+      { latitude: 90, longitude: 180 },
+      { latitude: -90, longitude: -180 },
+      { latitude: 0, longitude: 0, elevation: 4500 },
+    ]) {
+      expect(() => assertValidPlaceAndDate({ ...good, location })).not.toThrow();
+    }
+    for (const timeZone of ['UTC', 'Etc/GMT-14', 'America/Argentina/Buenos_Aires', 'Asia/Kathmandu']) {
+      expect(() => assertValidPlaceAndDate({ ...good, timeZone })).not.toThrow();
+    }
+  });
+
+  it('valid input still computes (Apia, next to the date line)', () => {
+    const p = computePanchang({ date: '2026-01-15', location: { latitude: -13.8333, longitude: -171.7667 }, timeZone: 'Pacific/Apia' });
+    expect(p.sun.sunrise).toMatch(/^2026-01-15T06:\d\d:\d\d\+13:00$/);
+  });
+});

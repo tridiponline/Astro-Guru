@@ -122,7 +122,8 @@ function panchangSection(p: Panchang, place: Place, settings: ContextInput['sett
   const at = coord(place.latitude, place.longitude);
   lines.push(`PANCHANG for ${longDate(p.date)} at ${where ? `${where} (${at})` : `the place at ${at}`}`);
   lines.push('The Hindu day runs from sunrise to the next sunrise; each element lists every value in force during that day.');
-  if (p.warnings.length) lines.push(`- Note: ${p.warnings.includes('no-sunrise') ? 'the Sun does not rise' : 'the Sun does not set'} on this date here, so time-of-day periods are not given.`);
+  // The same notes the Panchang screen shows (polar regions only).
+  for (const w of p.warnings) lines.push(`- Note: ${name(`panchangWarning.${w}`)}`);
   lines.push(`- Sunrise ${clock(p.sun.sunrise, ref)}; sunset ${clock(p.sun.sunset, ref)}; next sunrise ${clock(p.sun.nextSunrise, ref)}`);
   lines.push(`- Moonrise ${clock(p.moon.moonrise, ref)}; moonset ${clock(p.moon.moonset, ref)}`);
   lines.push(`- Weekday (vara): ${name(`vara.${p.vara.key}`)}; lord ${graha(p.vara.lord)}`);

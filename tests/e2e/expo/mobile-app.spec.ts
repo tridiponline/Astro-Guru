@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { ASHA, expect, expectNoAxeViolations, seed, test } from '../fixtures';
+import { ASHA, expect, expectNoAxeViolations, seed, test, TROMSO } from '../fixtures';
 
 const openTab = (page: Page, name: RegExp) => page.getByRole('tab', { name }).or(page.getByRole('link', { name })).first().click();
 
@@ -133,4 +133,17 @@ test('Kundli: unknown birth time and deleting a profile (dark)', async ({ page, 
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('Born Wednesday, 15 August 1990 at 6:30 am, Varanasi, Uttar Pradesh')).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Ravi' })).toHaveCount(0);
+});
+
+// Audit CALC-2: the mobile Today screen names each missing day boundary.
+test('Today on a polar transition day explains what is missing', async ({ page, consoleErrors }) => {
+  void consoleErrors;
+  await seed(page, { place: TROMSO });
+  await page.goto('/?date=2026-11-27');
+  await expect(page.getByText('Friday, 27 November 2026')).toBeVisible();
+  await expect(page.getByText(/^The Sun sets but does not rise again for more than a day \(the polar night begins\)/)).toBeVisible();
+  await expect(page.getByText('Rahu Kaal', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Day', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Night', exact: true })).toHaveCount(0);
+  await expectNoAxeViolations(page);
 });

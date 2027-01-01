@@ -1,0 +1,281 @@
+{
+ "source": "US Naval Observatory, Astronomical Applications API v4 (rstt/oneday)",
+ "convention": "Upper limb on sea-level horizon with standard refraction; times local (tz offset given, dst=false), rounded to the minute; every Rise and Set on the date is listed in order",
+ "retrievedAt": "2027-01-01T04:26:18.197Z",
+ "records": [
+  {
+   "location": "utqiagvik",
+   "date": "2026-01-21",
+   "tzOffsetHours": -9,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-01-21&coords=71.2906,-156.7886&tz=-9&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously below the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "10:41"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "16:37"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Rise",
+     "time": "11:51"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "16:07"
+    },
+    {
+     "phen": "Set",
+     "time": "20:55"
+    }
+   ]
+  },
+  {
+   "location": "utqiagvik",
+   "date": "2026-01-22",
+   "tzOffsetHours": -9,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-01-22&coords=71.2906,-156.7886&tz=-9&dst=false",
+   "sun": [
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "10:37"
+    },
+    {
+     "phen": "Rise",
+     "time": "13:24"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "13:39"
+    },
+    {
+     "phen": "Set",
+     "time": "13:55"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "16:42"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Rise",
+     "time": "11:17"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "16:52"
+    },
+    {
+     "phen": "Set",
+     "time": "23:04"
+    }
+   ]
+  },
+  {
+   "location": "utqiagvik",
+   "date": "2026-01-23",
+   "tzOffsetHours": -9,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-01-23&coords=71.2906,-156.7886&tz=-9&dst=false",
+   "sun": [
+    {
+     "phen": "Begin Civil Twilight",
+     "time": "10:33"
+    },
+    {
+     "phen": "Rise",
+     "time": "12:59"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "13:39"
+    },
+    {
+     "phen": "Set",
+     "time": "14:21"
+    },
+    {
+     "phen": "End Civil Twilight",
+     "time": "16:46"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Rise",
+     "time": "10:46"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "17:37"
+    }
+   ]
+  },
+  {
+   "location": "vardo",
+   "date": "2026-05-13",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-05-13&coords=70.3705,31.1107&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Rise",
+     "time": "00:45"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:52"
+    },
+    {
+     "phen": "Set",
+     "time": "23:14"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Rise",
+     "time": "02:09"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "08:42"
+    },
+    {
+     "phen": "Set",
+     "time": "15:58"
+    }
+   ]
+  },
+  {
+   "location": "vardo",
+   "date": "2026-05-14",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-05-14&coords=70.3705,31.1107&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Rise",
+     "time": "00:29"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:52"
+    },
+    {
+     "phen": "Set",
+     "time": "23:47"
+    },
+    {
+     "phen": "Rise",
+     "time": "23:56"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Rise",
+     "time": "01:40"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "09:30"
+    },
+    {
+     "phen": "Set",
+     "time": "18:23"
+    }
+   ]
+  },
+  {
+   "location": "vardo",
+   "date": "2026-05-15",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-05-15&coords=70.3705,31.1107&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:52"
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "23:52"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Rise",
+     "time": "01:01"
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "10:23"
+    },
+    {
+     "phen": "Set",
+     "time": "22:01"
+    },
+    {
+     "phen": "Rise",
+     "time": "23:18"
+    }
+   ]
+  },
+  {
+   "location": "vardo",
+   "date": "2026-05-16",
+   "tzOffsetHours": 2,
+   "url": "https://aa.usno.navy.mil/api/rstt/oneday?date=2026-05-16&coords=70.3705,31.1107&tz=2&dst=false",
+   "sun": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Object continuously above the Twilight Limit",
+     "time": null
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:52"
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "23:52"
+    }
+   ],
+   "moon": [
+    {
+     "phen": "Object continuously above the Horizon",
+     "time": null
+    },
+    {
+     "phen": "Upper Transit",
+     "time": "11:21"
+    },
+    {
+     "phen": "Lower Transit",
+     "time": "23:51"
+    }
+   ]
+  }
+ ]
+}
