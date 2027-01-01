@@ -42,7 +42,6 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
 
   const choghadiyaTable = (part: 'day' | 'night') => (
     // Explicit roles keep table semantics when the rows are drawn as a list.
-    /* eslint-disable jsx-a11y/no-redundant-roles */
     <table className="rtable rtable--list rtable--periods" role="table" aria-label={`${t('term.choghadiya')} · ${t(`term.${part}`)}`}>
       <thead role="rowgroup">
         <tr role="row">
@@ -118,7 +117,6 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
           })}
       </tbody>
     </table>
-    /* eslint-enable jsx-a11y/no-redundant-roles */
   );
 
   return (
@@ -176,7 +174,7 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
             <Section id="sec-periods" title={t('term.periods')}>
               <Card padding="flush">
                 <div className="rtable-wrap">
-                  {/* eslint-disable jsx-a11y/no-redundant-roles */}
+                  {/* Explicit roles keep table semantics in list mode. */}
                   <table className="rtable rtable--list rtable--periods" role="table" aria-labelledby="sec-periods-title">
                     <thead role="rowgroup">
                       <tr role="row">
@@ -212,7 +210,6 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
                       })}
                     </tbody>
                   </table>
-                  {/* eslint-enable jsx-a11y/no-redundant-roles */}
                 </div>
               </Card>
             </Section>

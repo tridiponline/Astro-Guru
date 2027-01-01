@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { Place } from '@astro-guru/domain';
 import type { City } from '@astro-guru/domain/cities';
 import { useT } from '@/lib/i18n';
+import { Icon } from './icons';
 
 type CatalogModule = typeof import('@astro-guru/domain/cities');
 let catalogPromise: Promise<CatalogModule> | null = null;
@@ -158,7 +159,7 @@ export function PlacePicker({
       {allowLocate && (
         <div className="row">
           <button type="button" className="button" onClick={locateMe}>
-            <span aria-hidden="true">⌖</span> {t('ui.useMyLocation')}
+            <Icon name="place" /> {t('ui.useMyLocation')}
           </button>
         </div>
       )}

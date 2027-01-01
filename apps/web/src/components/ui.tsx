@@ -241,6 +241,7 @@ export interface Option<V extends string> {
 export function SegmentedControl<V extends string>({
   legend,
   hideLegend,
+  hint,
   name,
   value,
   options,
@@ -249,15 +250,22 @@ export function SegmentedControl<V extends string>({
 }: {
   legend: ReactNode;
   hideLegend?: boolean;
+  hint?: ReactNode;
   name: string;
   value: V;
   options: Option<V>[];
   onChange: (v: V) => void;
   className?: string;
 }) {
+  const hintId = useId();
   return (
-    <fieldset className={cx('segmented', className)}>
+    <fieldset className={cx('segmented', className)} aria-describedby={hint ? hintId : undefined}>
       <legend className={hideLegend ? 'visually-hidden' : 't-label'}>{legend}</legend>
+      {hint ? (
+        <p id={hintId} className="field__hint segmented__hint">
+          {hint}
+        </p>
+      ) : null}
       <div className="segmented__track">
         {options.map((o) => (
           <label key={o.value} className="segmented__option">
@@ -270,7 +278,6 @@ export function SegmentedControl<V extends string>({
   );
 }
 
-/** Day / night tabs (ARIA tabs pattern) with a caption per tab. */
 export function DayNightTabs({
   label,
   initial,
@@ -568,7 +575,7 @@ export function ListRow({
 
 // --- No place yet ---------------------------------------------------------------------
 
-export function ChoosePlace({ children }: { children: ReactNode }) {
+export function ChoosePlace({ lede, children }: { lede?: ReactNode; children: ReactNode }) {
   const t = useT();
   return (
     <section className="card choose-place" aria-labelledby="choose-place">
@@ -578,7 +585,7 @@ export function ChoosePlace({ children }: { children: ReactNode }) {
       <h1 id="choose-place" className="t-title">
         {t('ui.choosePlaceTitle')}
       </h1>
-      <p className="lede">{t('ui.choosePlaceLede')}</p>
+      <p className="lede">{lede ?? t('ui.choosePlaceLede')}</p>
       {children}
     </section>
   );

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { computeKundli, localDateOf } from '@astro-guru/astrology-engine';
 import { kundliInputFor, type Place, type Profile } from '@astro-guru/domain';
@@ -25,6 +24,9 @@ import { isSupportedDate } from '@/lib/dates';
 import { useActions, useAppStore } from '@/lib/store';
 import { useDateFormatter, useLocale, useT } from '@/lib/i18n';
 import { useNow } from '@/lib/useNow';
+import { useOnline } from '@/lib/useOnline';
+import { Icon, SunMark } from './icons';
+import { Button, Card, ChoiceList, ChoosePlace, ListRow, Notice, PageHeader, PageSkeleton, Skeleton } from './ui';
 import { PlacePicker } from './PlacePicker';
 
 type Status =
@@ -62,6 +64,7 @@ export function CompanionView() {
   const actions = useActions();
   const [declined, setDeclined] = useState(false);
   const nowMs = useNow();
+  const online = useOnline();
   const [status, setStatus] = useState<Status>({ kind: 'checking' });
   const [attempt, setAttempt] = useState(0);
 
@@ -78,25 +81,25 @@ export function CompanionView() {
     return () => ac.abort();
   }, [attempt]);
 
-  if (!hydrated || nowMs === null) return <div className="card skeleton" aria-busy="true">{t('common.loading')}</div>;
+  const retry = useCallback(() => {
+    setStatus({ kind: 'checking' });
+    setAttempt((n) => n + 1);
+  }, []);
 
-  const header = (
-    <div>
-      <h1>{t('companion.title')}</h1>
-      <p className="lede">{t('companion.lede')}</p>
-    </div>
-  );
+  // A check that failed while offline is repeated once the connection returns.
+  useEffect(() => {
+    if (status.kind !== 'failed') return;
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [status.kind, retry]);
+
+  if (!hydrated || nowMs === null) return <PageSkeleton />;
 
   if (!place) {
     return (
-      <div className="stack">
-        {header}
-        <section className="card" aria-labelledby="companion-place">
-          <h2 id="companion-place">{t('ui.choosePlaceTitle')}</h2>
-          <p className="lede">{t('companion.needPlace')}</p>
-          <PlacePicker onSelect={(pl) => actions.setPreferences({ place: pl })} />
-        </section>
-      </div>
+      <ChoosePlace lede={t('companion.needPlace')}>
+        <PlacePicker autoFocus onSelect={(pl) => actions.setPreferences({ place: pl })} />
+      </ChoosePlace>
     );
   }
 
@@ -106,58 +109,58 @@ export function CompanionView() {
   let body: ReactNode;
   if (status.kind === 'checking') {
     body = (
-      <p role="status" className="card">
-        {t('companion.checking')}
-      </p>
+      <Card className="companion-state" aria-busy>
+        <div className="companion-state__lines">
+          <Skeleton width="70%" />
+          <Skeleton width="55%" />
+          <Skeleton width="40%" />
+        </div>
+        <p role="status" className="t-body-sm muted">
+          {t('companion.checking')}
+        </p>
+      </Card>
     );
   } else if (status.kind === 'failed') {
-    body = (
-      <div className="card stack">
-        <p role="alert" className="error-text">
-          {t('companion.error.network')}
-        </p>
-        <div className="row">
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              setStatus({ kind: 'checking' });
-              setAttempt((n) => n + 1);
-            }}
-          >
-            {t('common.retry')}
-          </button>
-        </div>
-      </div>
+    body = online ? (
+      <Notice
+        tone="error"
+        action={
+          <Button onClick={retry}>{t('common.retry')}</Button>
+        }
+      >
+        <p>{t('companion.error.network')}</p>
+      </Notice>
+    ) : (
+      <OfflineNotice />
     );
   } else if (!status.available || status.signInRequired) {
     body = (
-      <div className="notice stack">
+      <Notice tone="info">
         <p>{t(status.available ? 'companion.error.sign-in' : 'companion.error.unavailable')}</p>
         <p>{t('companion.unavailableLede')}</p>
-      </div>
+      </Notice>
     );
   } else if (status.provider === 'anthropic' && consent !== COMPANION_CONSENT_VERSION) {
     // Questions go to a third-party AI model only after the person has read what is shared.
     body = (
-      <section className="card stack" aria-labelledby="companion-consent">
-        <h2 id="companion-consent">{t('companion.consent.heading')}</h2>
+      <Card as="section" className="companion-consent" aria-labelledby="companion-consent">
+        <h2 id="companion-consent" className="t-section">
+          {t('companion.consent.heading')}
+        </h2>
         <p>{t('companion.consent.text')}</p>
         <p>{t('companion.consent.retention')}</p>
-        <div className="row">
-          <button type="button" className="button button--primary" onClick={() => actions.setPreferences({ companionConsent: COMPANION_CONSENT_VERSION })}>
+        <div className="button-row">
+          <Button variant="primary" onClick={() => actions.setPreferences({ companionConsent: COMPANION_CONSENT_VERSION })}>
             {t('companion.consent.accept')}
-          </button>
-          <button type="button" className="button" onClick={() => setDeclined(true)}>
-            {t('companion.consent.later')}
-          </button>
+          </Button>
+          <Button onClick={() => setDeclined(true)}>{t('companion.consent.later')}</Button>
         </div>
         {declined && (
-          <p role="status" className="muted">
-            {t('companion.consent.declined')}
-          </p>
+          <Notice tone="info" live>
+            <p>{t('companion.consent.declined')}</p>
+          </Notice>
         )}
-      </section>
+      </Card>
     );
   } else {
     body = (
@@ -166,20 +169,43 @@ export function CompanionView() {
         place={place}
         date={date}
         nowMs={nowMs}
+        online={online}
         aiProvider={status.provider === 'anthropic'}
       />
     );
   }
 
   return (
-    <div className="stack">
-      {header}
-      {body}
-    </div>
+    <>
+      <PageHeader title={t('companion.title')} lede={t('companion.lede')} />
+      <div className="companion-page">{body}</div>
+    </>
   );
 }
 
-function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: string; nowMs: number; aiProvider: boolean }) {
+function OfflineNotice() {
+  const t = useT();
+  return (
+    <Notice tone="attention" live>
+      <p>{t('companion.offline')}</p>
+      <p>{t('companion.unavailableLede')}</p>
+    </Notice>
+  );
+}
+
+function Conversation({
+  place,
+  date,
+  nowMs,
+  online,
+  aiProvider,
+}: {
+  place: Place;
+  date: string;
+  nowMs: number;
+  online: boolean;
+  aiProvider: boolean;
+}) {
   const t = useT();
   const locale = useLocale();
   const formatDate = useDateFormatter();
@@ -198,7 +224,7 @@ function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: 
   const abort = useRef<AbortController | null>(null);
   const nextId = useRef(1);
   const input = useRef<HTMLTextAreaElement>(null);
-  const ids = { question: useId(), chart: useId(), chartNote: useId(), sees: useId() };
+  const ids = { asking: useId(), question: useId(), chart: useId(), chartNote: useId(), sees: useId(), start: useId() };
   const streaming = turns.some((x) => x.state === 'streaming');
 
   const profile = charted.find((p) => p.id === profileId) ?? null;
@@ -226,7 +252,7 @@ function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: 
 
   async function ask(question: string) {
     const q = question.trim();
-    if (!q || streaming) return;
+    if (!q || streaming || !online) return;
     const id = nextId.current++;
     const request: CompanionRequestInput = { locale, date, place, settings, chart, messages: conversationFor(exchangesOf(turns), q) };
     const ac = new AbortController();
@@ -271,11 +297,11 @@ function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: 
   const suggestions = ['tithi', 'timings', 'ekadashi', 'method', ...(chart?.dasha ? (['dasha'] as const) : [])] as const;
 
   return (
-    <>
-      <section className="card stack" aria-label={t('companion.conversation')}>
-        <p>
-          <strong>{t('companion.asking', { date: formatDate(date), place: placeText(place) })}</strong>
-        </p>
+    <div className="companion-layout">
+      <Card as="section" className="companion-context" aria-labelledby={ids.asking}>
+        <h2 id={ids.asking} className="t-subsection">
+          {t('companion.asking', { date: formatDate(date), place: placeText(place) })}
+        </h2>
         {charted.length > 0 && (
           <div className="field">
             <label htmlFor={ids.chart}>{t('companion.chartLabel')}</label>
@@ -292,14 +318,19 @@ function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: 
             </p>
           </div>
         )}
+      </Card>
 
+      <section className="companion-main" aria-label={t('companion.conversation')}>
+        {!online && <OfflineNotice />}
         {turns.length === 0 ? (
-          <div className="stack">
-            <h2 className="companion__subhead">{t('companion.suggestionsHeading')}</h2>
-            <ul className="plain-list companion__suggestions">
+          <div className="companion__start">
+            <h2 id={ids.start} className="t-section">
+              {t('companion.suggestionsHeading')}
+            </h2>
+            <ul className="companion__suggestions" aria-labelledby={ids.start}>
               {suggestions.map((s) => (
                 <li key={s}>
-                  <button type="button" className="button" onClick={() => void ask(t(`companion.suggestion.${s}`))}>
+                  <button type="button" className="button companion__suggestion" disabled={!online} onClick={() => void ask(t(`companion.suggestion.${s}`))}>
                     {t(`companion.suggestion.${s}`)}
                   </button>
                 </li>
@@ -307,35 +338,42 @@ function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: 
             </ul>
           </div>
         ) : (
-          <ol className="plain-list companion__turns">
+          <ol className="companion__turns">
             {turns.map((turn) => (
-              <li key={turn.id} className="stack">
+              <li key={turn.id} className="companion__turn">
                 <div className="companion__message companion__message--user">
-                  <p className="companion__speaker">{t('companion.you')}</p>
+                  <p className="companion__speaker visually-hidden">{t('companion.you')}</p>
                   <p className="companion__text">{turn.question}</p>
                 </div>
-                <div className="companion__message">
-                  <p className="companion__speaker">{t('companion.companion')}</p>
+                <div className="companion__message companion__message--reply">
+                  <p className="companion__speaker t-eyebrow">
+                    <SunMark size={14} />
+                    {t('companion.companion')}
+                  </p>
                   {turn.answer && <p className="companion__text">{turn.answer}</p>}
                   {turn.state === 'streaming' && !turn.answer && (
-                    <p className="muted" aria-hidden="true">
+                    <p className="companion__pending muted" aria-hidden="true">
                       …
                     </p>
                   )}
-                  {turn.state === 'refused' && <p>{t('companion.refused')}</p>}
+                  {turn.state === 'refused' && <p className="companion__text">{t('companion.refused')}</p>}
                   {turn.state === 'error' && turn.error && (
-                    <p className="error-text" role="alert">
-                      {t(turn.error.key, turn.error.params)}
-                    </p>
+                    <Notice tone="error">
+                      <p>{t(turn.error.key, turn.error.params)}</p>
+                    </Notice>
                   )}
-                  {turn.state === 'stopped' && <p className="muted">{t('companion.stopped')}</p>}
-                  {turn.state === 'length' && <p className="muted">{t('companion.lengthNote')}</p>}
-                  {turn.model && (
-                    <p className="muted companion__model">
-                      {t('companion.answeredBy', { model: turn.model === 'offline' ? t('companion.offlineModel') : turn.model })}
-                    </p>
+                  {turn.state === 'stopped' && <p className="t-body-sm muted">{t('companion.stopped')}</p>}
+                  {turn.state === 'length' && <p className="t-body-sm muted">{t('companion.lengthNote')}</p>}
+                  {(turn.model || (turn.signature && !streaming)) && (
+                    <div className="companion__meta">
+                      {turn.model && (
+                        <p className="companion__model t-caption">
+                          {t('companion.answeredBy', { model: turn.model === 'offline' ? t('companion.offlineModel') : turn.model })}
+                        </p>
+                      )}
+                      {turn.signature && !streaming && <ReportReply turn={turn} />}
+                    </div>
                   )}
-                  {turn.signature && !streaming && <ReportReply turn={turn} />}
                 </div>
               </li>
             ))}
@@ -346,7 +384,7 @@ function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: 
           {announcement}
         </p>
 
-        <form className="stack" onSubmit={submit}>
+        <form className="card companion__composer" onSubmit={submit}>
           <div className="field">
             <label htmlFor={ids.question}>{t('companion.questionLabel')}</label>
             <textarea
@@ -364,43 +402,50 @@ function Conversation({ place, date, nowMs, aiProvider }: { place: Place; date: 
               }}
             />
           </div>
-          <div className="row">
-            {streaming ? (
-              <button type="button" className="button" onClick={() => abort.current?.abort()}>
-                {t('companion.stop')}
-              </button>
-            ) : (
-              <button type="submit" className="button button--primary" disabled={!draft.trim()}>
-                {t('companion.send')}
-              </button>
-            )}
+          <div className="companion__actions">
             {turns.length > 0 && !streaming && (
-              <button type="button" className="button" onClick={() => setTurns([])}>
+              <Button variant="tertiary" onClick={() => setTurns([])}>
                 {t('companion.newConversation')}
-              </button>
+              </Button>
+            )}
+            {streaming ? (
+              <Button className="companion__send" onClick={() => abort.current?.abort()}>
+                {t('companion.stop')}
+              </Button>
+            ) : (
+              <Button type="submit" variant="primary" className="companion__send" disabled={!draft.trim() || !online}>
+                {t('companion.send')}
+              </Button>
             )}
           </div>
         </form>
-        <p className="muted">{t('companion.aiNote')}</p>
-        <p className="muted">{t(aiProvider ? 'companion.privacyNoteAi' : 'companion.privacyNote')}</p>
+        <div className="companion__notes t-body-sm">
+          <p>{t('companion.aiNote')}</p>
+          <p>{t(aiProvider ? 'companion.privacyNoteAi' : 'companion.privacyNote')}</p>
+        </div>
       </section>
 
-      <details className="card disclosure" onToggle={(e) => setShowContext(e.currentTarget.open)}>
-        <summary id={ids.sees}>{t('companion.seesHeading')}</summary>
-        <div className="stack">
-          <p className="muted">{t('companion.seesLede')}</p>
-          <p className="muted">{t('companion.seesLanguage')}</p>
-          {showContext && (
-            <div className="companion__context" role="region" aria-labelledby={ids.sees} tabIndex={0}>
-              <pre>{contextText}</pre>
-            </div>
-          )}
-          <p>
-            <Link href="/about">{t('method.title')}</Link>
-          </p>
-        </div>
-      </details>
-    </>
+      <Card padding="flush" className="companion-sees">
+        <details className="disclosure" onToggle={(e) => setShowContext(e.currentTarget.open)}>
+          <summary className="disclosure__summary" id={ids.sees}>
+            <span className="disclosure__heading">
+              <span className="disclosure__title">{t('companion.seesHeading')}</span>
+            </span>
+            <Icon name="chevronDown" className="disclosure__chevron" />
+          </summary>
+          <div className="disclosure__body companion-sees__body">
+            <p className="t-body-sm muted">{t('companion.seesLede')}</p>
+            <p className="t-body-sm muted">{t('companion.seesLanguage')}</p>
+            {showContext && (
+              <div className="companion__context" role="region" aria-labelledby={ids.sees} tabIndex={0}>
+                <pre>{contextText}</pre>
+              </div>
+            )}
+          </div>
+          <ListRow href="/about" icon="about" title={t('method.title')} />
+        </details>
+      </Card>
+    </div>
   );
 }
 
@@ -413,22 +458,19 @@ function ReportReply({ turn }: { turn: Turn }) {
   const [note, setNote] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const ids = { heading: useId(), note: useId() };
-  const opener = useRef<HTMLButtonElement>(null);
 
   if (state === 'sent') {
     return (
-      <p role="status" className="muted">
+      <p role="status" className="t-caption muted">
         {t('companion.report.sent')}
       </p>
     );
   }
   if (!open) {
     return (
-      <div className="row">
-        <button type="button" ref={opener} className="button" onClick={() => setOpen(true)}>
-          {t('companion.report.open')}
-        </button>
-      </div>
+      <Button variant="tertiary" icon="report" className="companion__report-open" onClick={() => setOpen(true)}>
+        {t('companion.report.open')}
+      </Button>
     );
   }
   const send = async (e: FormEvent) => {
@@ -445,42 +487,41 @@ function ReportReply({ turn }: { turn: Turn }) {
     }
   };
   return (
-    <form className="card stack companion__report" aria-labelledby={ids.heading} onSubmit={send}>
-      <h3 id={ids.heading}>{t('companion.report.heading')}</h3>
-      <p className="muted">{t('companion.report.lede')}</p>
-      <fieldset className="stack">
-        <legend>{t('companion.report.reasonLabel')}</legend>
-        {REPORT_REASONS.map((r) => (
-          <label key={r} className="check">
-            <input type="radio" name={`reason-${turn.id}`} value={r} checked={reason === r} onChange={() => setReason(r)} />
-            {t(`companion.report.reason.${r}`)}
-          </label>
-        ))}
-      </fieldset>
+    <form className="card card--quiet companion__report" aria-labelledby={ids.heading} onSubmit={send}>
+      <h3 id={ids.heading} className="t-subsection">
+        {t('companion.report.heading')}
+      </h3>
+      <p className="t-body-sm muted">{t('companion.report.lede')}</p>
+      <ChoiceList
+        label={t('companion.report.reasonLabel')}
+        name={`reason-${turn.id}`}
+        value={reason}
+        options={REPORT_REASONS.map((r) => ({ value: r, label: t(`companion.report.reason.${r}`) }))}
+        onChange={setReason}
+      />
       <div className="field">
         <label htmlFor={ids.note}>{t('companion.report.noteLabel')}</label>
         <textarea id={ids.note} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <p className="muted">{t('companion.report.privacy')}</p>
+      <p className="t-body-sm muted">{t('companion.report.privacy')}</p>
       {state === 'failed' && (
-        <p role="alert" className="error-text">
-          {t('companion.report.failed')}
-        </p>
+        <Notice tone="error">
+          <p>{t('companion.report.failed')}</p>
+        </Notice>
       )}
-      <div className="row">
-        <button type="submit" className="button button--primary" disabled={state === 'sending'}>
+      <div className="button-row">
+        <Button type="submit" variant="primary" disabled={state === 'sending'}>
           {t('companion.report.send')}
-        </button>
-        <button
-          type="button"
-          className="button"
+        </Button>
+        <Button
+          variant="tertiary"
           onClick={() => {
             setOpen(false);
             setState('idle');
           }}
         >
           {t('companion.report.cancel')}
-        </button>
+        </Button>
       </div>
     </form>
   );

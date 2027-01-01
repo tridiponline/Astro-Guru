@@ -447,6 +447,9 @@ th .badge--now {
   opacity: 0;
   cursor: pointer;
 }
+.segmented__hint {
+  margin-bottom: 8px;
+}
 .segmented__option:hover {
   background: var(--ag-color-surface);
 }

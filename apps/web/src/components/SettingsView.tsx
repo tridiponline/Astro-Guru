@@ -1,48 +1,23 @@
 'use client';
 
-import { useId, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react';
+import { useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react';
 import { appDataOf, exportAppData, ImportError, importAppData, type AppData, type AppState, type NotificationRule } from '@astro-guru/domain';
 import { LOCALE_NAMES, SUPPORTED_LOCALES, isLocale } from '@astro-guru/i18n';
 import { useActions, useAppStore } from '@/lib/store';
 import { useT } from '@/lib/i18n';
 import { PlacePicker } from './PlacePicker';
+import { Button, Card, ChoiceList, ListRow, Notice, PageHeader, PageSkeleton, Section, SegmentedControl } from './ui';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function RadioGroup<V extends string>({ legend, hint, name, value, options, onChange }: {
-  legend: string;
-  hint?: string;
-  name: string;
-  value: V;
-  options: ReadonlyArray<{ value: V; label: string }>;
-  onChange: (v: V) => void;
-}) {
-  const hintId = useId();
+/** A settings group: a Section holding one flush card whose rows are separated by dividers. */
+function Group({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
-    <fieldset aria-describedby={hint ? hintId : undefined}>
-      <legend>{legend}</legend>
-      {hint && (
-        <p id={hintId} className="field__hint">
-          {hint}
-        </p>
-      )}
-      {options.map((o) => (
-        <label key={o.value} className="check">
-          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
-          {o.label}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-function Section({ id, title, children, lede }: { id: string; title: string; lede?: string; children: ReactNode }) {
-  return (
-    <section className="card stack" aria-labelledby={`${id}-title`} id={id}>
-      <h2 id={`${id}-title`}>{title}</h2>
-      {lede && <p className="muted">{lede}</p>}
-      {children}
-    </section>
+    <Section id={id} title={title} description={description}>
+      <Card padding="flush" className="group-list">
+        {children}
+      </Card>
+    </Section>
   );
 }
 
@@ -67,87 +42,99 @@ export function SettingsView() {
   const prefs = useAppStore((s) => s.preferences);
   const actions = useActions();
 
-  if (!hydrated) return <div className="card skeleton" aria-busy="true">{t('common.loading')}</div>;
+  if (!hydrated) return <PageSkeleton />;
 
   return (
-    <div className="stack">
-      <div>
-        <h1>{t('nav.settings')}</h1>
-        <p className="lede">{t('ui.settingsLede')}</p>
+    <>
+      <PageHeader title={t('nav.settings')} lede={t('ui.settingsLede')} />
+      <div className="settings">
+        <Group id="place" title={t('ui.defaultPlace')}>
+          {prefs.place && (
+            <p className="group-list__row">
+              {t('ui.currentPlace', {
+                place: [prefs.place.name, prefs.place.region, prefs.place.countryCode].filter(Boolean).join(', '),
+              })}
+            </p>
+          )}
+          <div className="group-list__row">
+            <PlacePicker onSelect={(place) => actions.setPreferences({ place })} />
+          </div>
+        </Group>
+
+        <Group id="display" title={t('ui.displaySection')}>
+          <div className="group-list__row field">
+            <label htmlFor="language">{t('ui.language')}</label>
+            <select id="language" value={prefs.language} onChange={(e) => isLocale(e.target.value) && actions.setPreferences({ language: e.target.value })}>
+              {SUPPORTED_LOCALES.map((l) => (
+                <option key={l} value={l} lang={l}>
+                  {LOCALE_NAMES[l]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="group-list__row">
+            <SegmentedControl
+              legend={t('ui.theme')}
+              name="theme"
+              value={prefs.theme}
+              onChange={(theme) => actions.setPreferences({ theme })}
+              options={[
+                { value: 'system', label: t('ui.themeSystem') },
+                { value: 'light', label: t('ui.themeLight') },
+                { value: 'dark', label: t('ui.themeDark') },
+              ]}
+            />
+          </div>
+          <div className="group-list__row">
+            <SegmentedControl
+              legend={t('ui.timeFormat')}
+              name="time-format"
+              value={prefs.timeFormat}
+              onChange={(timeFormat) => actions.setPreferences({ timeFormat })}
+              options={[
+                { value: '12h', label: t('ui.time12') },
+                { value: '24h', label: t('ui.time24') },
+              ]}
+            />
+          </div>
+        </Group>
+
+        <Group id="calculation" title={t('ui.calculationSection')}>
+          <div className="group-list__row">
+            <SegmentedControl
+              legend={t('ui.monthSystem')}
+              hint={t('ui.monthSystemHint')}
+              name="month-system"
+              value={prefs.lunarMonthSystem}
+              onChange={(lunarMonthSystem) => actions.setPreferences({ lunarMonthSystem })}
+              options={[
+                { value: 'purnimanta', label: t('term.purnimanta') },
+                { value: 'amanta', label: t('term.amanta') },
+              ]}
+            />
+          </div>
+          <div className="group-list__row">
+            <ChoiceList
+              label={t('ui.riseSetConvention')}
+              name="rise-set"
+              value={prefs.riseSet}
+              onChange={(riseSet) => actions.setPreferences({ riseSet })}
+              options={[
+                { value: 'upper-limb-refracted', label: t('ui.riseSetUpper') },
+                { value: 'center-unrefracted', label: t('ui.riseSetCenter') },
+              ]}
+            />
+          </div>
+        </Group>
+
+        <Reminders />
+        <DataSection />
+
+        <Group id="about-app" title={t('nav.about')}>
+          <ListRow href="/about" icon="about" title={t('ui.aboutTitle')} />
+        </Group>
       </div>
-
-      <Section id="place" title={t('ui.defaultPlace')}>
-        {prefs.place && (
-          <p>
-            {t('ui.currentPlace', {
-              place: [prefs.place.name, prefs.place.region, prefs.place.countryCode].filter(Boolean).join(', '),
-            })}
-          </p>
-        )}
-        <PlacePicker onSelect={(place) => actions.setPreferences({ place })} />
-      </Section>
-
-      <Section id="display" title={t('ui.displaySection')}>
-        <div className="field">
-          <label htmlFor="language">{t('ui.language')}</label>
-          <select id="language" value={prefs.language} onChange={(e) => isLocale(e.target.value) && actions.setPreferences({ language: e.target.value })}>
-            {SUPPORTED_LOCALES.map((l) => (
-              <option key={l} value={l} lang={l}>
-                {LOCALE_NAMES[l]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <RadioGroup
-          legend={t('ui.theme')}
-          name="theme"
-          value={prefs.theme}
-          onChange={(theme) => actions.setPreferences({ theme })}
-          options={[
-            { value: 'system', label: t('ui.themeSystem') },
-            { value: 'light', label: t('ui.themeLight') },
-            { value: 'dark', label: t('ui.themeDark') },
-          ]}
-        />
-        <RadioGroup
-          legend={t('ui.timeFormat')}
-          name="time-format"
-          value={prefs.timeFormat}
-          onChange={(timeFormat) => actions.setPreferences({ timeFormat })}
-          options={[
-            { value: '12h', label: t('ui.time12') },
-            { value: '24h', label: t('ui.time24') },
-          ]}
-        />
-      </Section>
-
-      <Section id="calculation" title={t('ui.calculationSection')}>
-        <RadioGroup
-          legend={t('ui.monthSystem')}
-          hint={t('ui.monthSystemHint')}
-          name="month-system"
-          value={prefs.lunarMonthSystem}
-          onChange={(lunarMonthSystem) => actions.setPreferences({ lunarMonthSystem })}
-          options={[
-            { value: 'purnimanta', label: t('term.purnimanta') },
-            { value: 'amanta', label: t('term.amanta') },
-          ]}
-        />
-        <RadioGroup
-          legend={t('ui.riseSetConvention')}
-          name="rise-set"
-          value={prefs.riseSet}
-          onChange={(riseSet) => actions.setPreferences({ riseSet })}
-          options={[
-            { value: 'upper-limb-refracted', label: t('ui.riseSetUpper') },
-            { value: 'center-unrefracted', label: t('ui.riseSetCenter') },
-          ]}
-        />
-      </Section>
-
-      <Reminders />
-      <DataSection />
-    </div>
+    </>
   );
 }
 
@@ -191,21 +178,26 @@ function Reminders() {
           : t('ui.dailySummary');
 
   return (
-    <Section id="reminders" title={t('ui.reminders')} lede={t('ui.remindersLede')}>
-      {effective === 'unsupported' && <p className="notice">{t('ui.notificationsUnsupported')}</p>}
-      {effective === 'denied' && <p className="notice">{t('ui.notificationsBlocked')}</p>}
-      <ul className="stack plain-list">
+    <Group id="reminders" title={t('ui.reminders')} description={t('ui.remindersLede')}>
+      {(effective === 'unsupported' || effective === 'denied') && (
+        <div className="group-list__row">
+          <Notice tone="attention">
+            <p>{t(effective === 'unsupported' ? 'ui.notificationsUnsupported' : 'ui.notificationsBlocked')}</p>
+          </Notice>
+        </div>
+      )}
+      <ul className="group-list__list">
         {rules.map((r) => {
           const label = ruleLabel(r);
           return (
-            <li key={r.id}>
-              <fieldset>
-                <legend>{label}</legend>
+            <li key={r.id} className="group-list__row">
+              <fieldset className="reminder-rule">
+                <legend className="t-label">{label}</legend>
                 <label className="check">
                   <input type="checkbox" checked={r.enabled} disabled={effective === 'unsupported'} onChange={(e) => void setEnabled(r, e.target.checked)} />
                   {r.enabled ? t('common.on') : t('common.off')}
                 </label>
-                <div className="row">
+                <div className="reminder-rule__fields">
                   {(r.kind === 'period' || r.kind === 'sun') && (
                     <div className="field">
                       <label htmlFor={`${r.id}-minutes`}>{t('ui.minutesBefore')}</label>
@@ -244,8 +236,8 @@ function Reminders() {
           );
         })}
       </ul>
-      <fieldset>
-        <legend>{t('ui.quietHoursLabel')}</legend>
+      <fieldset className="group-list__row reminder-rule">
+        <legend className="t-label">{t('ui.quietHoursLabel')}</legend>
         <label className="check">
           <input
             type="checkbox"
@@ -255,7 +247,7 @@ function Reminders() {
           {quiet ? t('ui.quietHours', { start: quiet.start, end: quiet.end }) : t('common.off')}
         </label>
         {quiet && (
-          <div className="row">
+          <div className="reminder-rule__fields">
             <div className="field">
               <label htmlFor="quiet-start">{t('ui.quietStart')}</label>
               <input id="quiet-start" type="time" value={quiet.start} onChange={(e) => TIME_RE.test(e.target.value) && actions.setPreferences({ quietHours: { ...quiet, start: e.target.value } })} />
@@ -267,7 +259,7 @@ function Reminders() {
           </div>
         )}
       </fieldset>
-    </Section>
+    </Group>
   );
 }
 
@@ -307,34 +299,34 @@ function DataSection() {
   }
 
   return (
-    <Section id="data" title={t('ui.yourData')}>
-      <div className="row">
-        <button type="button" className="button" onClick={onExport}>
-          {t('ui.exportData')}
-        </button>
-        <button type="button" className="button" onClick={() => fileInput.current?.click()}>
-          {t('ui.importData')}
-        </button>
+    <Group id="data" title={t('ui.yourData')}>
+      <div className="group-list__row button-row">
+        <Button onClick={onExport}>{t('ui.exportData')}</Button>
+        <Button onClick={() => fileInput.current?.click()}>{t('ui.importData')}</Button>
         <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={onImport} aria-label={t('ui.importData')} />
-        <button type="button" className="button button--danger" onClick={() => dialog.current?.showModal()}>
-          {t('ui.deleteData')}
-        </button>
       </div>
-      <p role="status" className={status?.kind === 'error' ? 'error-text' : undefined}>
-        {status?.text}
-      </p>
+      <div className="group-list__row">
+        <Button variant="danger" icon="delete" onClick={() => dialog.current?.showModal()}>
+          {t('ui.deleteData')}
+        </Button>
+        <p role="status" className={status?.kind === 'error' ? 'data-status data-status--error' : 'data-status'}>
+          {status?.text}
+        </p>
+      </div>
       <dialog ref={dialog} className="dialog" aria-labelledby="delete-title" aria-describedby="delete-desc">
-        <h2 id="delete-title">{t('ui.deleteTitle')}</h2>
+        <h2 id="delete-title" className="t-section">
+          {t('ui.deleteTitle')}
+        </h2>
         <p id="delete-desc">{t('ui.deleteConfirm')}</p>
-        <div className="row">
-          <button type="button" className="button" autoFocus onClick={() => dialog.current?.close()}>
+        <div className="button-row dialog__actions">
+          <Button autoFocus onClick={() => dialog.current?.close()}>
             {t('common.cancel')}
-          </button>
-          <button type="button" className="button button--danger" onClick={() => void onConfirmDelete()}>
+          </Button>
+          <Button variant="danger" onClick={() => void onConfirmDelete()}>
             {t('common.delete')}
-          </button>
+          </Button>
         </div>
       </dialog>
-    </Section>
+    </Group>
   );
 }

@@ -376,6 +376,9 @@ html:lang(hi) .site-footer {
 .stack > * + * {
   margin-top: var(--ag-space-4);
 }
+.stack > [role='status']:empty {
+  margin-top: 0;
+}
 .stack-lg > * + * {
   margin-top: var(--ag-space-6);
 }
