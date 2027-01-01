@@ -14,7 +14,7 @@ import {
   VARA_KEYS,
   YOGA_KEYS,
 } from '@astro-guru/astrology-engine';
-import { createI18n, en, formatCivilDate, formatClockTime, formatDuration, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
+import { createI18n, en, formatCivilDate, formatClockTime, formatDuration, formatNotification, formatRangeOnDay, formatRangePartsOnDay, formatTime, joinRangeParts, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
 
 function leaves(obj: unknown, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
@@ -174,6 +174,67 @@ describe('lookup and formatting', () => {
     expect(formatRangeOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', opts)).toBe('00:20 – 01:30 (next day)');
     expect(formatRangeOnDay('2026-01-14T23:50:00+05:30', '2026-01-15T00:40:00+05:30', '2026-01-15', opts)).toBe('23:50 (previous day) – 00:40');
     expect(formatRangeOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', { ...opts, locale: 'hi' })).toBe('00:20 – 01:30 (अगले दिन)');
+  });
+});
+
+describe('formatRangePartsOnDay', () => {
+  // The output of formatRangeOnDay before it was rebuilt from these parts.
+  function legacyRange(startIso: string, endIso: string, referenceDate: string, opts: { locale: 'en' | 'hi'; timeZone: string; hour12: boolean }) {
+    const marker = (iso: string) => {
+      const d = civilDateInZone(iso, opts.timeZone);
+      return d > referenceDate ? lookup(opts.locale, 'common.nextDay') : d < referenceDate ? lookup(opts.locale, 'common.previousDay') : '';
+    };
+    const s = formatTime(startIso, opts);
+    const e = formatTime(endIso, opts);
+    const ms = marker(startIso);
+    const me = marker(endIso);
+    const range = (a: string, b: string) => interpolate(lookup(opts.locale, 'common.range'), { start: a, end: b });
+    if (ms && ms === me) return `${range(s, e)} ${me}`;
+    return range(ms ? `${s} ${ms}` : s, me ? `${e} ${me}` : e);
+  }
+
+  const cases: Array<[string, string, string]> = [
+    ['2026-01-15T23:10:00+05:30', '2026-01-16T00:20:00+05:30', '2026-01-15'],
+    ['2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15'],
+    ['2026-01-14T23:50:00+05:30', '2026-01-15T00:40:00+05:30', '2026-01-15'],
+    ['2026-01-15T06:45:00+05:30', '2026-01-15T08:05:00+05:30', '2026-01-15'],
+    ['2026-01-14T23:50:00+05:30', '2026-01-16T00:40:00+05:30', '2026-01-15'],
+    // Nishita on 2026-01-15 at Varanasi
+    ['2026-01-15T23:40:00+05:30', '2026-01-16T00:33:00+05:30', '2026-01-15'],
+  ];
+
+  it('joins to exactly the formatRangeOnDay text in every locale and clock', () => {
+    for (const locale of ['en', 'hi'] as const) {
+      for (const hour12 of [true, false]) {
+        const opts = { locale, timeZone: 'Asia/Kolkata', hour12 };
+        for (const [a, b, ref] of cases) {
+          const parts = formatRangePartsOnDay(a, b, ref, opts);
+          expect(joinRangeParts(parts, locale)).toBe(legacyRange(a, b, ref, opts));
+          expect(formatRangeOnDay(a, b, ref, opts)).toBe(legacyRange(a, b, ref, opts));
+        }
+      }
+    }
+    expect(formatRangeOnDay('2026-01-15T23:40:00+05:30', '2026-01-16T00:33:00+05:30', '2026-01-15', { locale: 'en', timeZone: 'Asia/Kolkata', hour12: true })).toBe(
+      '11:40 pm – 12:33 am (next day)',
+    );
+  });
+
+  it('puts a shared marker after the range and otherwise marks each end', () => {
+    const opts = { locale: 'en' as const, timeZone: 'Asia/Kolkata', hour12: false };
+    expect(formatRangePartsOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', opts)).toEqual({
+      start: '00:20',
+      end: '01:30',
+      startMarker: '',
+      endMarker: '',
+      sharedMarker: '(next day)',
+    });
+    expect(formatRangePartsOnDay('2026-01-14T23:50:00+05:30', '2026-01-16T00:40:00+05:30', '2026-01-15', opts)).toEqual({
+      start: '23:50',
+      end: '00:40',
+      startMarker: '(previous day)',
+      endMarker: '(next day)',
+      sharedMarker: '',
+    });
   });
 });
 

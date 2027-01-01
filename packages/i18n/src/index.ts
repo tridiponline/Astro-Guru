@@ -105,19 +105,49 @@ export function formatTimeOnDay(iso: string, referenceDate: string, opts: TimeFo
   return marker ? `${text} ${marker}` : text;
 }
 
+/** The pieces of a start–end span, so a screen can keep each time on one line. */
+export interface RangeParts {
+  start: string;
+  end: string;
+  /** Marker after the start time ("(previous day)"), empty when none or shared. */
+  startMarker: string;
+  /** Marker after the end time ("(next day)"), empty when none or shared. */
+  endMarker: string;
+  /** Marker after the whole range when both ends fall on the same other day. */
+  sharedMarker: string;
+}
+
+/**
+ * The parts of `formatRangeOnDay`: formatted start and end times plus their
+ * day markers. When both ends fall on the same other day there is only a
+ * `sharedMarker`; otherwise each end carries its own.
+ */
+export function formatRangePartsOnDay(startIso: string, endIso: string, referenceDate: string, opts: TimeFormatOptions): RangeParts {
+  const start = formatTime(startIso, opts);
+  const end = formatTime(endIso, opts);
+  const ms = dayMarker(startIso, opts.timeZone, referenceDate, opts.locale);
+  const me = dayMarker(endIso, opts.timeZone, referenceDate, opts.locale);
+  if (ms && ms === me) return { start, end, startMarker: '', endMarker: '', sharedMarker: me };
+  return { start, end, startMarker: ms, endMarker: me, sharedMarker: '' };
+}
+
+/** Join range parts with the locale's `common.range` template. */
+export function joinRangeParts(parts: RangeParts, locale: Locale): string {
+  const withMarker = (text: string, marker: string) => (marker ? `${text} ${marker}` : text);
+  const range = interpolate(lookup(locale, 'common.range'), {
+    start: withMarker(parts.start, parts.startMarker),
+    end: withMarker(parts.end, parts.endMarker),
+  });
+  return withMarker(range, parts.sharedMarker);
+}
+
 /**
  * A start–end span on a Panchang day. The day marker is attached once: to
  * the end when only the end crosses midnight, after the whole range when
  * both ends fall on the same other day.
  */
 export function formatRangeOnDay(startIso: string, endIso: string, referenceDate: string, opts: TimeFormatOptions): string {
-  const s = formatTime(startIso, opts);
-  const e = formatTime(endIso, opts);
-  const ms = dayMarker(startIso, opts.timeZone, referenceDate, opts.locale);
-  const me = dayMarker(endIso, opts.timeZone, referenceDate, opts.locale);
-  const range = (start: string, end: string) => interpolate(lookup(opts.locale, 'common.range'), { start, end });
-  if (ms && ms === me) return `${range(s, e)} ${me}`;
-  return range(ms ? `${s} ${ms}` : s, me ? `${e} ${me}` : e);
+  return joinRangeParts(formatRangePartsOnDay(startIso, endIso, referenceDate, opts), opts.locale);
 }
 
 /** A whole number of minutes as "1 h 19 min" / "45 min" in the locale. */

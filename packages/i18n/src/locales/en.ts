@@ -109,6 +109,10 @@ export const en = {
     shareData: 'Share a copy of my data',
     notificationsBlockedApp: 'Notifications are turned off for Astro Guru. Turn them on in your device settings to get reminders.',
     openSettings: 'Open device settings',
+    // Quiet Sky (task 16, docs/DESIGN.md §8): shared by web and mobile
+    horaSummary: '12 day and 12 night planetary hours',
+    onThisPage: 'On this page',
+    settingsSections: 'Settings sections',
   },
   common: {
     loading: 'Loading…',
@@ -374,6 +378,8 @@ export const en = {
     ephemeris: 'Ephemeris: {{name}}',
     verified: 'Checked against the US Naval Observatory and NASA JPL Horizons; see the accuracy report.',
     day: 'The Hindu day runs from sunrise to the next sunrise.',
+    // Quiet Sky (task 16, docs/DESIGN.md §8): shared by web and mobile
+    summary: '{{system}} ayanamsa · {{zone}}',
   },
   notify: {
     period: {
@@ -481,6 +487,10 @@ export const en = {
     showMore: 'Show more',
     noSunrise: 'The Sun does not rise at this place on {{dates}}, so those days were not searched.',
     activityNote: 'Rules for particular ceremonies, such as marriage or house-warming, are not applied. For those, follow your family or temple tradition.',
+    // Quiet Sky (task 16, docs/DESIGN.md §8): shared by web and mobile
+    emptyTitle: 'Matching times will appear here',
+    emptyBody: 'Choose what to look for, then select “{{button}}”.',
+    changeSearch: 'Change search',
     rule: {
       'hindu-day': 'Each day is searched from sunrise to the next sunrise.',
       'period-tables': 'Avoided periods use the same traditional tables as the daily Panchang.',
@@ -567,6 +577,8 @@ export const en = {
     methodDasha: 'Vimshottari dasha year: {{days}} days.',
     methodVerified: 'Planet and node positions are checked against NASA JPL Horizons; see the accuracy report.',
     disclaimer: 'A chart describes the sky at birth. Astro Guru explains traditional meanings but does not predict events or outcomes.',
+    // Quiet Sky (task 16, docs/DESIGN.md §8): shared by web and mobile
+    keyPlacements: 'Key placements',
   },
   companion: {
     title: 'Companion',
@@ -649,6 +661,19 @@ export const en = {
     needPlace: 'Choose a place first: the companion explains the Panchang for a place and date.',
     askAboutDay: 'Ask the companion about this day',
     askAboutChart: 'Ask the companion about this chart',
+    // Quiet Sky (task 16, docs/DESIGN.md §8): shared by web and mobile
+    offline: 'You are offline. The companion needs an internet connection.',
+  },
+  // Quiet Sky (task 16, docs/DESIGN.md §8): shared by web and mobile
+  glance: {
+    title: 'At a glance',
+    next: 'Next',
+    keyTimes: 'Key times',
+    begins: '{{name}} begins',
+    ends: '{{name}} ends',
+    in: 'in {{duration}}',
+    choghadiyaName: '{{name}} Choghadiya',
+    horaName: 'Hora of {{graha}}',
   },
   grahaShort: {
     sun: 'Su',
