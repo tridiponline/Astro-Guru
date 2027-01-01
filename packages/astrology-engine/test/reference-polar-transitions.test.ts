@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { MS_PER_DAY } from '../src/math';
-import { hinduDayBounds, POLAR_SPAN_MS } from '../src/panchang/dayBoundaries';
+import { hinduDayBounds, type HinduDayBounds } from '../src/panchang/dayBoundaries';
 import { computePanchang } from '../src/panchang/panchang';
 import { addDays, endOfLocalDay, localDateOf, toLocalIso } from '../src/time';
+import { POLAR_EDGE_DATES, POLAR_EDGE_LOCATIONS, POLAR_TRANSITION_DATES } from './fixtures/reference-plan';
+import { loadFixture, type UsnoRiseSetFixture } from './helpers/reference';
 import {
-  POLAR_EDGE_DATES,
-  POLAR_EDGE_LOCATIONS,
-  POLAR_TRANSITION_DATES,
-  POLAR_TRANSITION_LOCATION_ID,
-  REFERENCE_LOCATIONS,
-  type ReferenceLocation,
-} from './fixtures/reference-plan';
-import { loadFixture, stats, usnoLocalToMs, type UsnoRiseSetFixture } from './helpers/reference';
+  boundaryMismatches,
+  polarEdgesVsUsno,
+  polarEdgeUsno,
+  POLAR_EDGE_BOUNDARIES,
+  POLAR_EDGE_CASES,
+  polarTransitionPlace,
+  POLAR_TRANSITION_BOUNDARIES,
+  POLAR_TRANSITION_CASES,
+  polarTransitionsVsUsno,
+  TOLERANCE,
+  usnoSunEvents,
+} from './helpers/verification';
 
 /**
  * Day boundaries on Tromsø's polar transition days (audit CALC-2) against
@@ -20,127 +25,49 @@ import { loadFixture, stats, usnoLocalToMs, type UsnoRiseSetFixture } from './he
  * so the tolerance is the same 45 s as the main rise/set test.
  *
  * The expected boundaries are taken from the USNO events alone with the
- * engine's documented rule: the sunset is the first one within 24 h after the
- * sunrise, the next sunrise the first within 24 h after that sunset, the
- * previous sunset the last within 24 h before the sunrise; a daytime or night
- * of 24 h or more is polar and has no such boundary. An expected "none" is
- * only accepted when USNO data covers the whole 24 h it was looked for in.
+ * engine's documented rule (usnoSunEvents in helpers/verification.ts, shared
+ * with the calculation verification register): the sunset is the first one
+ * within 24 h after the sunrise, the next sunrise the first within 24 h after
+ * that sunset, the previous sunset the last within 24 h before the sunrise; a
+ * daytime or night of 24 h or more is polar and has no such boundary. An
+ * expected "none" is only accepted when USNO data covers the whole 24 h it
+ * was looked for in.
  */
 const fixture = loadFixture<UsnoRiseSetFixture>('usno-rise-set-polar-transitions.json');
-const loc = REFERENCE_LOCATIONS.find((l) => l.id === POLAR_TRANSITION_LOCATION_ID)!;
-const TOLERANCE_MS = 45_000;
+const loc = polarTransitionPlace();
+const TOLERANCE_MS = TOLERANCE.riseSetSeconds * 1000;
 
-type Kind = 'Rise' | 'Set';
-type Bounds = ReturnType<typeof hinduDayBounds>;
-type Pair = { label: string; engine: number | null; usno: number | null };
-
-/** The Sun's rises and sets that USNO lists for one place, with the rule-based lookups used below. */
-function usnoSun(records: UsnoRiseSetFixture['records'], place: ReferenceLocation) {
-  const events = records.flatMap((rec) =>
-    rec.sun
-      .filter((p): p is { phen: Kind; time: string } => (p.phen === 'Rise' || p.phen === 'Set') && p.time !== null)
-      .map((p) => ({ kind: p.phen, ms: usnoLocalToMs(rec.date, p.time, rec.tzOffsetHours) })),
-  );
-  const covered = new Set(records.map((r) => r.date));
-
-  /** Fails unless the fixture has a record for every civil date that [from, to] touches. */
-  function assertCovered(from: number, to: number) {
-    for (let t = from; ; t += MS_PER_DAY / 2) {
-      const d = localDateOf(Math.min(t, to), place.timeZone);
-      expect(covered.has(d), `USNO data for ${d}`).toBe(true);
-      if (t >= to) break;
-    }
-  }
-
-  function firstAfter(kind: Kind, after: number): number | null {
-    const found = events.find((e) => e.kind === kind && e.ms > after && e.ms < after + POLAR_SPAN_MS);
-    assertCovered(after, found ? found.ms : after + POLAR_SPAN_MS);
-    return found ? found.ms : null;
-  }
-
-  function lastBefore(kind: Kind, before: number): number | null {
-    const found = events.filter((e) => e.kind === kind && e.ms < before && e.ms >= before - POLAR_SPAN_MS).at(-1);
-    assertCovered(found ? found.ms : before - POLAR_SPAN_MS, before);
-    return found ? found.ms : null;
-  }
-
-  /** The first sunrise USNO lists on a civil date, or null (the fixture must cover the date). */
-  function riseOn(date: string): number | null {
-    expect(covered.has(date), `USNO data for ${date}`).toBe(true);
-    return events.find((e) => e.kind === 'Rise' && localDateOf(e.ms, place.timeZone) === date)?.ms ?? null;
-  }
-
-  /** Engine boundaries for a date next to those derived from the USNO events. */
-  function compare(date: string): { pairs: Pair[]; engine: Bounds } {
-    const engine = hinduDayBounds(date, place.timeZone, place);
-    const rise = riseOn(date)!;
-    const set = firstAfter('Set', rise);
-    const next = set !== null ? firstAfter('Rise', set) : null;
-    const previous = lastBefore('Set', rise);
-    return {
-      engine,
-      pairs: [
-        { label: `${place.id} ${date} sunrise`, engine: engine.sunrise, usno: rise },
-        { label: `${place.id} ${date} sunset after sunrise`, engine: engine.sunset, usno: set },
-        { label: `${place.id} ${date} next sunrise`, engine: engine.nextSunrise, usno: next },
-        { label: `${place.id} ${date} previous sunset`, engine: engine.previousSunset, usno: previous },
-      ],
-    };
-  }
-
-  return { covered, riseOn, compare };
-}
-
-const tromso = usnoSun(fixture.records, loc);
-
-/** Each boundary USNO implies exists in the engine within the tolerance, and each one it implies missing is missing. */
-function expectPairsAgree(pairs: Pair[], timeZone: string) {
-  const show = (ms: number | null) => (ms === null ? 'none' : toLocalIso(ms, timeZone));
-  for (const { label, engine: mine, usno } of pairs) {
-    const msg = `${label}: engine ${show(mine)} vs USNO ${show(usno)}`;
-    expect(mine === null, msg).toBe(usno === null);
-    if (mine !== null && usno !== null) expect(Math.abs(mine - usno), msg).toBeLessThanOrEqual(TOLERANCE_MS);
-  }
-}
+const tromso = usnoSunEvents(fixture.records, loc);
 
 /** Never a sunset before the day's sunrise, never a next sunrise before the sunset. */
-function expectOrdered(engine: Bounds) {
+function expectOrdered(engine: HinduDayBounds) {
   if (engine.sunset !== null) expect(engine.sunset).toBeGreaterThan(engine.sunrise!);
   if (engine.nextSunrise !== null) expect(engine.nextSunrise).toBeGreaterThan(engine.sunset!);
   if (engine.previousSunset !== null) expect(engine.previousSunset).toBeLessThan(engine.sunrise!);
 }
-
-const CASES: Array<[string, string[]]> = [
-  // date, warnings the boundaries imply
-  ['2026-01-15', ['no-previous-sunset']], // first sunrise after the polar night
-  ['2026-05-17', []], // the previous sunset is 76 min before sunrise (a backward search once returned the sunrise itself)
-  ['2026-05-18', ['no-sunset-after-sunrise']], // the midnight sun begins
-  ['2026-07-26', []], // first sunset after the midnight sun, 30 min before sunrise
-  ['2026-07-27', []],
-  ['2026-11-27', ['no-next-sunrise']], // last sunrise before the polar night
-];
 
 describe('polar transition day boundaries vs USNO (Tromsø)', () => {
   it('the fixture covers the planned dates', () => {
     expect([...tromso.covered]).toEqual(POLAR_TRANSITION_DATES);
   });
 
-  it.each(CASES)('%s: sunrise, sunset, next sunrise and previous sunset', (date, warnings) => {
+  it.each(POLAR_TRANSITION_CASES)('%s: sunrise, sunset, next sunrise and previous sunset', (date, warnings) => {
     const { engine, pairs } = tromso.compare(date);
-    expectPairsAgree(pairs, loc.timeZone);
+    // Each boundary USNO implies exists in the engine within the tolerance, and each one it implies missing is missing.
+    expect(boundaryMismatches(pairs)).toEqual([]);
     expect(engine.warnings).toEqual(warnings);
     expectOrdered(engine);
   });
 
   it('agreement over every boundary that exists', () => {
-    const errors = CASES.flatMap(([date]) => tromso.compare(date).pairs)
-      .filter((p) => p.engine !== null && p.usno !== null)
-      .map((p) => ({ value: (p.engine! - p.usno!) / 1000, label: p.label }));
-    const s = stats(errors);
+    const c = polarTransitionsVsUsno();
+    const s = c.stats;
     console.info(`[accuracy] polar transition boundaries: n=${s.count} max=${s.maxAbs.toFixed(1)}s mean=${s.meanAbs.toFixed(1)}s worst=${s.worst}`);
     // 6 sunrises + 5 sunsets + 4 next sunrises + 5 previous sunsets.
-    expect(s.count).toBe(20);
-    expect(s.maxAbs).toBeLessThanOrEqual(TOLERANCE_MS / 1000);
+    expect(s.count).toBe(POLAR_TRANSITION_BOUNDARIES);
+    expect(s.maxAbs).toBeLessThanOrEqual(TOLERANCE.riseSetSeconds);
+    expect(c.mismatches).toEqual([]);
+    expect(c.warningMismatches).toEqual([]);
   });
 
   it('the Panchang shows the same boundaries and divides only the nights that exist', () => {
@@ -168,32 +95,24 @@ describe('polar transition day boundaries vs USNO (Tromsø)', () => {
  * civil date, with no sunrise on 05-15 or 05-16.
  */
 describe('polar edge days vs USNO (Utqiagvik, Vardø)', () => {
-  const edges = loadFixture<UsnoRiseSetFixture>('usno-rise-set-polar-edges.json');
   const place = (id: string) => POLAR_EDGE_LOCATIONS.find((l) => l.id === id)!;
-  const usno = (id: string) => usnoSun(edges.records.filter((r) => r.location === id), place(id));
+  const usno = polarEdgeUsno;
 
   it('the fixture covers the planned dates', () => {
     for (const l of POLAR_EDGE_LOCATIONS) expect([...usno(l.id).covered]).toEqual(POLAR_EDGE_DATES[l.id]);
   });
 
   it('the first sunrise on each date, or none, as USNO lists it', () => {
-    for (const l of POLAR_EDGE_LOCATIONS) {
-      const u = usno(l.id);
-      for (const date of POLAR_EDGE_DATES[l.id]!) {
-        const mine = hinduDayBounds(date, l.timeZone, l).sunrise;
-        const theirs = u.riseOn(date);
-        expect(mine === null, `${l.id} ${date}`).toBe(theirs === null);
-        if (mine !== null) expect(Math.abs(mine - theirs!), `${l.id} ${date}`).toBeLessThanOrEqual(TOLERANCE_MS);
-      }
-    }
+    const first = polarEdgesVsUsno().firstSunrise;
+    expect(first.pairs.map((p) => p.label)).toEqual(
+      POLAR_EDGE_LOCATIONS.flatMap((l) => POLAR_EDGE_DATES[l.id]!.map((date) => `${l.id} ${date} first sunrise`)),
+    );
+    expect(first.mismatches).toEqual([]);
   });
 
-  it.each([
-    ['utqiagvik', '2026-01-22', ['no-previous-sunset']], // first sunrise after the polar night
-    ['vardo', '2026-05-14', []], // sunset 23:47 and next sunrise 23:56 on the same date
-  ] as const)('%s %s: sunrise, sunset, next sunrise and previous sunset', (id, date, warnings) => {
+  it.each(POLAR_EDGE_CASES)('%s %s: sunrise, sunset, next sunrise and previous sunset', (id, date, warnings) => {
     const { engine, pairs } = usno(id).compare(date);
-    expectPairsAgree(pairs, place(id).timeZone);
+    expect(boundaryMismatches(pairs)).toEqual([]);
     expect(engine.warnings).toEqual(warnings);
     expectOrdered(engine);
   });
@@ -220,14 +139,13 @@ describe('polar edge days vs USNO (Utqiagvik, Vardø)', () => {
   });
 
   it('agreement over every boundary that exists', () => {
-    const errors = [usno('utqiagvik').compare('2026-01-22'), usno('vardo').compare('2026-05-14')]
-      .flatMap((c) => c.pairs)
-      .filter((p) => p.engine !== null && p.usno !== null)
-      .map((p) => ({ value: (p.engine! - p.usno!) / 1000, label: p.label }));
-    const s = stats(errors);
+    const c = polarEdgesVsUsno();
+    const s = c.stats;
     console.info(`[accuracy] polar edge boundaries: n=${s.count} max=${s.maxAbs.toFixed(1)}s mean=${s.meanAbs.toFixed(1)}s worst=${s.worst}`);
     // Utqiagvik: sunrise, sunset, next sunrise (no previous sunset); Vardø: all four.
-    expect(s.count).toBe(7);
-    expect(s.maxAbs).toBeLessThanOrEqual(TOLERANCE_MS / 1000);
+    expect(s.count).toBe(POLAR_EDGE_BOUNDARIES);
+    expect(s.maxAbs).toBeLessThanOrEqual(TOLERANCE.riseSetSeconds);
+    expect(c.mismatches).toEqual([]);
+    expect(c.warningMismatches).toEqual([]);
   });
 });

@@ -14,26 +14,37 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import * as A from 'astronomy-engine';
+import { isDeepStrictEqual } from 'node:util';
 import { meanAyanamsa } from '../src/ayanamsa';
-import { tropicalAscendant, tropicalMidheaven } from '../src/ascendant';
-import { nutationAndObliquity, type Body } from '../src/ephemeris';
+import { type Body } from '../src/ephemeris';
 import { vimshottariDasha } from '../src/kundli/kundli';
 import { navamsaSign } from '../src/kundli/tables';
-import { atan2Deg, cosDeg, DEG, formatDms, sinDeg } from '../src/math';
+import { formatDms } from '../src/math';
 import { computePanchang } from '../src/panchang/panchang';
 import { choghadiya, dayParts, horas, type PeriodKey } from '../src/panchang/periods';
 import { karanaKey, tithiKey } from '../src/panchang/tables';
-import { REFERENCE_DATES, REFERENCE_LOCATIONS } from '../test/fixtures/reference-plan';
+import { addDays } from '../src/time';
+import { POLAR_EDGE_DATES, POLAR_EDGE_LOCATIONS, REFERENCE_DATES, REFERENCE_LOCATIONS } from '../test/fixtures/reference-plan';
 import {
+  BRAHMA_IN_SPAN,
+  brahmaInSpanDelhi,
+  brahmaInSpanVardo,
   CHOGHADIYA_DAY_START,
   CHOGHADIYA_NIGHT_START,
   classicalNavamsaSign,
   clockRange,
+  creditedBrahma,
   DUR_MUHURTAM_12H,
   GULIKA_12H,
+  HISTORICAL_LOCAL_TIME_CASES,
+  historicalLocalTimeMismatches,
   KSHAYA_1982_83,
+  KSHAYA_PRATIPADA_2026,
+  kshayaPratipadaFacts,
   MUHURTAS_12H,
+  navamsaCaseCheck,
+  NAVAMSA_SENSITIVITY,
+  navamsaWarningScan,
   PURNIMANTA_AROUND_ADHIKA,
   RAHU_KAAL_12H,
   syntheticDay,
@@ -43,6 +54,8 @@ import {
 } from '../test/helpers/pinned';
 import { jdToMs, loadFixture, type ErrorStats } from '../test/helpers/reference';
 import {
+  ASCENDANT_SAMPLE,
+  ascendantOnHorizon,
   instantOfJdTT,
   lahiriAnchorCheck,
   LIMBS,
@@ -51,6 +64,14 @@ import {
   meanNodeVsMeeus,
   moonPhasesVsUsno,
   osculatingNodeVsHorizons,
+  polarAscendantCheck,
+  POLAR_EDGE_BOUNDARIES,
+  POLAR_EDGE_CASES,
+  polarEdgesVsUsno,
+  polarTransitionPlace,
+  POLAR_TRANSITION_BOUNDARIES,
+  POLAR_TRANSITION_CASES,
+  polarTransitionsVsUsno,
   provenance,
   publishedAyanamsa,
   riseSetVsUsno,
@@ -59,7 +80,10 @@ import {
   spicaVsPublished,
   TOLERANCE,
   transitionsVsHorizons,
+  TROMSO_ASCENDANT,
+  tromsoAscendantExample,
   type AngleCheck,
+  type PolarBoundaryComparison,
 } from '../test/helpers/verification';
 
 export type Status = 'Independently validated' | 'Pinned' | 'Not verified';
@@ -79,12 +103,18 @@ export interface RegisterRow {
 
 const DELHI = { latitude: 28.6139, longitude: 77.209 };
 const IST = 'Asia/Kolkata';
+const PLACE_NAMES: Record<string, string> = { tromso: 'Tromsø', utqiagvik: 'Utqiagvik', vardo: 'Vardø' };
 
 const day = (iso: string) => iso.slice(0, 10);
 const sec = (x: number) => `${x.toFixed(1)} s`;
 const arcsec = (x: number, digits = 2) => `${x.toFixed(digits)}″`;
 const signed = (x: number, digits = 2) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(digits)}″`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** 13.333… → "13°20′". */
+const degMin = (x: number) => {
+  const m = Math.round(x * 60);
+  return `${Math.floor(m / 60)}°${String(m % 60).padStart(2, '0')}′`;
+};
 
 function summary(s: ErrorStats, unit: (x: number) => string): string {
   return `n = ${s.count}; max |Δ| ${unit(s.maxAbs)}, mean |Δ| ${unit(s.meanAbs)}; worst: ${s.worst ?? '—'}`;
@@ -182,6 +212,7 @@ function independentRows(): RegisterRow[] {
         status: IV,
         pass: r.presenceMismatches.length === 0 && r.absentInBoth > 0,
       });
+      rows.push(...polarBoundaryRows());
     }
   }
 
@@ -279,6 +310,68 @@ function independentRows(): RegisterRow[] {
   }
 
   return rows;
+}
+
+/** "2026-01-15, 05-17, 05-18": a date list that repeats the year once. */
+function dateList(dates: readonly string[]): string {
+  return dates.map((d, i) => (i > 0 && d.slice(0, 4) === dates[i - 1]!.slice(0, 4) ? d.slice(5) : d)).join(', ');
+}
+
+/** Actual column of a polar day-boundary comparison. */
+function polarSummary(c: PolarBoundaryComparison): string {
+  const dates = c.cases.length;
+  const warningsOk = dates - c.warningMismatches.length;
+  return `${summary(c.stats, sec)}; ${c.absentInBoth} absent in both, ${c.mismatches.length} mismatches; warnings as implied on ${warningsOk} of ${dates} dates`;
+}
+
+/** Day boundaries on polar transition and polar edge days vs USNO (audit CALC-2; test/reference-polar-transitions.test.ts). */
+function polarBoundaryRows(): RegisterRow[] {
+  const IV: Status = 'Independently validated';
+  const endpoint = ['USNO Astronomical Applications API v4, rstt/oneday', 'https://aa.usno.navy.mil/api/rstt/oneday'] as const;
+  const rule =
+    'Upper limb, standard refraction, as above. The expected boundaries come from the USNO events alone with the engine’s rule: sunset = first within 24 h after the sunrise, next sunrise = first within 24 h after that sunset, previous sunset = last within 24 h before the sunrise; a daytime or night of 24 h or more has none (24 h is an app convention, not a traditional rule). A missing boundary must be missing in both and named in the Panchang `warnings`';
+  const tol = TOLERANCE.riseSetSeconds;
+
+  const t = polarTransitionsVsUsno();
+  const tromso = polarTransitionPlace();
+  const e = polarEdgesVsUsno();
+  const edgePlace = (id: string) => {
+    const l = POLAR_EDGE_LOCATIONS.find((x) => x.id === id)!;
+    return `${PLACE_NAMES[id]} (${l.latitude.toFixed(2)}° N)`;
+  };
+  const edgeDates = POLAR_EDGE_LOCATIONS.reduce((n, l) => n + POLAR_EDGE_DATES[l.id]!.length, 0);
+  return [
+    {
+      calculation: 'Day boundaries on polar transition days: sunrise, the sunset after it, the next sunrise and the previous sunset',
+      reference: `${fixtureRef('usno-rise-set-polar-transitions.json', ...endpoint)}; \`test/reference-polar-transitions.test.ts\` (audit CALC-2)`,
+      convention: rule,
+      input: `${PLACE_NAMES[tromso.id]} (${tromso.latitude.toFixed(2)}° N), ${dateList(POLAR_TRANSITION_CASES.map(([d]) => d))}: first sunrise after the polar night, start and end of the midnight sun, last sunrise before the polar night`,
+      expected: 'USNO local time (HH:MM); none where USNO implies none',
+      actual: polarSummary(t),
+      tolerance: `≤ ${tol} s`,
+      status: IV,
+      pass:
+        t.stats.count === POLAR_TRANSITION_BOUNDARIES && t.stats.maxAbs <= tol && t.mismatches.length === 0 && t.warningMismatches.length === 0,
+    },
+    {
+      calculation:
+        'Day boundaries on polar edge days: a first sunrise after a date without one, and a night that ends on the same civil date',
+      reference: `${fixtureRef('usno-rise-set-polar-edges.json', ...endpoint)}; \`test/reference-polar-transitions.test.ts\` (review of the CALC-2 and CALC-3 fixes)`,
+      convention: `${rule}. Also the first sunrise, or none, on every fixture date`,
+      input: `${POLAR_EDGE_CASES.map(([id, date]) => `${edgePlace(id)} ${date}`).join('; ')}; first sunrise on ${edgeDates} dates`,
+      expected: 'USNO local time (HH:MM); none where USNO implies none',
+      actual: `${polarSummary(e)}. First sunrise: ${e.firstSunrise.agree} agree, ${e.firstSunrise.absentInBoth} absent in both, ${e.firstSunrise.mismatches.length} mismatches`,
+      tolerance: `≤ ${tol} s`,
+      status: IV,
+      pass:
+        e.stats.count === POLAR_EDGE_BOUNDARIES &&
+        e.stats.maxAbs <= tol &&
+        e.mismatches.length === 0 &&
+        e.warningMismatches.length === 0 &&
+        e.firstSunrise.pairs.length === edgeDates &&
+        e.firstSunrise.mismatches.length === 0,
+    },
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -442,7 +535,7 @@ function pinnedRows(): RegisterRow[] {
   rows.push({
     calculation: 'Abhijit, Vijaya, Nishita and Brahma muhurtas',
     reference:
-      '`src/panchang/periods.ts`: 8th and 11th day muhurta, 8th night muhurta, 14th muhurta of the previous night; `test/panchang.test.ts`',
+      '`src/panchang/periods.ts`: 8th and 11th day muhurta, 8th night muhurta, 14th muhurta of the previous night; no source citation; `test/panchang.test.ts`',
     convention: 'Muhurta = 1/15 of day or night; same every weekday (Abhijit carries a “not observed on Wednesday” note)',
     input: `${synth} (all 7 weekdays)`,
     expected: muhurtaKeys.map((k) => `${k.replace('-muhurta', '')} ${MUHURTAS_12H[k]}`).join(' · '),
@@ -450,6 +543,37 @@ function pinnedRows(): RegisterRow[] {
     tolerance: EXACT_TIME,
     status: P,
     pass: muhurtaKeys.every((k, i) => muhurtaActual[i] === `${k.replace('-muhurta', '')} ${MUHURTAS_12H[k]}`),
+  });
+
+  // Planner's in-span Brahma Muhurta (audit CALC-3), as in test/muhurat.test.ts.
+  const D = BRAHMA_IN_SPAN.delhi;
+  const V = BRAHMA_IN_SPAN.vardo;
+  const delhi = brahmaInSpanDelhi();
+  const delhiAgree = delhi.days.filter((d) => d.credited !== null && d.credited.contiguous && d.nextBrahma !== null && sameJson(d.credited.range, d.nextBrahma)).length;
+  const delhiFirst = creditedBrahma(delhi.result, D.startDate)?.range ?? null;
+  const vardo = brahmaInSpanVardo();
+  const clock = (iso: string | null) => (iso ? iso.slice(11, 19) : '—');
+  const isoRange = (r: readonly (string | null)[] | null) => (r ? `${r[0]!.slice(0, 10)} ${clock(r[0]!)}–${clock(r[1]!)}` : '—');
+  rows.push({
+    calculation: 'Brahma Muhurta inside the Muhurat planner’s search span (sunrise → next sunrise)',
+    reference:
+      'Engine-pinned; `findMuhurat` in `src/muhurat/planner.ts` (rule `brahma-before-next-sunrise`); `test/muhurat.test.ts` (audit CALC-3). Brahma Muhurta itself as in the row above',
+    convention:
+      'The Panchang lists the Brahma Muhurta of the night before sunrise, outside the search span. The planner uses the 14th of the 15 muhurtas of the day’s own night (sunset → next sunrise); where the next date starts at that sunrise this is the Brahma Muhurta the next date’s Panchang lists',
+    input: `New Delhi, ${D.days} days from ${D.startDate}, Brahma Muhurta preferred; Vardø (${V.location.latitude.toFixed(2)}° N) ${V.date}, whose night ${clock(V.night[0])}–${clock(V.night[1])} ends on the same civil date (no sunrise on ${addDays(V.date, 1)})`,
+    expected: `Each Delhi day credits the next date’s Panchang Brahma Muhurta, as one contiguous stretch; ${D.startDate}: ${isoRange(D.first)}. Vardø: ${isoRange(V.credited)}`,
+    actual: `${delhiAgree} of ${D.days} days equal the next date’s Panchang value; ${D.startDate}: ${isoRange(delhiFirst)}. Vardø: ${isoRange(vardo.credited?.range ?? null)} (14th of 15 parts of ${vardo.night.map(clock).join('–')}: ${isoRange(vardo.ownNight)})`,
+    tolerance: 'exact (to the second)',
+    status: P,
+    pass:
+      delhiAgree === D.days &&
+      delhi.days.length === D.days &&
+      sameJson(delhiFirst, D.first) &&
+      vardo.credited !== null &&
+      vardo.credited.contiguous &&
+      sameJson(vardo.credited.range, V.credited) &&
+      sameJson(vardo.credited.range, vardo.ownNight) &&
+      sameJson(vardo.night, V.night),
   });
 
   const chogDay = WEEKDAYS.map((_, i) => choghadiya(syntheticDay(i))[0]!.key);
@@ -471,7 +595,7 @@ function pinnedRows(): RegisterRow[] {
   const weekdayLords = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn'];
   rows.push({
     calculation: 'Hora (planetary hours)',
-    reference: '`HORA_ORDER` (descending geocentric period, the Chaldean order) in `src/panchang/tables.ts`; `test/panchang.test.ts`',
+    reference: '`HORA_ORDER` (descending geocentric period, the Chaldean order) in `src/panchang/tables.ts`; rule stated, no source citation; `test/panchang.test.ts`',
     convention: '12 equal day and 12 equal night parts; the first hora after sunrise belongs to the weekday lord',
     input: synth,
     expected: `First hora: ${startText(weekdayLords)}`,
@@ -490,7 +614,7 @@ function pinnedRows(): RegisterRow[] {
   rows.push({
     calculation: 'Tithi and karana names',
     reference:
-      '`tithiKey`, `karanaKey` in `src/panchang/tables.ts` (fixed karanas Kimstughna, Shakuni, Chatushpada, Naga); `test/panchang.test.ts`',
+      '`tithiKey`, `karanaKey` in `src/panchang/tables.ts` (fixed karanas Kimstughna, Shakuni, Chatushpada, Naga); no source citation; `test/panchang.test.ts`',
     convention: 'Tithi 1–30; karana = half-tithi 0–59',
     input: `Tithi ${tithiNums.join(', ')}; karana ${karanaIdx.join(', ')}`,
     expected: `${tithiExpected.join(', ')}; ${karanaExpected.join(', ')}`,
@@ -538,7 +662,7 @@ function pinnedRows(): RegisterRow[] {
   const samvatText = (p: typeof before) => `${p.date}: ${cap(p.lunarMonth.amanta.key)}, VS ${p.samvat.vikram} / Shaka ${p.samvat.shaka}`;
   rows.push({
     calculation: 'Vikram and Shaka samvat change',
-    reference: 'Engine-pinned; `test/panchang.test.ts` (2026-03-19 is not asserted: audit CALC-9)',
+    reference: 'Engine-pinned; `test/panchang.test.ts` (2026-03-19, between these dates, is in the next row)',
     convention: 'Year follows the amanta month at sunrise (Chaitradi)',
     input: 'New Delhi, 2026-03-18 and 2026-03-20',
     expected: '2026-03-18: Phalguna, VS 2082 / Shaka 1947; 2026-03-20: Chaitra, VS 2083 / Shaka 1948',
@@ -546,6 +670,28 @@ function pinnedRows(): RegisterRow[] {
     tolerance: 'exact',
     status: P,
     pass: before.samvat.vikram === 2082 && before.samvat.shaka === 1947 && after.samvat.vikram === 2083 && after.samvat.shaka === 1948,
+  });
+
+  // Samvat and month at sunrise on a kshaya Pratipada (audit CALC-9), as in test/panchang.test.ts.
+  const K9 = KSHAYA_PRATIPADA_2026;
+  const k9 = kshayaPratipadaFacts(
+    computePanchang({ date: K9.date, location: DELHI, timeZone: IST }),
+    computePanchang({ date: K9.next.date, location: DELHI, timeZone: IST }),
+  );
+  const k9Text = (f: typeof K9) =>
+    `${f.date}: tithis at sunrise and after ${f.tithiNumbers.join(', ')}; Pratipada from ${f.pratipadaStart.slice(11)}${f.pratipadaKshaya ? ', ends before the next sunrise (kshaya)' : ''}; ${cap(f.amanta.key)}, VS ${f.samvat.vikram} / Shaka ${f.samvat.shaka}. ${f.next.date}: ${cap(f.next.tithi.paksha)} ${cap(f.next.tithi.key)}, ${cap(f.next.amanta.key)}, VS ${f.next.samvat.vikram} / Shaka ${f.next.samvat.shaka}`;
+  rows.push({
+    calculation: 'Samvat and lunar month taken at sunrise when Chaitra Shukla Pratipada is kshaya',
+    reference:
+      'Engine-pinned; `test/panchang.test.ts` (audit CALC-9). The Pratipada start agrees with the USNO new moon (01:23 UT, `usno-moon-phases.json`). Published calendars are said to mark 19 Mar 2026 as the New Year; that observance rule is not applied and no citable source for it is stored (PAN-17)',
+    convention:
+      'Month and year are those in force at sunrise (`method.samvat`, `method.lunarMonth`); the year changes at the first sunrise in amanta Chaitra. A Pratipada that starts after sunrise and ends before the next one never holds a sunrise',
+    input: `New Delhi, ${K9.date} and ${K9.next.date}`,
+    expected: k9Text(K9),
+    actual: k9Text(k9),
+    tolerance: 'exact (Pratipada start to the minute)',
+    status: P,
+    pass: isDeepStrictEqual(k9, K9),
   });
 
   const makara = computePanchang({ date: '2026-01-14', location: DELHI, timeZone: IST }).sunSign;
@@ -586,7 +732,7 @@ function pinnedRows(): RegisterRow[] {
   const dashaYears = dasha.mahadashas.reduce((s, m) => s + m.years, 0);
   rows.push({
     calculation: 'Vimshottari dasha',
-    reference: '`VIMSHOTTARI_ORDER` and `VIMSHOTTARI_YEARS` in `src/panchang/tables.ts`; `test/kundli.test.ts`',
+    reference: '`VIMSHOTTARI_ORDER` and `VIMSHOTTARI_YEARS` in `src/panchang/tables.ts`; no source citation; `test/kundli.test.ts`',
     convention: 'First lord from the Moon’s nakshatra, balance = unused share of it; 120-year cycle',
     input: 'Moon at 46°40′ (middle of Rohini)',
     expected: 'Moon, Mars, Rahu, Jupiter, Saturn, Mercury, Ketu, Venus, Sun; balance 5 years; total 120 years',
@@ -599,41 +745,137 @@ function pinnedRows(): RegisterRow[] {
       dashaYears === 120,
   });
 
-  // Ascendant property sample (seeded): the same check as test/kundli.test.ts.
+  // Ascendant property checks: a seeded sample from the ranges test/kundli.test.ts draws from
+  // (helpers/verification.ts), with the same checks and tolerances.
+  const S = ASCENDANT_SAMPLE;
   const rand = mulberry32(20261231);
+  const randomInstant = () => Math.floor(S.fromMs + rand() * (S.toMs - S.fromMs));
+  const randomLongitude = () => -180 + rand() * 360;
+  const horizonTol = TOLERANCE.ascendantHorizon;
   let maxAlt = 0;
   let minAz = 360;
   let maxAz = 0;
   let maxMc = 0;
-  const horizonOf = (lambda: number, ms: number, lat: number, lon: number) => {
-    const eps = nutationAndObliquity(ms).trueObliquity;
-    const ra = (atan2Deg(sinDeg(lambda) * cosDeg(eps), cosDeg(lambda)) + 360) % 360;
-    const dec = Math.asin(sinDeg(eps) * sinDeg(lambda)) / DEG;
-    return A.Horizon(new Date(ms), new A.Observer(lat, lon, 0), ra / 15, dec);
-  };
-  const t0 = Date.UTC(1900, 0, 1);
-  const t1 = Date.UTC(2100, 0, 1);
-  for (let i = 0; i < 300; i++) {
-    const ms = Math.floor(t0 + rand() * (t1 - t0));
-    const lat = -60 + rand() * 120;
-    const lon = -180 + rand() * 360;
-    const asc = horizonOf(tropicalAscendant(ms, lat, lon), ms, lat, lon);
-    maxAlt = Math.max(maxAlt, Math.abs(asc.altitude));
-    minAz = Math.min(minAz, asc.azimuth);
-    maxAz = Math.max(maxAz, asc.azimuth);
-    const mc = horizonOf(tropicalMidheaven(ms, lon), ms, lat, lon);
-    maxMc = Math.max(maxMc, Math.abs(Math.sin(mc.azimuth * DEG)));
+  let polarRuns = 0;
+  for (let i = 0; i < S.runs; i++) {
+    const ms = randomInstant();
+    const lat = -S.maxLatitude + rand() * 2 * S.maxLatitude;
+    const h = ascendantOnHorizon(ms, lat, randomLongitude());
+    if (Math.abs(lat) > S.polarCircle) polarRuns++;
+    maxAlt = Math.max(maxAlt, Math.abs(h.altitude));
+    minAz = Math.min(minAz, h.azimuth);
+    maxAz = Math.max(maxAz, h.azimuth);
+    maxMc = Math.max(maxMc, h.mcSinAzimuth);
   }
   rows.push({
     calculation: 'Ascendant and midheaven',
     reference: 'Property check only (no independent reference): astronomy-engine’s own horizon transform; `test/kundli.test.ts`',
     convention: 'Ascendant = rising point of the ecliptic on the eastern horizon; MC on the meridian',
-    input: '300 seeded random instants 1900–2100, latitudes ±60°',
-    expected: 'Ascendant altitude 0 and azimuth 0°–180°; MC azimuth 0° or 180°',
-    actual: `max |altitude| ${maxAlt.toExponential(1)}°; azimuth ${minAz.toFixed(1)}°–${maxAz.toFixed(1)}°; max |sin MC azimuth| ${maxMc.toExponential(1)}`,
-    tolerance: '< 0.0001',
+    input: `${S.runs.toLocaleString('en')} seeded random instants 1900–2100, latitude uniform in ±${S.maxLatitude}°, longitude uniform (the test draws a new sample from the same ranges on every run)`,
+    expected: `Ascendant altitude 0 and azimuth 0°–180°; MC azimuth 0° or 180°; more than ${S.minPolarRuns} instants inside a polar circle`,
+    actual: `max |altitude| ${maxAlt.toExponential(1)}°; azimuth ${minAz.toFixed(1)}°–${maxAz.toFixed(1)}°; max |sin MC azimuth| ${maxMc.toExponential(1)}; ${polarRuns} inside a polar circle (|latitude| > ${S.polarCircle}°)`,
+    tolerance: `< ${horizonTol}`,
     status: P,
-    pass: maxAlt < 1e-4 && minAz > 0 && maxAz < 180 && maxMc < 1e-4,
+    pass: maxAlt < horizonTol && minAz > 0 && maxAz < 180 && maxMc < horizonTol && polarRuns > S.minPolarRuns,
+  });
+
+  // Polar-circle rule (audit CALC-4).
+  const [polarLo, polarHi] = S.polarLatitude;
+  let swaps = 0;
+  let maxDeviation = 0;
+  let polarMaxAlt = 0;
+  let polarMinAz = 360;
+  let polarMaxAz = 0;
+  for (let i = 0; i < S.polarRuns; i++) {
+    const ms = randomInstant();
+    const lat = (rand() < 0.5 ? -1 : 1) * (polarLo + rand() * (polarHi - polarLo));
+    const c = polarAscendantCheck(ms, lat, randomLongitude());
+    if (c.swapped) swaps++;
+    maxDeviation = Math.max(maxDeviation, c.deviationDeg);
+    polarMaxAlt = Math.max(polarMaxAlt, Math.abs(c.altitude));
+    polarMinAz = Math.min(polarMinAz, c.azimuth);
+    polarMaxAz = Math.max(polarMaxAz, c.azimuth);
+  }
+  const T = TROMSO_ASCENDANT;
+  const tx = tromsoAscendantExample();
+  // Same closeness as the test's toBeCloseTo(…, 2) for longitudes and (…, 1) for azimuths.
+  const close = (a: number, b: number, digits: number) => Math.abs(a - b) < 10 ** -digits / 2;
+  const tromsoText = (x: { textbookDeg: number; textbookAzimuth: number; ascendantDeg: number; azimuth: number }) =>
+    `textbook ${x.textbookDeg.toFixed(2)}° at azimuth ${x.textbookAzimuth.toFixed(2)}° → ${x.ascendantDeg.toFixed(2)}° at azimuth ${x.azimuth.toFixed(2)}°`;
+  rows.push({
+    calculation: 'Ascendant inside the polar circles: the rising point, never the setting one',
+    reference:
+      'Property check only (no independent reference): astronomy-engine’s own horizon transform. Convention of the Swiss Ephemeris documentation §6.4 (https://www.astro.com/swisseph/swisseph.htm, retrieved 2026-12-31): “We make sure that the ascendant is always in the eastern hemisphere”; `test/kundli.test.ts` (audit CALC-4)',
+    convention:
+      'Textbook formula ASC = atan2(cos RAMC, −(sin RAMC cos ε + tan φ sin ε)). Where its point lies west of the meridian (possible only for |φ| > 90° − ε) the engine adds 180°. The MC formula is unchanged and the MC can be below the horizon, as in the Swiss Ephemeris; older software (Placalc) differs',
+    input: `${S.polarRuns} seeded random instants 1900–2100, latitude uniform in ${polarLo}°–${polarHi}° N or S, longitude uniform (the test draws a new sample each run); audit example Tromsø ${T.latitude}° N ${T.longitude}° E, ${T.utc}`,
+    expected: `Engine = textbook value, + 180° where that value’s azimuth is over 180°; on the horizon with azimuth 0°–180°; the swap used more than ${S.minSwaps} times. Tromsø: ${tromsoText(T)}`,
+    actual: `swap used at ${swaps} of ${S.polarRuns}; max |engine − expected| ${maxDeviation.toExponential(1)}°; max |altitude| ${polarMaxAlt.toExponential(1)}°; azimuth ${polarMinAz.toFixed(1)}°–${polarMaxAz.toFixed(1)}°. Tromsø: ${tromsoText(tx)}`,
+    tolerance: `< ${TOLERANCE.ascendantSwapDeg}° (swap); < ${horizonTol}° (altitude); Tromsø to 0.005° (azimuth 0.05°)`,
+    status: P,
+    pass:
+      maxDeviation < TOLERANCE.ascendantSwapDeg &&
+      polarMaxAlt < horizonTol &&
+      polarMinAz > 0 &&
+      polarMaxAz < 180 &&
+      swaps > S.minSwaps &&
+      close(tx.textbookDeg, T.textbookDeg, 2) &&
+      close(tx.textbookAzimuth, T.textbookAzimuth, 1) &&
+      close(tx.ascendantDeg, T.ascendantDeg, 2) &&
+      close(tx.azimuth, T.azimuth, 1) &&
+      Math.abs(tx.altitude) < horizonTol,
+  });
+
+  // Kundli warnings (audit CALC-12, CALC-5), as in test/kundli.test.ts.
+  const N = NAVAMSA_SENSITIVITY;
+  const flagged = navamsaCaseCheck('flagged');
+  const steady = navamsaCaseCheck('steady');
+  const scan = navamsaWarningScan();
+  const warningsText = (w: readonly string[]) => (w.length ? w.join(', ') : 'none');
+  const neighbourText = (n: Record<string, string | null>) => {
+    const entries = Object.entries(n);
+    const same = entries.every(([, v]) => v === entries[0]![1]);
+    return same && entries.length > 1 ? `${cap(entries[0]![1] ?? '—')} at ${entries[0]![0]}–${entries.at(-1)![0]}` : entries.map(([t, v]) => `${cap(v ?? '—')} at ${t}`).join(', ');
+  };
+  const scanFrom = `${String(Math.floor(N.scan.fromMinute / 60)).padStart(2, '0')}:${String(N.scan.fromMinute % 60).padStart(2, '0')}`;
+  rows.push({
+    calculation: 'Navamsa (D9) ascendant sensitivity warning (`navamsa-ascendant-sensitive`)',
+    reference: 'Engine-pinned; `src/kundli/kundli.ts`; `test/kundli.test.ts` (audit CALC-12)',
+    convention:
+      'Raised when the D9 lagna at any whole minute 1 to 5 minutes from the birth time differs from the one at birth. Minute sampling is exact up to 66° latitude, where the ascendant moves at most about 11° a minute. An approximate time is disclosed by `birth-time-approximate`, whose text names the D9 lagna',
+    input: `New Delhi 2000-01-01 ${N.flagged.time} and ${N.steady.time} IST; every minute from 2000-01-01 ${scanFrom} for ${N.scan.minutes} minutes`,
+    expected: `${N.flagged.time}: ${cap(N.flagged.rashi)} ${N.flagged.degreeRange.map(degMin).join('–')}, D9 ${cap(N.flagged.d9)}, ${neighbourText(N.flagged.neighbours)}; warnings: ${warningsText(N.flagged.warnings)}. ${N.steady.time}: ${cap(N.steady.rashi)} ${N.steady.degreeRange.map(degMin).join('–')}, D9 ${cap(N.steady.d9)}, ${neighbourText(N.steady.neighbours)}; warnings: ${warningsText(N.steady.warnings)}. Scan: warning exactly when a D9 lagna 1–5 min away differs`,
+    actual: `${N.flagged.time}: ${cap(flagged.rashi)} ${flagged.dms}, D9 ${cap(flagged.d9 ?? '—')}, ${neighbourText(flagged.neighbours)}; warnings: ${warningsText(flagged.warnings)}. ${N.steady.time}: ${cap(steady.rashi)} ${steady.dms}, D9 ${cap(steady.d9 ?? '—')}, ${neighbourText(steady.neighbours)}; warnings: ${warningsText(steady.warnings)}. Scan: ${scan.checked - scan.mismatches.length} of ${scan.checked} minutes as expected, ${scan.flagged} flagged`,
+    tolerance: 'exact',
+    status: P,
+    pass: flagged.mismatches.length === 0 && steady.mismatches.length === 0 && scan.checked === N.scan.minutes && scan.mismatches.length === 0,
+  });
+
+  const H = HISTORICAL_LOCAL_TIME_CASES;
+  const hCases = [...H.southAsia, ...H.localMeanTime];
+  const hMismatches = historicalLocalTimeMismatches(hCases);
+  // "Asia/Kolkata 1955-12-31 23:59", "Asia/Dhaka 1955-12-31 23:59" … → "Asia/Kolkata, Dhaka … 1955-12-31 23:59".
+  const caseList = (flag: boolean) => {
+    const groups = new Map<string, string[]>();
+    for (const c of hCases.filter((x) => x.flagged === flag)) {
+      const zone = /^Asia\/(\S+) (.+)$/.exec(c.label);
+      const key = zone ? zone[2]! : c.label;
+      groups.set(key, [...(groups.get(key) ?? []), ...(zone ? [zone[1]!] : [])]);
+    }
+    return [...groups].map(([rest, zones]) => (zones.length ? `Asia/${zones.join(', ')} ${rest}` : rest)).join('; ');
+  };
+  rows.push({
+    calculation: 'Historical local time warning (`historical-local-time`)',
+    reference:
+      'Engine-pinned; `HISTORICAL_LOCAL_TIME` in `src/kundli/kundli.ts`, source note: the tz database’s India notes (`asia` file, release 2026f), which say city times survived for “nearly half a century” after 1906. A disclosure threshold, not a per-city history; `test/kundli.test.ts` (audit CALC-5)',
+    convention:
+      'Raised when the birth time is known and either the zone is one of the 7 listed South Asian zones (or a tz alias) and the date is before 1956-01-01, or the tz database gives local mean time for the instant. The offset used is still the tz database’s: no clock override exists (KUN-03)',
+    input: `${hCases.length} births (${H.southAsia.length} South Asian, ${H.localMeanTime.length} local mean time)`,
+    expected: `Flagged: ${caseList(true)}. Not flagged: ${caseList(false)}`,
+    actual: `${hCases.length - hMismatches.length} of ${hCases.length} as expected${hMismatches.length ? `; ${hMismatches.join('; ')}` : ''}`,
+    tolerance: 'exact',
+    status: P,
+    pass: hMismatches.length === 0 && hCases.length === 23,
   });
 
   return rows;
@@ -656,28 +898,16 @@ function notVerifiedRows(): RegisterRow[] {
   });
   return [
     row(
-      'Ascendant above the polar circles',
-      'None. Audit CALC-4 found the setting point returned for about 1 instant in 6 at 69.65° N',
-      'Ascendant formula without a polar-circle convention',
-      '|latitude| > 66.5° (the property check covers ±60° only)',
-    ),
-    row(
       'Positions before 1900 or after 2050',
       'None. JPL fixtures span 1900–2050 (audit CALC-10)',
       'Same ephemeris (astronomy-engine VSOP87 / NAO ILE) and ΔT extrapolation',
       'Birth dates 1800–1899 and planner dates after 2050',
     ),
     row(
-      'Daily periods and next sunrise on polar transition days',
-      'None. Audit CALC-2 found the periods dropped without a warning',
-      'Sunrise-to-sunrise day with civil-day fallback',
-      'Above about 66.5°, days near the start and end of polar day and night',
-    ),
-    row(
-      'Local time before standard time (LMT, Bombay Time, Calcutta Time)',
-      'None. Audit CALC-5: only the tzdb offset is used',
+      'Birth positions when the clock in use was not the tz database’s (local mean time, Bombay Time, Calcutta Time)',
+      'None. Audit CALC-5: the tz database offset is still used. The `historical-local-time` warning (pinned above) says so; a clock override is not implemented (KUN-03)',
       'IANA time zone database offsets',
-      'Births in South Asia before about 1956, and anywhere before 1906',
+      'Births in South Asia before 1956, and anywhere the tz database gives local mean time',
     ),
     row(
       'Observance decisions within seconds of sunrise (udaya tithi)',
@@ -709,6 +939,8 @@ export function renderRegister(rows: RegisterRow[] = buildRows()): string {
   }
   const fixtures = [
     'usno-rise-set.json',
+    'usno-rise-set-polar-transitions.json',
+    'usno-rise-set-polar-edges.json',
     'usno-moon-phases.json',
     'usno-seasons.json',
     'horizons-longitudes.json',
@@ -743,9 +975,9 @@ export function renderRegister(rows: RegisterRow[] = buildRows()): string {
     '- **Pinned**: engine output or a definitional value pinned by a test, with no USNO / JPL Horizons',
     '  fixture behind it. This includes rows checked against a published value that is not such a',
     '  fixture (the Meeus worked example, IAE ayanamsa values quoted by the Swiss Ephemeris',
-    '  documentation, Spica under Lahiri) and the expected values of traditional tables. A pinned row',
-    '  shows the encoding is stable and matches the stated value or rule, not that the rule is the',
-    '  right one.',
+    '  documentation, Spica under Lahiri), the expected values of traditional tables, property checks',
+    '  (the ascendant rows) and engine-pinned warnings. A pinned row shows the encoding is stable and',
+    '  matches the stated value or rule, not that the rule is the right one.',
     '- **Not verified**: computed by the engine but not compared with anything. Listed so it is not',
     '  mistaken for verified.',
     '',

@@ -13,6 +13,8 @@ import {
   DUR_MUHURTAM_12H,
   GULIKA_12H,
   KSHAYA_1982_83,
+  KSHAYA_PRATIPADA_2026,
+  kshayaPratipadaFacts,
   MUHURTAS_12H,
   PURNIMANTA_AROUND_ADHIKA,
   syntheticDay,
@@ -90,23 +92,15 @@ describe('Panchang calendar facts', () => {
   // Pratipada and is not applied. This pins the documented "at sunrise" rule.
   it('2026-03-19 Delhi: Chaitra Shukla Pratipada is kshaya, so month and samvat change at the next sunrise', () => {
     const p = delhi('2026-03-19');
+    const next = delhi('2026-03-20');
     // Amavasya at sunrise (06:26); Pratipada begins at the new moon, USNO 2026-03-19 01:23 UT = 06:53 IST
-    // (usno-moon-phases.json), and ends before the next sunrise.
-    expect(p.tithi.map((t) => t.number)).toEqual([30, 1, 2]);
-    const pratipada = p.tithi[1]!;
-    expect(pratipada.start.slice(0, 16)).toBe('2026-03-19T06:53');
-    expect(Date.parse(pratipada.start)).toBeGreaterThan(Date.parse(p.sun.sunrise!));
-    expect(Date.parse(pratipada.end)).toBeLessThan(Date.parse(p.sun.nextSunrise!));
-    expect(p.lunarMonth.amanta).toEqual({ key: 'phalguna', adhika: false });
-    expect(p.samvat).toEqual({ vikram: 2082, shaka: 1947 });
+    // (usno-moon-phases.json), and ends before the next sunrise. The month stays Phalguna and the
+    // year VS 2082 / Shaka 1947; the next day is Chaitra Shukla Dwitiya, VS 2083 / Shaka 1948.
+    // Expected values are shared with the calculation verification register (helpers/pinned.ts).
+    expect(kshayaPratipadaFacts(p, next)).toEqual(KSHAYA_PRATIPADA_2026);
     expect(p.method.samvat).toMatch(/taken at sunrise/);
     expect(p.method.samvat).toMatch(/kshaya/);
     expect(p.method.lunarMonth).toMatch(/^The month in force at sunrise/);
-
-    const next = delhi('2026-03-20');
-    expect(next.tithi[0]).toMatchObject({ key: 'dwitiya', paksha: 'shukla' });
-    expect(next.lunarMonth.amanta).toEqual({ key: 'chaitra', adhika: false });
-    expect(next.samvat).toEqual({ vikram: 2083, shaka: 1948 });
   });
 
   it('Chaitra Shukla Pratipada 2026 starts Vikram Samvat 2083 / Shaka 1948', () => {
