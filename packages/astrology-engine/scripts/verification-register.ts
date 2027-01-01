@@ -24,7 +24,8 @@ import { computePanchang } from '../src/panchang/panchang';
 import { choghadiya, dayParts, horas, type PeriodKey } from '../src/panchang/periods';
 import { karanaKey, tithiKey } from '../src/panchang/tables';
 import { UDAYA_TITHI_BUDGET_SECONDS } from '../src/panchang/udaya';
-import { addDays } from '../src/time';
+import { addDays, localDateOf } from '../src/time';
+import { nextSunSiderealCrossing } from '../src/lunar';
 import { POLAR_EDGE_DATES, POLAR_EDGE_LOCATIONS, REFERENCE_DATES, REFERENCE_LOCATIONS } from '../test/fixtures/reference-plan';
 import {
   BRAHMA_IN_SPAN,
@@ -58,7 +59,7 @@ import {
   type MonthExpectation,
   type PinnedFlag,
 } from '../test/helpers/pinned';
-import { jdToMs, loadFixture, type ErrorStats } from '../test/helpers/reference';
+import { jdToMs, loadFixture, type ErrorStats, type UsnoSeasonsFixture } from '../test/helpers/reference';
 import {
   ASCENDANT_SAMPLE,
   ascendantOnHorizon,
@@ -121,6 +122,18 @@ const degMin = (x: number) => {
   const m = Math.round(x * 60);
   return `${Math.floor(m / 60)}°${String(m % 60).padStart(2, '0')}′`;
 };
+
+// Ayana at sunrise (audit CALC-13), as in test/panchang.test.ts.
+const delhiOn = (date: string) => computePanchang({ date, location: DELHI, timeZone: IST });
+/** The first date whose Delhi sunrise is at or after the instant, and how far the instant is from that date's sunrise. */
+function firstSunriseDateAfter(instant: number): { date: string; marginSeconds: number } {
+  const date = localDateOf(instant, IST);
+  const sunrise = Date.parse(delhiOn(date).sun.sunrise!);
+  const first = instant <= sunrise ? date : addDays(date, 1);
+  return { date: first, marginSeconds: Math.abs(instant - Date.parse(delhiOn(first).sun.sunrise!)) / 1000 };
+}
+const turnText = (t: { date: string; turnsTo: string; before: string; on: string }) =>
+  t.before !== t.turnsTo && t.on === t.turnsTo ? `${cap(t.turnsTo)} from ${t.date}` : `${t.date}: ${t.before} → ${t.on}`;
 
 function summary(s: ErrorStats, unit: (x: number) => string): string {
   return `n = ${s.count}; max |Δ| ${unit(s.maxAbs)}, mean |Δ| ${unit(s.meanAbs)}; worst: ${s.worst ?? '—'}`;
@@ -247,6 +260,28 @@ function independentRows(): RegisterRow[] {
     tolerance: `≤ ${TOLERANCE.seasonSeconds} s`,
     status: IV,
     pass: seasons.maxAbs <= TOLERANCE.seasonSeconds,
+  });
+
+  const solstices = loadFixture<UsnoSeasonsFixture>('usno-seasons.json').years.flatMap((y) =>
+    y.data.filter((e) => e.phenom === 'Solstice'),
+  );
+  const tropicalTurns = solstices.map((e) => {
+    const [h, m] = e.time.split(':').map(Number);
+    const first = firstSunriseDateAfter(Date.UTC(e.year, e.month - 1, e.day, h!, m!));
+    const turnsTo = e.month === 12 ? 'uttarayana' : 'dakshinayana';
+    return { ...first, turnsTo, before: delhiOn(addDays(first.date, -1)).ayana, on: delhiOn(first.date).ayana };
+  });
+  const nearestSolstice = Math.min(...tropicalTurns.map((t) => t.marginSeconds));
+  rows.push({
+    calculation: 'Ayana (tropical) change date',
+    reference: `${fixtureRef('usno-seasons.json', 'USNO API v4, seasons', 'https://aa.usno.navy.mil/api/seasons')}; \`test/panchang.test.ts\` (audit CALC-13)`,
+    convention: 'Taken at sunrise: Uttarayana from the first sunrise after the December solstice, Dakshinayana from the first sunrise after the June solstice',
+    input: `New Delhi, the ${solstices.length} USNO solstices 2025–2027`,
+    expected: tropicalTurns.map((t) => `${cap(t.turnsTo)} from ${t.date}`).join('; '),
+    actual: tropicalTurns.map(turnText).join('; '),
+    tolerance: `exact date; the nearest solstice is ${(nearestSolstice / 3600).toFixed(1)} h from a sunrise, far outside the ${TOLERANCE.seasonSeconds} s season budget`,
+    status: IV,
+    pass: tropicalTurns.every((t) => t.before !== t.turnsTo && t.on === t.turnsTo) && nearestSolstice > TOLERANCE.seasonSeconds + 60,
   });
 
   const horizonsLon = fixtureRef(
@@ -676,6 +711,35 @@ function pinnedRows(): RegisterRow[] {
     tolerance: 'exact',
     status: P,
     pass: before.samvat.vikram === 2082 && before.samvat.shaka === 1947 && after.samvat.vikram === 2083 && after.samvat.shaka === 1948,
+  });
+
+  // Sidereal ayana at sunrise (audit CALC-13), as in test/panchang.test.ts.
+  const siderealTurns = (
+    [
+      [90, 'dakshinayana'],
+      [270, 'uttarayana'],
+      [90, 'dakshinayana'],
+    ] as const
+  ).reduce<Array<{ date: string; turnsTo: string; before: string; on: string }>>((acc, [target, turnsTo]) => {
+    const after = acc.length ? Date.parse(`${acc[acc.length - 1]!.date}T00:00:00Z`) + 86_400_000 : Date.parse('2025-06-01T00:00:00Z');
+    const { date } = firstSunriseDateAfter(nextSunSiderealCrossing(target, after));
+    acc.push({ date, turnsTo, before: delhiOn(addDays(date, -1)).ayanaSidereal, on: delhiOn(date).ayanaSidereal });
+    return acc;
+  }, []);
+  rows.push({
+    calculation: 'Ayana (sidereal) change date',
+    reference:
+      'Engine-pinned; `test/panchang.test.ts` (audit CALC-13). Uses the same sidereal Sun as the sankranti and sun-sign rows; no printed almanac compared',
+    convention:
+      'Taken at sunrise: Uttarayana from the first sunrise after Makara Sankranti (Sun enters sidereal 270°), Dakshinayana from the first sunrise after Karka Sankranti (90°), as most printed Panchangs count it',
+    input: 'New Delhi, Karka Sankranti 2025, Makara Sankranti 2026, Karka Sankranti 2026',
+    expected: 'Dakshinayana from 2025-07-17; Uttarayana from 2026-01-15; Dakshinayana from 2026-07-17',
+    actual: siderealTurns.map(turnText).join('; '),
+    tolerance: 'exact date',
+    status: P,
+    pass:
+      siderealTurns.map((t) => `${t.turnsTo}@${t.date}`).join(',') === 'dakshinayana@2025-07-17,uttarayana@2026-01-15,dakshinayana@2026-07-17' &&
+      siderealTurns.every((t) => t.before !== t.turnsTo && t.on === t.turnsTo),
   });
 
   // Samvat and month at sunrise on a kshaya Pratipada (audit CALC-9), as in test/panchang.test.ts.

@@ -156,7 +156,7 @@ function panchangSection(p: Panchang, place: Place, settings: ContextInput['sett
   lines.push(
     `- Lunar month: ${month(p.lunarMonth.purnimanta)} (purnimanta) / ${month(p.lunarMonth.amanta)} (amanta); the person's app uses ${settings.lunarMonthSystem}`,
   );
-  lines.push(`- Vikram Samvat ${p.samvat.vikram}; Shaka Samvat ${p.samvat.shaka}; ritu ${name(`ritu.${p.ritu}`)}; ayana ${name(`ayana.${p.ayana}`)}`);
+  lines.push(`- Vikram Samvat ${p.samvat.vikram}; Shaka Samvat ${p.samvat.shaka}; ritu (lunar) ${name(`ritu.${p.ritu}`)}; ayana ${name(`ayana.${p.ayana}`)} (tropical), ${name(`ayana.${p.ayanaSidereal}`)} (sidereal, as most printed Panchangs count it)`);
   if (p.periods.length) {
     lines.push('Time periods (traditional guidance):');
     for (const t of p.periods) {

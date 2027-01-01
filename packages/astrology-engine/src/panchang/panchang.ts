@@ -148,8 +148,16 @@ export interface Panchang {
     newMoonEnd: string;
   };
   samvat: { vikram: number; shaka: number };
+  /** Lunar ritu: from the amanta month (see method.ritu). */
   ritu: RituKey;
+  /** Tropical (sayana) ayana: Uttarayana from the December solstice to the June solstice. */
   ayana: 'uttarayana' | 'dakshinayana';
+  /**
+   * Sidereal (nirayana) ayana: Uttarayana from Makara Sankranti to Karka
+   * Sankranti, as most printed Panchangs count it. It lags the tropical ayana
+   * by the ayanamsa (about 24 days today).
+   */
+  ayanaSidereal: 'uttarayana' | 'dakshinayana';
   periods: TimedPeriod[];
   choghadiya: TimedChoghadiya[];
   hora: TimedHora[];
@@ -270,6 +278,7 @@ export function computePanchang(input: PanchangInput): Panchang {
   const tropicalSun = tropicalLongitude('sun', ref);
   const ayanamsaDeg = trueAyanamsa(ref, system);
   const moonLon = moonSidereal(ref, system);
+  const sunLon = sunSidereal(ref, system);
   const weekday = boundaries ? boundaries.weekday : weekdayOf(date);
 
   const periods: TimedPeriod[] = boundaries
@@ -309,7 +318,7 @@ export function computePanchang(input: PanchangInput): Panchang {
     moonSign,
     sunSign,
     moonLongitude: moonLon,
-    sunLongitude: sunSidereal(ref, system),
+    sunLongitude: sunLon,
     nakshatraPadaAtSunrise: Math.floor((moonLon % (360 / 27)) / (360 / 108)) + 1,
     lunarMonth: {
       amanta: { key: LUNAR_MONTH_KEYS[amantaIndex]!, adhika },
@@ -321,6 +330,7 @@ export function computePanchang(input: PanchangInput): Panchang {
     samvat: { vikram: hinduYear + 57, shaka: hinduYear - 78 },
     ritu: RITU_KEYS[Math.floor(amantaIndex / 2)]!,
     ayana: tropicalSun >= 270 || tropicalSun < 90 ? 'uttarayana' : 'dakshinayana',
+    ayanaSidereal: sunLon >= 270 || sunLon < 90 ? 'uttarayana' : 'dakshinayana',
     periods,
     choghadiya: chog,
     hora,
@@ -340,8 +350,9 @@ export function computePanchang(input: PanchangInput): Panchang {
         'The month in force at sunrise (local midnight where the Sun does not rise). Amanta month runs new moon to new moon and is named from the Sun’s sidereal sign at the starting new moon (Sun in Meena → Chaitra); a month without a sankranti is Adhika. Purnimanta names the Krishna paksha after the following month; an Adhika month keeps its amanta span and name in both halves, between the Krishna and Shukla halves of the nija month.',
       samvat:
         'Vikram and Shaka years are taken at sunrise, like the month: the year changes at the first sunrise that falls in amanta Chaitra (Chaitradi, north-Indian reckoning). When Chaitra Shukla Pratipada begins after one sunrise and ends before the next (kshaya), the new year therefore shows from the following day; no observance rule for that New Year day is applied.',
-      ritu: 'Vedic ritu from the amanta lunar month (Chaitra–Vaishakha = Vasanta …)',
-      ayana: 'Uttarayana while the Sun’s tropical longitude is 270°–90° (astronomical solstice to solstice)',
+      ritu: 'Lunar ritu from the amanta month at sunrise (Chaitra–Vaishakha = Vasanta, Jyeshtha–Ashadha = Grishma …). Solar ritus, counted from the Sun’s sign, are not computed; almanacs that use them can differ by a few weeks.',
+      ayana:
+        'Both at sunrise. ayana (tropical, sayana): Uttarayana while the Sun’s tropical longitude is 270°–90°, from the December solstice to the June solstice. ayanaSidereal (nirayana): Uttarayana while the Sun’s sidereal longitude is 270°–90°, from Makara Sankranti (mid-January) to Karka Sankranti (mid-July), as most printed Panchangs count it.',
       nearBoundary: `A tithi boundary within ${UDAYA_TITHI_BUDGET_SECONDS} s of the sunrise (udaya tithi), or of the next sunrise when it decides whether a tithi is kshaya, is flagged in nearBoundary. ${UDAYA_TITHI_BUDGET_SECONDS} s is the engine’s largest measured sunrise or sunset error against USNO (30.3 s) plus its largest tithi-end error against JPL DE441 (9.3 s), rounded up (docs/ACCURACY.md). It covers the engine’s own error only: an almanac with another sunrise convention or ephemeris can differ by more.`,
       notes: [
         'Tithi = floor((Moon − Sun) / 12°); karana = half-tithi; nakshatra = sidereal Moon / 13°20′; yoga = (sidereal Sun + sidereal Moon) / 13°20′.',

@@ -20,6 +20,7 @@ import {
   syntheticDay,
   YAMAGANDA_12H,
 } from './helpers/pinned';
+import { loadFixture, type UsnoSeasonsFixture } from './helpers/reference';
 
 const DELHI = { latitude: 28.6139, longitude: 77.209 };
 const IST = 'Asia/Kolkata';
@@ -165,6 +166,64 @@ describe('Panchang calendar facts', () => {
     const p = delhi('2026-01-14');
     expect(p.sunSign.map((s) => s.key)).toEqual(['dhanu', 'makara']);
     expect(p.sunSign[1]!.start.slice(0, 10)).toBe('2026-01-14');
+  });
+
+  // Audit CALC-13. The date on which each ayana turns is the first date whose
+  // sunrise follows the turning instant. Tropical: the USNO solstice instants
+  // (fixture, rounded to the minute). Sidereal: the Sun entering sidereal
+  // Makara or Karka, already checked against the sun-sign spans above.
+  const firstSunriseDateAfter = (instant: number): string => {
+    const date = localDateOf(instant, IST);
+    return instant <= ms(delhi(date).sun.sunrise!) ? date : addDays(date, 1);
+  };
+
+  it('tropical ayana turns at the first sunrise after each USNO solstice (2025–2027)', () => {
+    const fixture = loadFixture<UsnoSeasonsFixture>('usno-seasons.json');
+    const solstices = fixture.years.flatMap((y) => y.data.filter((e) => e.phenom === 'Solstice'));
+    expect(solstices).toHaveLength(6);
+    for (const e of solstices) {
+      const [h, m] = e.time.split(':').map(Number);
+      const instant = Date.UTC(e.year, e.month - 1, e.day, h!, m!);
+      const first = firstSunriseDateAfter(instant);
+      const turnsTo = e.month === 12 ? 'uttarayana' : 'dakshinayana';
+      expect([first, delhi(addDays(first, -1)).ayana]).not.toEqual([first, turnsTo]);
+      expect([first, delhi(first).ayana]).toEqual([first, turnsTo]);
+    }
+  });
+
+  it('sidereal ayana turns at the first sunrise after Makara and Karka Sankranti', () => {
+    const from = Date.parse('2025-06-01T00:00:00Z');
+    const turns: Array<[number, 'uttarayana' | 'dakshinayana']> = [
+      [90, 'dakshinayana'],
+      [270, 'uttarayana'],
+      [90, 'dakshinayana'],
+    ];
+    let after = from;
+    const seen: string[] = [];
+    for (const [target, turnsTo] of turns) {
+      const crossing = nextSunSiderealCrossing(target, after);
+      after = crossing + 86_400_000;
+      const first = firstSunriseDateAfter(crossing);
+      seen.push(first);
+      expect([first, delhi(addDays(first, -1)).ayanaSidereal]).not.toEqual([first, turnsTo]);
+      expect([first, delhi(first).ayanaSidereal]).toEqual([first, turnsTo]);
+    }
+    // Makara Sankranti 2026 is on 01-14 after sunrise, so Uttarayana (sidereal) shows from 01-15.
+    expect(seen[1]).toBe('2026-01-15');
+  });
+
+  it('the two ayanas differ only between a solstice and the matching sankranti', () => {
+    const cases: Array<[string, string, string]> = [
+      ['2025-12-10', 'dakshinayana', 'dakshinayana'],
+      ['2026-01-01', 'uttarayana', 'dakshinayana'],
+      ['2026-01-20', 'uttarayana', 'uttarayana'],
+      ['2026-07-01', 'dakshinayana', 'uttarayana'],
+      ['2026-07-25', 'dakshinayana', 'dakshinayana'],
+    ];
+    for (const [date, tropical, sidereal] of cases) {
+      const p = delhi(date);
+      expect([date, p.ayana, p.ayanaSidereal]).toEqual([date, tropical, sidereal]);
+    }
   });
 });
 

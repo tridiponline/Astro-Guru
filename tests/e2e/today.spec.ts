@@ -37,8 +37,14 @@ test('Today shows the Panchang, the current period and date navigation', async (
   await page.getByRole('button', { name: 'Today' }).click();
   await expect(page).toHaveURL(/\?date=2026-01-15$/);
 
+  // Both ayanas are labelled by convention (audit CALC-13); on 15 January both are Uttarayana.
+  const ayanas = main.getByRole('term').filter({ hasText: /^Ayana \((tropical|sidereal)\)$/ });
+  await expect(ayanas).toHaveText(['Ayana (tropical)', 'Ayana (sidereal)']);
+  await expect(main.getByRole('term').filter({ hasText: 'Ritu (lunar)' })).toBeVisible();
+
   await page.getByText('How this is calculated').first().click();
   await expect(main.getByText(/Ayanamsa: Lahiri/)).toBeVisible();
+  await expect(main.getByText(/the sidereal one turns at Makara Sankranti/)).toBeVisible();
 });
 
 for (const bad of ['2026-13-45', '2026-02-30', '1850-01-01', 'yesterday']) {

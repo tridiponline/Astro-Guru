@@ -105,6 +105,7 @@ function HinduCalendar({ p }: { p: Panchang }) {
     [t('term.shakaSamvat'), String(p.samvat.shaka)],
     [t('term.ritu'), t(`ritu.${p.ritu}`)],
     [t('term.ayana'), t(`ayana.${p.ayana}`)],
+    [t('term.ayanaSidereal'), t(`ayana.${p.ayanaSidereal}`)],
   ];
   return (
     <Card variant="quiet">
@@ -234,6 +235,8 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
           t('method.ayanamsa', { system: 'Lahiri', value: p.method.ayanamsa.dms }),
           t(p.method.riseSet === 'upper-limb-refracted' ? 'method.sunrise' : 'method.sunriseCenter'),
           t('method.day'),
+          t('method.ayana'),
+          t('method.ritu'),
           t('method.ephemeris', { name: p.method.ephemeris }),
           t('method.verified'),
           t('glossary.amantaPurnimanta'),

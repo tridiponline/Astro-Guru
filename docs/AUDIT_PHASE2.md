@@ -130,6 +130,7 @@ out of date.
 | CALC-9 | Samvat and month changed a day after a kshaya Chaitra Shukla Pratipada | low | Fixed | Documented and pinned: the year and month are those in force at sunrise (`method.samvat`, `method.lunarMonth`). Test: `panchang.test.ts`, Delhi 2026-03-19 is VS 2082 Phalguna, 2026-03-20 VS 2083 Chaitra. The New Year observance on a kshaya Pratipada belongs to PAN-17. |
 | CALC-11 | `computePanchang` input validation was weaker than `computeKundli`'s | low | Fixed | `src/validate.ts` is used by the Panchang, day summary, Muhurat and Kundli. Test: `validate.test.ts` (17 bad inputs through all 4 entry points). A civil date the zone's clock skipped (Pacific/Apia 2011-12-30, Pacific/Kiritimati 1994-12-31) is now rejected with a RangeError that names it (`localDateExists` in `time.ts`). Month summaries leave that date out, and the calendar grids on web and mobile are laid out by date, so the weekday columns stay right. The Muhurat planner reports it as a skipped day (`date-not-in-zone`, English and Hindi). Mutation check: without the new check, 8 tests fail. |
 | CALC-12 | Navamsa (D9) lagna sensitivity to birth-time error was not disclosed | low | Fixed | Warning `navamsa-ascendant-sensitive` when the D9 lagna changes within ±5 min; the approximate-time note names the D9 lagna. Tests: `kundli.test.ts` (trigger and no-trigger cases, 121 minutes checked one by one), E2E `kundli.spec.ts`. |
+| CALC-13 | Ayana (tropical) and Ritu (lunar) were shown under plain labels that differ from common usage | low | Fixed | The labels now name the convention: Ritu (lunar), Ayana (tropical) and a new Ayana (sidereal) row (`ayanaSidereal`: Uttarayana from Makara Sankranti to Karka Sankranti, as most printed Panchangs count it), in English and Hindi, on web and mobile. The method panel explains both and the companion grounding names both. Tests: `panchang.test.ts` checks the tropical change date against the 6 USNO solstices 2025–2027 and the sidereal change against the Sun entering sidereal Makara and Karka (swapping the two formulas fails both). Verification register: a new independently validated row (tropical) and a pinned row (sidereal). Solar ritu is still not computed (PAN-18). |
 | TEST-4 | Yamaganda, Gulika, Dur Muhurtam, Vijaya and Nishita had no value tests | medium | Fixed | Exact 12-hour-day table tests in `panchang.test.ts`. |
 | CALC MISS-1 | Displayed times are truncated to the minute, not rounded as documented | low | Documented | `docs/ACCURACY.md` now says times are truncated, so a shown time can be up to 59 s earlier. Formatting is unchanged; the choice between rounding and truncation is open. |
 | TEST MISS-1 | The Lahiri ayanamsa had no test of its documented checks | medium | Fixed | Same tests as CALC-6. PAN-02 and PAN-03 now say their boundaries are verified relative to the engine's ayanamsa. The Makara Sankranti instant is still tested only to the date. |
@@ -316,11 +317,12 @@ These are grouped by the task that will cover them. Severity is shown in bracket
     - SEC-12: deletion needs the password or a fresh session, and cookie writes need a trusted origin.
     - ARCH-08: the shared `@astro-guru/api-client` package.
   - The UI half of ARCH-08 (telling a signed-in user apart) is still open.
-- **Task 15, calculation:** CALC-1 to CALC-4, CALC-6, CALC-8, CALC-9, CALC-11, CALC-12 and TEST-4 are fixed (see the table above).
+- **Task 15, calculation:** CALC-1 to CALC-4, CALC-6, CALC-8, CALC-9, CALC-11 to CALC-13 and TEST-4 are fixed (see the table above).
   - CALC-5 remainder: per-birth clock override, KUN-03 [medium]
   - CALC-7 remainder: table citations and a printed-almanac fixture [low]
   - CALC-8 remainder: Today shows the near-boundary notes on web and mobile; still to do: the Calendar grid and reminders (UI), and sharing one boundary search between neighbouring days [low]
-  - CALC-10, CALC-13 [low]
+  - CALC-10 [low]
+  - CALC-13: fixed. Ayana and Ritu are labelled by convention, and the sidereal ayana is shown next to the tropical one.
   - CALC-11: fixed. Skipped civil dates are rejected, left out of month summaries and calendar grids, and reported by the Muhurat planner.
   - MISS-1: documented; rounding or truncation still to decide [low]
   - MISS-2 to MISS-4 (accuracy and vriddhi)

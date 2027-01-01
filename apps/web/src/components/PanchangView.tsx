@@ -166,6 +166,10 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
                 <dt className="t-eyebrow">{t('term.ayana')}</dt>
                 <dd>{t(`ayana.${p.ayana}`)}</dd>
               </div>
+              <div>
+                <dt className="t-eyebrow">{t('term.ayanaSidereal')}</dt>
+                <dd>{t(`ayana.${p.ayanaSidereal}`)}</dd>
+              </div>
             </dl>
           </Card>
         </div>
@@ -260,6 +264,8 @@ export function PanchangView({ p, nowMs, prev }: { p: Panchang; nowMs: number | 
           t('method.ayanamsa', { system: 'Lahiri', value: p.method.ayanamsa.dms }),
           t(p.method.riseSet === 'upper-limb-refracted' ? 'method.sunrise' : 'method.sunriseCenter'),
           t('method.day'),
+          t('method.ayana'),
+          t('method.ritu'),
           t('method.ephemeris', { name: p.method.ephemeris }),
           t('method.verified'),
           t('glossary.amantaPurnimanta'),

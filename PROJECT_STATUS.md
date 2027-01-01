@@ -93,6 +93,9 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     - CALC-11 fixed: a civil date the zone's clock skipped (Apia
       2011-12-30) is rejected. Month summaries and calendar grids leave it
       out, and the Muhurat planner lists it as skipped.
+    - CALC-13 fixed: Ritu (lunar), Ayana (tropical) and a new Ayana
+      (sidereal) row, from Makara Sankranti as most printed Panchangs count
+      it. The tropical change dates are checked against the USNO solstices.
     - MISS-1 documented: displayed times are truncated, so a shown time can
       be up to 59 s earlier. Formatting is unchanged.
   - Muhurat planner checked against a brute-force oracle (audit TEST-5,
@@ -190,11 +193,10 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   `docs/screenshots/before` and `docs/screenshots/after`.
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. Calculation items still open: CALC-5, CALC-7 and CALC-8
-  remainders, CALC-10, CALC-13, the rounding decision for
-  MISS-1, MISS-2 to MISS-4, TEST-6 and TEST-13. CI on GitHub: all 15 jobs
-  passed for a220810 (run 53101010966), including the visual job with the
-  baselines regenerated in the pinned container and the new postgres job.
-  See the backlog.
+  remainders, CALC-10, the rounding decision for MISS-1, and MISS-2 to
+  MISS-4 (TEST-6 and TEST-13 are fixed). CI on GitHub: all 15 jobs passed
+  for a33a917 (run 53103169642), including the visual job and the postgres
+  job. See the backlog.
 
 ## Where things stand
 
