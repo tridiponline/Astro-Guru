@@ -15,8 +15,10 @@ import {
 } from './schemas';
 import {
   STORAGE_KEY,
+  appDocument,
   backUpDocument,
   deleteAllData,
+  exportDocument,
   loadAppData,
   parseAppDocument,
   serializeAppDocument,
@@ -34,8 +36,11 @@ import {
  * stored; if another tab wrote since, the store replays its own pending
  * operations on top of that copy instead of writing its whole, older state.
  * An operation that no longer applies (say, editing a profile the other tab
- * removed) is dropped. Changes from other tabs arrive through
- * `KeyValueStorage.subscribe`; a deletion in another tab clears this one.
+ * removed) is dropped. When another tab changes the storage
+ * (`KeyValueStorage.subscribe`), the store reads what is stored now rather
+ * than trusting the event, which can arrive after this store has already
+ * rebased onto that change; a deletion in another tab clears this one.
+ * Saves, event handling and "delete all" run one at a time.
  * The read and the write are not atomic across tabs: two tabs saving within
  * the same few milliseconds can still lose one save.
  */
@@ -43,6 +48,7 @@ import {
 export interface AppActions {
   hydrate(): Promise<LoadStatus>;
   addProfile(input: { name: string; relation: Profile['relation']; birth: BirthDetails | null }): Profile;
+  /** A new `birth` is merged with the stored one (see `mergeBirthDetails`). */
   updateProfile(id: string, patch: Partial<Pick<Profile, 'name' | 'relation' | 'birth'>>): void;
   removeProfile(id: string): void;
   setActiveProfile(id: string | null): void;
@@ -52,14 +58,29 @@ export interface AppActions {
   /** Add or replace a saved Muhurat window (matched by id). */
   saveMuhurat(item: SavedMuhurat): void;
   removeMuhurat(id: string): void;
-  replaceAll(data: AppData): void;
+  /**
+   * Replace the whole document, including the top-level fields this build
+   * does not know (`extras`, from `importAppDocument`; none by default).
+   */
+  replaceAll(data: AppData, extras?: Record<string, unknown>): void;
+  /**
+   * The export file for the current document, with the fields this build
+   * does not know. In read-only mode it is the stored document, unchanged.
+   */
+  exportData(now?: Date): string;
   /**
    * Delete everything from this device, including backups. Works in
-   * read-only mode too. Rejects if the storage fails; nothing is reported as
-   * deleted then.
+   * read-only mode too. Changes made while it runs are dropped with the rest.
+   * Rejects if the storage fails: if the document is still stored, the store
+   * keeps showing it with the unsaved changes; if only other keys could not
+   * be removed, the store is cleared anyway.
    */
   resetAll(): Promise<void>;
-  /** Save now. Resolves true when every change is stored (never rejects; see `saveError`). */
+  /**
+   * Save now. Resolves true when every change is stored, false when some are
+   * not yet stored or were dropped since the last flush (the stored document
+   * turned read-only, or everything was deleted). Never rejects; see `saveError`.
+   */
   flush(): Promise<boolean>;
 }
 
@@ -72,7 +93,7 @@ export interface AppState extends AppData {
   /**
    * The stored document comes from a newer app version that this one must
    * not change (status "too-new"). Mutations throw `AppStoreReadOnlyError`;
-   * only `resetAll` works. Apps ask the person to update.
+   * export and `resetAll` still work. Apps ask the person to update.
    */
   readOnly: boolean;
   /** Set when the last save failed (changes are kept and retried); cleared by the next successful save. */
@@ -124,7 +145,19 @@ function stateOf(d: AppData): AppData {
   return { ...appDataOf(d), minReaderVersion: d.minReaderVersion };
 }
 
-type Op = (d: AppData) => AppData;
+/**
+ * Birth details edited in a form, on top of the stored ones. Fields the form
+ * does not show (written by a newer build) are kept, and a stored time with
+ * seconds is kept when the form showed it as HH:MM and it was not changed.
+ */
+export function mergeBirthDetails(stored: BirthDetails | null, edited: BirthDetails | null): BirthDetails | null {
+  if (stored === null || edited === null) return edited;
+  const sameMinute = stored.time !== null && edited.time !== null && stored.time.slice(0, 5) === edited.time;
+  return { ...stored, ...edited, time: sameMinute ? stored.time : edited.time };
+}
+
+/** A change to the document. `replaceAll` also replaces the top-level fields this build does not know. */
+type Op = ((d: AppData) => AppData) & { extras?: Record<string, unknown> };
 
 /** Apply operations in order; one that no longer applies is skipped. */
 function replay(ops: readonly Op[], base: AppData): AppData {
@@ -138,6 +171,15 @@ function replay(ops: readonly Op[], base: AppData): AppData {
   }
   return d;
 }
+
+/** The unknown top-level fields after `ops`: the last replacement's, or the base's. */
+function extrasAfter(ops: readonly Op[], base: Record<string, unknown>): Record<string, unknown> {
+  let e = base;
+  for (const op of ops) if (op.extras) e = op.extras;
+  return e;
+}
+
+const KNOWN_FIELDS = new Set(Object.keys(AppDataSchema.shape));
 
 type Stored =
   | { kind: 'ok'; data: AppData; extras: Record<string, unknown> }
@@ -165,15 +207,22 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
   const delay = opts.saveDelayMs ?? 250;
   const retryDelays = opts.retryDelaysMs ?? [1000, 5000, 30_000];
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** Saves, external-change checks and deletions, one at a time. Never rejects. */
   let pending: Promise<void> = Promise.resolve();
   /** The stored text this store last read or wrote. */
   let base: string | null = null;
   /** `base` could not be read (status "recovered"): back it up again before overwriting it. */
   let baseUnreadable = false;
-  /** Top-level fields of the stored document that this build does not know. */
+  /** Top-level fields of the document in memory that this build does not know. */
   let extras: Record<string, unknown> = {};
   /** Mutations applied in memory but not yet stored, in order. */
   let queue: Op[] = [];
+  /** Queued changes were dropped (read-only, deleted) since the last flush. */
+  let discarded = false;
+  /** "Delete all" is running: nothing is saved until it ends. */
+  let resetting = false;
+  /** Raised whenever the document in memory is replaced; a save that sees it change abandons its result. */
+  let generation = 0;
   let failures = 0;
   let unsubscribe: (() => void) | null = null;
 
@@ -182,16 +231,17 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
       if (timer) clearTimeout(timer);
       timer = null;
       if (ms === 0) {
-        enqueueSave();
+        enqueue(save);
         return;
       }
       timer = setTimeout(() => {
         timer = null;
-        enqueueSave();
+        enqueue(save);
       }, ms);
     };
-    const enqueueSave = () => {
-      pending = pending.then(save, save);
+    /** `task` must never reject. */
+    const enqueue = (task: () => Promise<void>) => {
+      pending = pending.then(task, task);
       return pending;
     };
 
@@ -203,10 +253,16 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
       }
     };
 
-    const becomeReadOnly = (text: string) => {
+    const dropQueue = () => {
       if (timer) clearTimeout(timer);
       timer = null;
+      if (queue.length > 0) discarded = true;
       queue = [];
+      generation += 1;
+    };
+
+    const becomeReadOnly = (text: string) => {
+      dropQueue();
       base = text;
       baseUnreadable = false;
       extras = {};
@@ -214,9 +270,7 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
     };
 
     const clearToDefaults = (loadStatus: LoadStatus) => {
-      if (timer) clearTimeout(timer);
-      timer = null;
-      queue = [];
+      dropQueue();
       base = null;
       baseUnreadable = false;
       extras = {};
@@ -225,10 +279,13 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
 
     /** Never throws: failures are recorded in `saveError` and retried. */
     async function save(): Promise<void> {
-      if (queue.length === 0 || get().readOnly) return;
+      const gen = generation;
+      /** Something replaced the document in memory, or a deletion started, while we waited. */
+      const stale = () => gen !== generation || resetting || queue.length === 0 || get().readOnly;
+      if (stale()) return;
       try {
         const stored = await storage.getItem(STORAGE_KEY);
-        if (queue.length === 0 || get().readOnly) return;
+        if (stale()) return;
         let doc: AppData;
         let docExtras = extras;
         let rebased = false;
@@ -244,33 +301,48 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
             return;
           }
           if (other.kind === 'unreadable') {
+            // Damaged (a newer build's document would be "too-new"): keep a
+            // copy and write what this tab shows.
             await backUpDocument(storage, stored!, now());
             doc = dataOf(get());
           } else {
             doc = replay(queue, other.data);
-            docExtras = other.extras;
+            docExtras = extrasAfter(queue, other.extras);
             rebased = true;
           }
         }
-        if (queue.length === 0 || get().readOnly) return;
+        if (stale()) return;
         const count = queue.length;
         const text = serializeAppDocument(doc, docExtras);
         await storage.setItem(STORAGE_KEY, text);
+        if (gen !== generation) return; // cleared or replaced while writing; nothing here is ours any more
         base = text;
         baseUnreadable = false;
-        extras = docExtras;
-        queue = queue.slice(count);
+        const rest = queue.slice(count);
+        queue = rest;
         failures = 0;
         const patch: Partial<AppState> = { saveError: null, lastSavedAt: now().toISOString() };
-        if (rebased) Object.assign(patch, stateOf(replay(queue, doc)));
+        if (rebased) {
+          extras = extrasAfter(rest, docExtras);
+          Object.assign(patch, stateOf(replay(rest, doc)));
+        }
         set(patch);
       } catch {
         fail();
       }
     }
 
-    const onExternalChange = (value: string | null) => {
-      if (!get().hydrated || value === base) return;
+    /** Another tab changed the storage: look at what is stored now (the event may be old). */
+    async function checkExternal(): Promise<void> {
+      if (resetting || !get().hydrated) return;
+      const gen = generation;
+      let value: string | null;
+      try {
+        value = await storage.getItem(STORAGE_KEY);
+      } catch {
+        return; // the next save or event looks again
+      }
+      if (gen !== generation || resetting || value === base) return;
       if (value === null) {
         // Deleted in another tab: drop everything here too, unsaved changes included.
         clearToDefaults('fresh');
@@ -282,10 +354,15 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
         return;
       }
       if (other.kind === 'unreadable') return; // the next save backs it up and replaces it
+      generation += 1;
       base = value;
       baseUnreadable = false;
-      extras = other.extras;
+      extras = extrasAfter(queue, other.extras);
       set({ ...stateOf(replay(queue, other.data)), readOnly: false, loadStatus: get().loadStatus === 'too-new' ? 'loaded' : get().loadStatus });
+    }
+
+    const onExternalChange = () => {
+      if (get().hydrated) void enqueue(checkExternal);
     };
 
     const commit = (op: Op) => {
@@ -294,6 +371,7 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
       if (s.readOnly) throw new AppStoreReadOnlyError();
       const next = AppDataSchema.parse(op(dataOf(s)));
       queue.push(op);
+      if (op.extras) extras = op.extras;
       set(stateOf(next));
       schedule(delay);
     };
@@ -304,6 +382,7 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
         if (timer) clearTimeout(timer);
         timer = null;
         queue = [];
+        generation += 1;
         base = r.stored;
         baseUnreadable = r.status === 'recovered';
         extras = r.extras;
@@ -329,7 +408,14 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
         const stamp = now().toISOString();
         commit((d) => {
           if (!d.profiles.some((p) => p.id === id)) throw new Error(`No profile ${id}`);
-          return { ...d, profiles: d.profiles.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: stamp } : p)) };
+          return {
+            ...d,
+            profiles: d.profiles.map((p) =>
+              p.id === id
+                ? { ...p, ...patch, ...(patch.birth !== undefined ? { birth: mergeBirthDetails(p.birth, patch.birth) } : {}), updatedAt: stamp }
+                : p,
+            ),
+          };
         });
       },
       removeProfile(id) {
@@ -369,16 +455,53 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
       removeMuhurat(id) {
         commit((d) => ({ ...d, savedMuhurats: d.savedMuhurats.filter((m) => m.id !== id) }));
       },
-      replaceAll(data) {
+      replaceAll(data, newExtras = {}) {
         const valid = AppDataSchema.parse(data);
-        commit(() => valid);
+        const unknown: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(newExtras)) if (!KNOWN_FIELDS.has(k) && k !== '__proto__') unknown[k] = v;
+        commit(Object.assign(() => valid, { extras: unknown }));
+      },
+      exportData(at = now()) {
+        const s = get();
+        if (s.readOnly && base !== null) return exportDocument(JSON.parse(base) as Record<string, unknown>, at);
+        return exportDocument(appDocument(dataOf(s), extras), at);
       },
       async resetAll() {
         if (timer) clearTimeout(timer);
         timer = null;
+        const unsaved = queue;
         queue = [];
-        await pending;
-        await deleteAllData(storage);
+        resetting = true;
+        generation += 1;
+        const deletion = pending.then(() => deleteAllData(storage));
+        pending = deletion.then(
+          () => undefined,
+          () => undefined,
+        );
+        try {
+          await deletion;
+        } catch (error) {
+          resetting = false;
+          let remaining: string | null | undefined;
+          try {
+            remaining = await storage.getItem(STORAGE_KEY);
+          } catch {
+            remaining = undefined;
+          }
+          if (remaining === null) {
+            // The document is gone; only other keys could not be removed.
+            queue = [...unsaved, ...queue];
+            clearToDefaults('fresh');
+            set({ lastSavedAt: null });
+          } else {
+            // Nothing important was deleted: keep the changes and save them.
+            queue = [...unsaved, ...queue];
+            if (queue.length > 0) schedule(delay);
+          }
+          throw error;
+        }
+        resetting = false;
+        queue = [...unsaved, ...queue];
         clearToDefaults('fresh');
         set({ lastSavedAt: null });
       },
@@ -387,9 +510,16 @@ export function createAppStore(storage: KeyValueStorage, opts: AppStoreOptions =
           clearTimeout(timer);
           timer = null;
         }
-        if (queue.length > 0) enqueueSave();
-        await pending;
-        return queue.length === 0;
+        if (queue.length > 0 && !resetting) enqueue(save);
+        // Also wait for work queued meanwhile (another tab's change, a retry scheduled at 0 ms).
+        let current: Promise<void>;
+        do {
+          current = pending;
+          await current;
+        } while (current !== pending);
+        const ok = queue.length === 0 && !discarded;
+        discarded = false;
+        return ok;
       },
     };
 

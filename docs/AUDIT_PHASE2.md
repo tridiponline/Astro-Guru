@@ -143,6 +143,38 @@ Limits that remain:
 - The per-recipient mail limit and Better Auth's rate limits are kept per process. Several instances need a shared store or an edge limit.
 - Development mode still defaults to the in-memory mailbox. It is safe only because it now answers loopback clients alone.
 
+## Review of the local-data store rewrite (commit 7e476d5)
+
+Two independent reviewers attacked the rewritten store with scratch tests:
+one looked at concurrency and data loss, the other at compatibility and
+privacy. Verifiers then re-ran every finding with their own tests. All nine
+distinct findings were confirmed (two only in part). Each now has a
+regression test in `packages/domain/test/storage-store.test.ts` (block "data-layer
+review of commit 7e476d5"), `apps/api/test/sync.test.ts` or
+`tests/e2e/tabs.spec.ts`. The reviewers' and verifiers' scripts were re-run
+against the fixes and now show the fixed behaviour.
+
+| # | Severity | Finding | Fix | Test |
+| --- | --- | --- | --- | --- |
+| 1 | Medium | A newer build's document that this build cannot validate (say, a longer name limit, with no `minReaderVersion`) was treated as damaged: backed up out of sight and overwritten with stale data at version 1; the sync API answered 400 | `parseAppDocument` treats a failing document with a higher `schemaVersion` as too new (read-only, never written; 422 from the API). The policy now lists relaxed limits among the changes that raise `minReaderVersion` | Unit: read-only on event and on save, stored text unchanged, no backup. API: 422 |
+| 2 | Medium | Editing a profile rebuilt the birth details from the form: fields a newer build added were lost, and HH:MM:SS became HH:MM even when only the name changed | `updateProfile` merges birth details (`mergeBirthDetails`): unknown fields stay, and a time with seconds stays when the form's HH:MM is unchanged | Unit: rename keeps seconds and unknown fields; a changed time replaces it |
+| 3 | Medium | Export dropped a newer version's top-level fields; import kept the replaced document's fields, and could write a v1 body beside v2 fields | `actions.exportData` exports the document with its unknown fields; `importAppDocument` returns them; `replaceAll(data, extras)` replaces them, also when merged onto another tab's write. Both apps use these | Unit: export/import round trips, v1 import leaves no v2 fields, merge keeps the import's fields |
+| 4 | Low | In read-only mode, export wrote empty defaults labelled as the person's data | A read-only store exports the stored document unchanged | Unit |
+| 5 | Low | A storage event arriving after the tab had already merged that change rolled the tab back to an old copy; a late deletion event dropped changes made after it | The store re-reads storage on every event instead of trusting the event's value, and ignores it when nothing changed since its own write. Events, saves and deletions run one at a time | Unit: held events released late. E2E: a real browser tab whose events are held, then delivered. Both fail with the old behaviour |
+| 6 | Low | `flush()` reported success after changes were dropped (failed delete-all, switch to read-only) | `flush()` resolves false once when changes were dropped, and waits for work queued while it waits. A failed delete-all keeps the changes if the document is still stored | Unit |
+| 7 | Low | With an async adapter, a save could run during delete-all and write the data back; a deletion during a write was undone in memory | Delete-all runs in the save queue; saves wait while it runs; a generation counter makes a save abandon its result when the document was replaced meanwhile. Both shipped adapters are synchronous, so this was latent | Unit, with a timed async adapter. Breaking the sequencing and the guard together fails 2 tests; each alone is covered by the other |
+| 8 | Low | If keys could not be listed, delete-all deleted nothing; the apps showed no error | The known keys (document, backups) are deleted anyway and the failure is reported. Web and mobile show "Could not delete everything from this device. Try again." | Unit |
+| 9 | Low | Sync upload answered 500 for lone UTF-16 surrogates (now also in unknown fields) and echoed a stack-overflow message for deep nesting | An iterative check before validation rejects NUL, lone surrogates (keys and values) and nesting deeper than 32 levels with fixed 400 messages. A literal backslash-u0000 is no longer refused | API: 5 cases plus 20,000 levels |
+| Gap | — | The two-tab E2E test's "writes nothing back" check passed with the old store | Tab B now makes a change after the deletion and the stored document must hold only that change; a second test covers late events | Both tests fail against the old behaviour |
+
+Decision: a document that is damaged (not JSON, or invalid at this build's
+own version) is still backed up and replaced by what the tab shows, as before.
+With finding 1 fixed, that path no longer applies to newer documents.
+
+Mutation check: twelve deliberate breaks of the fixes were run against the new
+unit tests. Eight were caught on their own. Four are overlapping guards, each
+covered by another guard; breaking the overlapping pairs is caught.
+
 ## Task 17 progress (domain layer)
 
 These are fixed in `packages/domain` and covered by `test/notifications-plan.test.ts`; the app wiring and rule editor UI are still open.

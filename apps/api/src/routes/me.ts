@@ -11,6 +11,37 @@ import { rateLimit, zv, type ClientVars } from '../http';
 
 type Vars = ClientVars & { userId: string };
 
+/** Deeper than any real document (the app's own nest about 6 levels). */
+export const MAX_DOCUMENT_DEPTH = 32;
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/**
+ * Why Postgres could not store this JSON, or null. jsonb refuses U+0000 and
+ * lone UTF-16 surrogates, in keys and values; very deep nesting is refused
+ * before anything recursive (validation, serialization) runs on it. Iterative,
+ * so it cannot overflow the stack itself.
+ */
+export function unstorableJson(root: unknown): string | null {
+  const badText = (t: string) => (t.includes('\u0000') ? 'Text must not contain NUL characters' : LONE_SURROGATE.test(t) ? 'Text must be valid Unicode' : null);
+  const stack: Array<[unknown, number]> = [[root, 0]];
+  while (stack.length > 0) {
+    const [value, depth] = stack.pop()!;
+    if (typeof value === 'string') {
+      const problem = badText(value);
+      if (problem) return problem;
+      continue;
+    }
+    if (typeof value !== 'object' || value === null) continue;
+    if (depth >= MAX_DOCUMENT_DEPTH) return `The document is nested more than ${MAX_DOCUMENT_DEPTH} levels deep`;
+    for (const [key, child] of Object.entries(value)) {
+      const problem = badText(key);
+      if (problem) return problem;
+      stack.push([child, depth + 1]);
+    }
+  }
+  return null;
+}
+
 export interface MeRouteOptions {
   /** Writes (uploads, deletion, export) per account per minute. */
   writesPerMinute?: number;
@@ -59,7 +90,10 @@ export function meRoutes(db: Database, auth: Auth, opts: MeRouteOptions = {}) {
     // documents are upgraded, newer ones keep the fields this server does not
     // know, and one this server must not open is refused with its own code so
     // the app can say that the server needs updating.
-    const parsed = parseAppDocument(c.req.valid('json'));
+    const body = c.req.valid('json');
+    const unstorable = unstorableJson(body);
+    if (unstorable) throw new HTTPException(400, { message: unstorable });
+    const parsed = parseAppDocument(body);
     if (!parsed.ok && parsed.reason === 'too-new') {
       return c.json(
         { error: 'document_too_new', message: `This document needs a server that reads version ${parsed.minReaderVersion}; this one reads up to ${APP_DATA_VERSION}` },
@@ -68,8 +102,6 @@ export function meRoutes(db: Database, auth: Auth, opts: MeRouteOptions = {}) {
     }
     if (!parsed.ok) return c.json({ error: 'invalid_request', message: 'Invalid request', issues: parsed.issues }, 400);
     const data = appDocument(parsed.data, parsed.extras);
-    // Postgres cannot store U+0000 in JSON; reject it as bad input rather than failing with 500.
-    if (JSON.stringify(data).includes('\\u0000')) throw new HTTPException(400, { message: 'Text must not contain NUL characters' });
     const ifMatch = c.req.header('If-Match')?.replace(/"/g, '');
     const expected = ifMatch === undefined ? null : Number(ifMatch);
     if (expected !== null && !Number.isInteger(expected)) throw new HTTPException(400, { message: 'If-Match must be a revision number' });

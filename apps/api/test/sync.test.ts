@@ -132,6 +132,46 @@ describe('accounts and opt-in sync', () => {
     log.mockRestore();
   });
 
+  it('rejects lone surrogates and deep nesting with a fixed message, in known and unknown fields (data-layer review)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const profile = { id: 'p1', relation: 'self', birth: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+    const deep = (n: number) => {
+      let v: unknown = 'leaf';
+      for (let i = 0; i < n; i++) v = { v };
+      return v;
+    };
+    const cases: Array<[unknown, string]> = [
+      [{ ...doc, profiles: [{ ...profile, name: 'Bad\uD800Name' }] }, 'Text must be valid Unicode'],
+      [{ ...doc, preferences: { ...doc.preferences, futurePref: 'x\uDC00' } }, 'Text must be valid Unicode'],
+      [{ ...doc, ['key\uD800']: 1 }, 'Text must be valid Unicode'],
+      [{ ...doc, future: deep(40) }, 'The document is nested more than 32 levels deep'],
+    ];
+    for (const [body, message] of cases) {
+      const res = await put(bearer, body);
+      expect([res.status, await res.json()]).toEqual([400, expect.objectContaining({ message })]);
+    }
+    // 20,000 levels: too deep for JSON.stringify, so the body is written by hand.
+    const n = 20_000;
+    const raw = `${JSON.stringify(doc).slice(0, -1)},"future":${'{"v":'.repeat(n)}"leaf"${'}'.repeat(n)}}`;
+    const res = await app.request(`${BASE}/v1/me/data`, { method: 'PUT', headers: { 'content-type': 'application/json', ...bearer }, body: raw });
+    expect([res.status, await res.json()]).toEqual([400, expect.objectContaining({ message: 'The document is nested more than 32 levels deep' })]);
+    expect(log).not.toHaveBeenCalled();
+    // A backslash followed by "u0000" is ordinary text.
+    expect((await put(bearer, { ...doc, profiles: [{ ...profile, name: 'C:\\u0000' }], activeProfileId: null })).status).toBe(200);
+    log.mockRestore();
+  });
+
+  it('answers 422 for a newer document that fails this server’s validation, instead of calling it invalid', async () => {
+    const { bearer } = await signUp();
+    const doc = defaultAppData();
+    const profile = { id: 'p1', name: 'N'.repeat(90), relation: 'self', birth: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+    const res = await put(bearer, { ...doc, schemaVersion: 2, profiles: [profile], activeProfileId: 'p1' });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ error: 'document_too_new' });
+  });
+
   it('keeps users isolated', async () => {
     const a = await signUp('a@example.com');
     const b = await signUp('b@example.com');

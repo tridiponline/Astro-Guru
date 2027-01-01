@@ -157,6 +157,9 @@ export function parseAppDocument(input: unknown): AppDocumentResult {
   const { doc, migrated } = migrate({ ...raw });
   const result = AppDataSchema.safeParse(doc);
   if (!result.success) {
+    // A newer build's document that this one cannot validate (say, a longer
+    // name limit) is not damaged: treat it as too new, so it is never overwritten.
+    if (schemaVersion > APP_DATA_VERSION) return { ok: false, reason: 'too-new', schemaVersion, minReaderVersion };
     return { ok: false, reason: 'invalid', issues: result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) };
   }
   const extras: Record<string, unknown> = {};
@@ -263,12 +266,19 @@ export async function backUpDocument(storage: KeyValueStorage, text: string, at:
  */
 export async function deleteAllData(storage: KeyValueStorage, extraKeys: string[] = []): Promise<void> {
   const keys = new Set<string>([BACKUPS_KEY, ...extraKeys]);
+  // If the keys cannot be listed, still delete the ones we know, then report the failure.
+  let listFailure: { error: unknown } | null = null;
   if (storage.keys) {
-    for (const k of await storage.keys()) if (k.startsWith(KEY_PREFIX)) keys.add(k);
+    try {
+      for (const k of await storage.keys()) if (k.startsWith(KEY_PREFIX)) keys.add(k);
+    } catch (error) {
+      listFailure = { error };
+    }
   }
   keys.delete(STORAGE_KEY);
   for (const k of keys) await storage.removeItem(k);
   await storage.removeItem(STORAGE_KEY);
+  if (listFailure) throw listFailure.error;
 }
 
 export interface ExportEnvelope {
@@ -277,9 +287,14 @@ export interface ExportEnvelope {
   data: Record<string, unknown>;
 }
 
-/** Human-readable export so users own their data. */
+/** Human-readable export so users own their data. Apps export through the store (`actions.exportData`), which includes `extras`. */
 export function exportAppData(data: AppData, now: Date = new Date(), extras: Record<string, unknown> = {}): string {
-  const envelope: ExportEnvelope = { app: 'astro-guru', exportedAt: now.toISOString(), data: appDocument(data, extras) };
+  return exportDocument(appDocument(data, extras), now);
+}
+
+/** An export of a document exactly as given (a read-only store exports the stored document this way). */
+export function exportDocument(document: Record<string, unknown>, now: Date = new Date()): string {
+  const envelope: ExportEnvelope = { app: 'astro-guru', exportedAt: now.toISOString(), data: document };
   return JSON.stringify(envelope, null, 2);
 }
 
@@ -297,7 +312,13 @@ export class ImportError extends Error {
   }
 }
 
+/** The data of an export. Use `importAppDocument` to keep the fields this build does not know. */
 export function importAppData(json: string): AppData {
+  return importAppDocument(json).data;
+}
+
+/** The data of an export and its top-level fields this build does not know (pass both to `actions.replaceAll`). */
+export function importAppDocument(json: string): { data: AppData; extras: Record<string, unknown> } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -308,7 +329,7 @@ export function importAppData(json: string): AppData {
     throw new ImportError('not-astro-guru', 'This is not an Astro Guru export');
   }
   const result = parseAppDocument((parsed as { data?: unknown }).data);
-  if (result.ok) return result.data;
+  if (result.ok) return { data: result.data, extras: result.extras };
   if (result.reason === 'too-new') throw new ImportError('too-new', 'This export was made by a newer version of Astro Guru');
   throw new ImportError('invalid', 'The export contains invalid data', result.issues.map((i) => `${i.path}: ${i.message}`));
 }

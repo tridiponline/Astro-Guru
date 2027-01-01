@@ -231,13 +231,16 @@ export const APP_DATA_VERSION = 1 as const;
  *   `parseAppDocument`).
  * - `minReaderVersion` (absent: 1) is the oldest build that may read and
  *   write the document. A newer build raises it when older builds would
- *   misread or damage the document: a field whose meaning changed, a removed
- *   or renamed field, a new value in an existing enum, or a new rule kind.
- *   Adding an optional field, or a top-level field with a default, does not
- *   raise it.
+ *   misread, reject or damage the document: a field whose meaning changed, a
+ *   removed or renamed field, a new value in an existing enum, a new rule
+ *   kind, or any relaxed rule (a longer maximum, a wider range or format, a
+ *   field that becomes optional or nullable). Adding an optional field, or a
+ *   top-level field with a default, does not raise it.
  * - A build opens a document only when `minReaderVersion <= APP_DATA_VERSION`.
  *   Otherwise the document is "too new": the app says so, asks for an update
- *   and never overwrites it.
+ *   and never overwrites it. A document with a higher `schemaVersion` that
+ *   fails this build's validation is also treated as too new, in case its
+ *   writer forgot to raise `minReaderVersion`.
  * - A build that writes a document from a newer build keeps its
  *   `schemaVersion` and `minReaderVersion`.
  */

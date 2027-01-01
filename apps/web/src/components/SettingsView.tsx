@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react';
-import { appDataOf, exportAppData, ImportError, importAppData, type AppData, type AppState, type NotificationRule } from '@astro-guru/domain';
+import { ImportError, importAppDocument, type NotificationRule } from '@astro-guru/domain';
 import { LOCALE_NAMES, SUPPORTED_LOCALES, isLocale } from '@astro-guru/i18n';
 import { useActions, useAppStore } from '@/lib/store';
 import { useT } from '@/lib/i18n';
@@ -44,10 +44,6 @@ function Section({ id, title, children, lede }: { id: string; title: string; led
       {children}
     </section>
   );
-}
-
-export function toAppData(s: AppState): AppData {
-  return appDataOf(s);
 }
 
 function download(filename: string, text: string, type: string) {
@@ -274,14 +270,13 @@ function Reminders() {
 function DataSection() {
   const t = useT();
   const actions = useActions();
-  const getData = useAppStore((s) => s);
   const dialog = useRef<HTMLDialogElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   function onExport() {
     const now = new Date();
-    download(`astro-guru-data-${now.toISOString().slice(0, 10)}.json`, exportAppData(toAppData(getData), now), 'application/json');
+    download(`astro-guru-data-${now.toISOString().slice(0, 10)}.json`, actions.exportData(now), 'application/json');
   }
 
   async function onImport(e: ChangeEvent<HTMLInputElement>) {
@@ -289,7 +284,8 @@ function DataSection() {
     e.target.value = '';
     if (!file) return;
     try {
-      actions.replaceAll(importAppData(await file.text()));
+      const imported = importAppDocument(await file.text());
+      actions.replaceAll(imported.data, imported.extras);
       setStatus({ kind: 'ok', text: t('ui.importSuccess') });
     } catch (err) {
       const reason =
@@ -302,8 +298,12 @@ function DataSection() {
 
   async function onConfirmDelete() {
     dialog.current?.close();
-    await actions.resetAll();
-    setStatus({ kind: 'ok', text: t('ui.deleted') });
+    try {
+      await actions.resetAll();
+      setStatus({ kind: 'ok', text: t('ui.deleted') });
+    } catch {
+      setStatus({ kind: 'error', text: t('ui.deleteFailed') });
+    }
   }
 
   return (

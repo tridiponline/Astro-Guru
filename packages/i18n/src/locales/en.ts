@@ -85,6 +85,7 @@ export const en = {
     deleteData: 'Delete all my data from this device',
     deleteConfirm: 'Delete all profiles, birth details and settings from this device? This cannot be undone.',
     deleted: 'All data was deleted from this device.',
+    deleteFailed: 'Could not delete everything from this device. Try again.',
     saved: 'Saved',
     aboutTitle: 'How Astro Guru calculates',
     aboutLede: 'Every number in Astro Guru comes from a documented astronomical calculation that you can check.',
