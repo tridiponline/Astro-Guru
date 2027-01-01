@@ -94,6 +94,11 @@ jobs:
       - run: npm run build
       - name: No server-only code or secrets in browser bundles
         run: node scripts/check-client-bundle.mjs apps/web/.next/static
+      - name: Open-source notices cover every package the browser receives (LIC-1)
+        run: |
+          ASTRO_NOTICES_BUILD=1 npm run build -w @astro-guru/web
+          node scripts/check-client-bundle.mjs apps/web/.next-notices/static
+          node scripts/third-party-notices.mjs check web apps/web/.next-notices/static
 
   bundle-expo:
     name: Bundle (Expo ${{ matrix.platform }})
@@ -109,9 +114,12 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Export the JavaScript bundle
         working-directory: apps/mobile
-        run: npx expo export --platform ${{ matrix.platform }} --output-dir dist-${{ matrix.platform }}
-      - name: No server-only code or secrets in the app bundle
+        run: npx expo export --platform ${{ matrix.platform }} --source-maps --output-dir dist-${{ matrix.platform }}
+      - name: No server-only code or secrets in the app bundle (code and source maps)
         run: node scripts/check-client-bundle.mjs apps/mobile/dist-${{ matrix.platform }}
+      - name: Open-source notices cover every package in the app bundle (LIC-1)
+        if: matrix.platform != 'web'
+        run: node scripts/third-party-notices.mjs check mobile apps/mobile/dist-${{ matrix.platform }}
 
   e2e:
     name: End-to-end (non-visual)

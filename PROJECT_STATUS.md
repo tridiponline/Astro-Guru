@@ -60,6 +60,12 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     monochrome layers, light and dark splash, and a white Android
     notification icon. A test fails if a Next.js or Expo template icon
     returns. Not yet seen on a device.
+  - Open-source notices (audit LIC-1, partly): `npm run notices` lists
+    every npm package the browser build and the iOS/Android JavaScript
+    bundles actually contain (from their source maps), with each package's
+    own license text: 15 on web, 60 on mobile. CI rebuilds with source maps
+    and fails if a shipped package has no notice. Still open: About links,
+    and native-library notices.
   - Replies can be reported.
   - ICS escaping is fixed.
   - The two high npm advisories are removed.

@@ -18,6 +18,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "build": "npm run build -w @astro-guru/web",
+    "notices": "node scripts/third-party-notices.mjs write",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "verify": "npm run typecheck && npm run test && npm run build",
     "fixtures:refresh": "npm run fixtures:refresh -w @astro-guru/astrology-engine"

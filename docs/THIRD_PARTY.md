@@ -1,5 +1,16 @@
 # Third-party data and libraries
 
+The complete notices for what each app ships are generated from the
+production bundles' source maps by `npm run notices`
+(`scripts/third-party-notices.mjs`): `apps/web/public/third-party-notices.txt`
+for the browser, and `apps/mobile/src/generated/third-party-notices.ts` for the
+iOS and Android JavaScript bundles. CI rebuilds both with source maps and fails
+if a shipped package has no notice. Native libraries linked into the iOS and
+Android apps (Hermes, React Native's C++ libraries, Google Play services,
+Firebase, CocoaPods and Gradle dependencies) are not covered yet; they need the
+platforms' own tooling in a native build (audit LIC-1). The table below lists
+the components that matter for the method and the data.
+
 | Component | Used for | License | Attribution / notes |
 | --- | --- | --- | --- |
 | GeoNames `cities15000`, `admin1CodesASCII`, `countryInfo` | City catalog (`packages/domain/src/cities/*.json`) | CC BY 4.0 | "City data © GeoNames (geonames.org), CC BY 4.0" — shown in the app's About/attribution screen. Regenerate with `npm run cities:build -w @astro-guru/domain -- <dir>`. |

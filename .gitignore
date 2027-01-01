@@ -1,7 +1,9 @@
 node_modules/
 .next/
+.next-notices/
 out/
 dist/
+.notices-dist/
 build/
 coverage/
 .expo/

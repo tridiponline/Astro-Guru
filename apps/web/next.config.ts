@@ -47,7 +47,12 @@ const SECURITY_HEADERS = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ];
 
+// `npm run notices` builds once with browser source maps into a separate
+// folder, to list exactly the packages the browser receives (audit LIC-1).
+const noticesBuild = process.env.ASTRO_NOTICES_BUILD === "1";
+
 const nextConfig: NextConfig = {
+  ...(noticesBuild ? { distDir: ".next-notices", productionBrowserSourceMaps: true } : {}),
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
