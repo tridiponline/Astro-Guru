@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.astroguru.app"
+      "bundleIdentifier": "com.astroguru.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -19,7 +22,13 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.astroguru.app"
+      "package": "com.astroguru.app",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -55,7 +64,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Astro Guru uses your location once, when you ask, to find your nearest city for Panchang timings. It keeps the position only to about 1 km, on this device, and sends it only with a question you ask the companion."
+          "locationWhenInUsePermission": "Astro Guru uses your location once, when you ask, to find your nearest city for Panchang timings. It keeps the position only to about 1 km, on this device, and sends it only with a question you ask the companion.",
+          "locationAlwaysAndWhenInUsePermission": "Astro Guru only uses your location while the app is open and you ask it to find your nearest city. It never tracks you in the background.",
+          "locationAlwaysPermission": "Astro Guru only uses your location while the app is open and you ask it to find your nearest city. It never tracks you in the background.",
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
         }
       ]
     ],

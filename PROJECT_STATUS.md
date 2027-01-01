@@ -29,6 +29,12 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
     set times: at most 2.3 s up to 41° latitude, 4.6 s at 60°. The iOS
     permission text no longer says the location never leaves the device
     (audit SEC-M1, AI-M2).
+  - Native configuration from the Android build check: Auto Backup is off
+    (the local database holds birth data), three unused template
+    permissions are removed, the iOS location and encryption keys are
+    accurate, `expo-system-ui` is installed for automatic dark mode, and
+    signing files are git-ignored. The API reads `apps/api/.env` and treats
+    `KEY=` as unset, so the example file no longer crashes it.
   - A chart shared with the companion carries whole degrees and dasha
     months, and the server cuts finer values. That still reveals the birth
     date and time to within minutes (measured), so the consent notice
