@@ -189,6 +189,14 @@ describe('time-division tables', () => {
     }
   });
 
+  it('clockRange comparisons are exact: an instant off a whole minute shows its seconds', () => {
+    // The table tests below compare through clockRange; a period 29 s off must not read as 12:00–13:30.
+    expect(clockRange({ startMs: 6 * H, endMs: 7.5 * H })).toBe('12:00–13:30');
+    expect(clockRange({ startMs: 6 * H + 29_000, endMs: 7.5 * H - 29_000 })).toBe('12:00:29.000–13:29:31.000');
+    expect(clockRange({ startMs: 6 * H + 1, endMs: 7.5 * H })).toBe('12:00:00.001–13:30');
+    expect(clockRange({ startMs: -H, endMs: 18 * H })).toBe('05:00–00:00');
+  });
+
   it('Yamaganda on a 12-hour day matches the familiar clock times (Sun 12:00–13:30 … Sat 13:30–15:00)', () => {
     expect(YAMAGANDA_PART).toEqual([5, 4, 3, 2, 1, 7, 6]);
     for (let w = 0; w < 7; w++) {

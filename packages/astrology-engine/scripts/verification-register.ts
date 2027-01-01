@@ -55,6 +55,7 @@ import {
   publishedAyanamsa,
   riseSetVsUsno,
   seasonsVsUsno,
+  spicaSiderealLongitude,
   spicaVsPublished,
   TOLERANCE,
   transitionsVsHorizons,
@@ -186,7 +187,8 @@ function independentRows(): RegisterRow[] {
 
   const phases = moonPhasesVsUsno();
   rows.push({
-    calculation: 'Moon phases: new, first quarter, full, last quarter (the Amavasya, Ashtami and Purnima tithi ends)',
+    calculation:
+      'Moon phases (elongation 0°, 90°, 180°, 270°); new and full moon are the Amavasya and Purnima tithi ends, the quarters are not tithi boundaries',
     reference: fixtureRef('usno-moon-phases.json', 'USNO API v4, moon/phases/year', 'https://aa.usno.navy.mil/api/moon/phases/year'),
     convention: 'Apparent geocentric Moon − Sun longitude 0°, 90°, 180°, 270°; USNO gives UT rounded to the minute',
     input: 'Every phase 2025–2027',
@@ -276,48 +278,6 @@ function independentRows(): RegisterRow[] {
     });
   }
 
-  const meeus = meanNodeVsMeeus();
-  rows.push({
-    calculation: 'Mean ascending node of the Moon (mean Rahu)',
-    reference: 'Meeus, *Astronomical Algorithms*, 2nd ed. (1998), Example 22.a; value stored in `test/kundli.test.ts`',
-    convention: 'Mean node without nutation (engine adds Δψ for the true equinox of date); TD − UT = 55.2 s',
-    input: '1987-04-10 0h TD',
-    expected: `Ω = ${meeus.expectedDeg.toFixed(4)}°`,
-    actual: `${meeus.actualDeg.toFixed(6)}° (Δ ${meeus.deltaDeg >= 0 ? '+' : '−'}${Math.abs(meeus.deltaDeg).toFixed(6)}°)`,
-    tolerance: `< ${TOLERANCE.meanNodeDeg}°`,
-    status: IV,
-    pass: Math.abs(meeus.deltaDeg) < TOLERANCE.meanNodeDeg,
-  });
-
-  const pub = publishedAyanamsa();
-  const iae = meanAyanamsaVsIae();
-  rows.push({
-    calculation: 'Lahiri mean ayanamsa',
-    reference: `Indian Astronomical Ephemeris 1989 p. 512 and 2019 p. 429, as quoted in the Swiss Ephemeris documentation, Appendix E (${pub.url}); \`published-ayanamsa.json\`, retrieved ${pub.retrievedAt}. Secondary transcription: the printed IAE was not available`,
-    convention:
-      'Mean ayanamsa (no nutation). Engine: IAE anchor advanced by IAU 2006 precession; IAE: IAU 1976 precession, whose rate is 0.30″/century higher. The 1950.0 value is excluded (carried over from the pre-1985 definition; reason in the fixture)',
-    input: 'IAE epochs 1989.0 and 1990.0 (read as 1 Jan 0h TT) and 1 Jan 12h TT of 2000, 2019 and 2020',
-    expected: angleList(iae, 'expected'),
-    actual: angleList(iae, 'actual'),
-    tolerance: `< ${TOLERANCE.iaeMeanAyanamsaArcsec}″`,
-    status: IV,
-    pass: iae.length === 5 && iae.every((c) => Math.abs(c.deltaArcsec) < TOLERANCE.iaeMeanAyanamsaArcsec),
-  });
-
-  const spica = spicaVsPublished();
-  rows.push({
-    calculation: 'Sidereal longitude of Spica (Chitra) under Lahiri',
-    reference: `Swiss Ephemeris documentation §2.8.5 (${pub.url}), retrieved ${pub.retrievedAt}; star position: Hipparcos new reduction, van Leeuwen (2007), HIP 65474; \`published-ayanamsa.json\``,
-    convention:
-      'Catalogue position moved by proper motion, precessed and nutated to the true equinox of date (astronomy-engine), minus the true ayanamsa. The source states neither convention nor instant; read as the true position (no annual aberration) for 179°59′04″/179°59′08″ and the apparent position (with aberration) for 179°58′58″',
-    input: spica.map((c) => `${jdLabel(c.jdTT)}${c.annualAberration ? ' apparent' : ' true'}`).join('; '),
-    expected: angleList(spica, 'expected'),
-    actual: angleList(spica, 'actual'),
-    tolerance: `< ${TOLERANCE.spicaArcsec}″ (source gives whole arcseconds)`,
-    status: IV,
-    pass: spica.length === 3 && spica.every((c) => Math.abs(c.deltaArcsec) < TOLERANCE.spicaArcsec),
-  });
-
   return rows;
 }
 
@@ -327,11 +287,27 @@ function pinnedRows(): RegisterRow[] {
   const rows: RegisterRow[] = [];
   const P: Status = 'Pinned';
 
+  // Checked against a published value that is not a USNO / JPL Horizons
+  // fixture, so pinned under this register's definition of the statuses.
+  const meeus = meanNodeVsMeeus();
+  rows.push({
+    calculation: 'Mean ascending node of the Moon (mean Rahu)',
+    reference:
+      'Meeus, *Astronomical Algorithms*, 2nd ed. (1998), Example 22.a (a published worked example, not a USNO / JPL fixture); value stored in `test/kundli.test.ts`',
+    convention: 'Mean node without nutation (engine adds Δψ for the true equinox of date); TD − UT = 55.2 s',
+    input: '1987-04-10 0h TD',
+    expected: `Ω = ${meeus.expectedDeg.toFixed(4)}°`,
+    actual: `${meeus.actualDeg.toFixed(6)}° (Δ ${meeus.deltaDeg >= 0 ? '+' : '−'}${Math.abs(meeus.deltaDeg).toFixed(6)}°)`,
+    tolerance: `< ${TOLERANCE.meanNodeDeg}°`,
+    status: P,
+    pass: Math.abs(meeus.deltaDeg) < TOLERANCE.meanNodeDeg,
+  });
+
+  const pub = publishedAyanamsa();
   const anchor = lahiriAnchorCheck();
   rows.push({
     calculation: 'Lahiri ayanamsa anchor',
-    reference:
-      'Definition: IAE 1989 p. 556 footnote (value used from 1985), as quoted in the Swiss Ephemeris documentation §2.8.5; `test/ayanamsa.test.ts`',
+    reference: `Definition: IAE 1989 p. 556 footnote (value used from 1985), as quoted in the Swiss Ephemeris documentation §2.8.5 (${pub.url}); \`published-ayanamsa.json\`, retrieved ${pub.retrievedAt}; \`test/ayanamsa.test.ts\``,
     convention: 'True ayanamsa (includes nutation in longitude); engine nutation IAU 2000B',
     input: '1956-03-21 0h TT (JD 2435553.5)',
     expected: dms3(anchor.expectedDeg),
@@ -345,7 +321,7 @@ function pinnedRows(): RegisterRow[] {
   rows.push({
     calculation: 'Lahiri mean ayanamsa at J2000.0',
     reference:
-      'Engine definition (anchor + IAU 2006 general precession); `test/ayanamsa.test.ts`. IAE 2019 prints 23°51′25.53″ with IAU 1976 precession (row above)',
+      'Engine definition (anchor + IAU 2006 general precession); `test/ayanamsa.test.ts`. IAE 2019 prints 23°51′25.53″ with IAU 1976 precession (next row)',
     convention: 'Mean ayanamsa',
     input: 'JD 2451545.0 TT',
     expected: '23.857056° (23°51′25.40″)',
@@ -353,6 +329,43 @@ function pinnedRows(): RegisterRow[] {
     tolerance: '< 0.01″',
     status: P,
     pass: Math.abs(j2000 - 23.857056) * 3600 < 0.01,
+  });
+
+  const iae = meanAyanamsaVsIae();
+  rows.push({
+    calculation: 'Lahiri mean ayanamsa vs printed IAE values',
+    reference: `Indian Astronomical Ephemeris 1989 p. 512 and 2019 p. 429, as quoted in the Swiss Ephemeris documentation, Appendix E (${pub.url}); \`published-ayanamsa.json\`, retrieved ${pub.retrievedAt}. Secondary transcription (the printed IAE was not available), not a USNO / JPL fixture; \`test/ayanamsa.test.ts\``,
+    convention:
+      'Mean ayanamsa (no nutation). Engine: IAE anchor advanced by IAU 2006 precession; IAE: IAU 1976 precession, whose rate is 0.30″/century higher. The 1950.0 value is excluded (carried over from the pre-1985 definition; reason in the fixture)',
+    input: 'IAE epochs 1989.0 and 1990.0 (read as 1 Jan 0h TT) and 1 Jan 12h TT of 2000, 2019 and 2020',
+    expected: angleList(iae, 'expected'),
+    actual: angleList(iae, 'actual'),
+    tolerance: `< ${TOLERANCE.iaeMeanAyanamsaArcsec}″`,
+    status: P,
+    pass: iae.length === 5 && iae.every((c) => Math.abs(c.deltaArcsec) < TOLERANCE.iaeMeanAyanamsaArcsec),
+  });
+
+  const spica = spicaVsPublished();
+  // The apparent position moves with annual aberration through the year, so a
+  // value quoted for "2000" with no instant constrains the engine only weakly.
+  let apparentMin = Infinity;
+  let apparentMax = -Infinity;
+  for (let d = 0; d < 366; d++) {
+    const lon = spicaSiderealLongitude(Date.UTC(2000, 0, 1) + d * 86_400_000, true);
+    apparentMin = Math.min(apparentMin, lon);
+    apparentMax = Math.max(apparentMax, lon);
+  }
+  rows.push({
+    calculation: 'Sidereal longitude of Spica (Chitra) under Lahiri',
+    reference: `Swiss Ephemeris documentation §2.8.5 (${pub.url}), retrieved ${pub.retrievedAt}; star position: Hipparcos new reduction, van Leeuwen (2007), HIP 65474; \`published-ayanamsa.json\`; \`test/ayanamsa.test.ts\`. A consistency check, not an independent validation: see Convention`,
+    convention:
+      'Catalogue position moved by proper motion, precessed and nutated to the true equinox of date (astronomy-engine), minus the true ayanamsa. The source states neither convention nor instant; each value is read the way that reproduces it: the true position (no annual aberration) for 179°59′04″ and 179°59′08″, the apparent position (with aberration) at J2000.0 for 179°58′58″',
+    input: spica.map((c) => `${jdLabel(c.jdTT)}${c.annualAberration ? ' apparent' : ' true'}`).join('; '),
+    expected: angleList(spica, 'expected'),
+    actual: `${angleList(spica, 'actual')}. Under the other reading (true ↔ apparent): ${spica.map((c) => signed(c.oppositeReadingDeltaArcsec)).join('; ')}. Apparent position during 2000: ${formatDms(apparentMin)} to ${formatDms(apparentMax)}`,
+    tolerance: `< ${TOLERANCE.spicaArcsec}″ (source gives whole arcseconds)`,
+    status: P,
+    pass: spica.length === 3 && spica.every((c) => Math.abs(c.deltaArcsec) < TOLERANCE.spicaArcsec),
   });
 
   const jan15 = computePanchang({ date: '2026-01-15', location: DELHI, timeZone: IST });
@@ -371,6 +384,8 @@ function pinnedRows(): RegisterRow[] {
   });
 
   const synth = 'Synthetic day: sunrise 06:00, sunset 18:00, next sunrise 06:00';
+  // clockRange prints seconds for any instant off a whole minute, so a match with "HH:MM" is exact.
+  const EXACT_TIME = 'exact (to the millisecond)';
   const byWeekday = (key: PeriodKey) =>
     WEEKDAYS.map((w, i) =>
       dayParts(syntheticDay(i))
@@ -392,7 +407,7 @@ function pinnedRows(): RegisterRow[] {
       input: synth,
       expected: weekdayText(expected),
       actual: weekdayText(actual),
-      tolerance: 'exact',
+      tolerance: EXACT_TIME,
       status: P,
       pass: sameJson(actual, expected),
     });
@@ -407,7 +422,7 @@ function pinnedRows(): RegisterRow[] {
     input: synth,
     expected: weekdayText(DUR_MUHURTAM_12H),
     actual: weekdayText(dur),
-    tolerance: 'exact',
+    tolerance: EXACT_TIME,
     status: P,
     pass: sameJson(dur, DUR_MUHURTAM_12H),
   });
@@ -432,7 +447,7 @@ function pinnedRows(): RegisterRow[] {
     input: `${synth} (all 7 weekdays)`,
     expected: muhurtaKeys.map((k) => `${k.replace('-muhurta', '')} ${MUHURTAS_12H[k]}`).join(' · '),
     actual: muhurtaActual.join(' · '),
-    tolerance: 'exact',
+    tolerance: EXACT_TIME,
     status: P,
     pass: muhurtaKeys.every((k, i) => muhurtaActual[i] === `${k.replace('-muhurta', '')} ${MUHURTAS_12H[k]}`),
   });
@@ -507,7 +522,7 @@ function pinnedRows(): RegisterRow[] {
   rows.push({
     calculation: 'Kshaya month 1982–83',
     reference:
-      'Engine-pinned only; not checked against a printed 1982–83 almanac. (Wikipedia’s “Hindu calendar” article says Magha did not occur in 1982–83, a tertiary, uncited statement consistent with the engine naming the combined month Pausha.) `test/panchang.test.ts`',
+      'Engine-pinned only; not checked against a printed 1982–83 almanac. Wikipedia’s “Hindu calendar” article does not corroborate the naming: it says Magha did not occur in 1982–83, but for the same configuration in 1 BCE (no new moon between the Makara and Kumbha sankrantis, citing Underhill 1991) it says Pausha was dropped. `test/panchang.test.ts`',
     convention:
       'A new-moon-to-new-moon month that contains two sankrantis is kshaya; it keeps the name from the Sun’s sign at its starting new moon',
     input: `New Delhi, ${kshaya.map((k) => k.expected.date).join(', ')}`,
@@ -723,12 +738,14 @@ export function renderRegister(rows: RegisterRow[] = buildRows()): string {
     '',
     '**Status**',
     '',
-    '- **Independently validated**: a test compares engine output with a committed fixture from an',
-    '  independent source (USNO, JPL Horizons, a published worked example, or published Indian',
-    '  Astronomical Ephemeris / Swiss Ephemeris values for the ayanamsa) and the error is within tolerance.',
-    '- **Pinned**: a test pins engine output to a definitional value or to the expected value of a',
-    '  traditional table; there is no independent machine-readable source. A pinned row shows the',
-    '  encoding is stable and matches the stated rule, not that the rule is the right one.',
+    '- **Independently validated**: compared with a committed USNO or JPL Horizons fixture',
+    '  (`usno-*.json`, `horizons-*.json`, with request URL and retrieval date) and within tolerance.',
+    '- **Pinned**: engine output or a definitional value pinned by a test, with no USNO / JPL Horizons',
+    '  fixture behind it. This includes rows checked against a published value that is not such a',
+    '  fixture (the Meeus worked example, IAE ayanamsa values quoted by the Swiss Ephemeris',
+    '  documentation, Spica under Lahiri) and the expected values of traditional tables. A pinned row',
+    '  shows the encoding is stable and matches the stated value or rule, not that the rule is the',
+    '  right one.',
     '- **Not verified**: computed by the engine but not compared with anything. Listed so it is not',
     '  mistaken for verified.',
     '',

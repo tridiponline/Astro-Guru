@@ -36,7 +36,8 @@ describe('Lahiri ayanamsa', () => {
   it('reproduces the IAE definition 23°15′00.658″ (true) on 1956-03-21 0h TT within 0.1″', () => {
     const c = lahiriAnchorCheck();
     expect(c.expectedDeg).toBeCloseTo(23 + 15 / 60 + 0.658 / 3600, 12);
-    // Measured +0.042″: the anchor's mean value assumes nutation +16.77″;
+    // Measured +0.042″: the mean anchor (Swiss Ephemeris constant
+    // 23.250182778° − 0.004658035°) assumes nutation +16.77″;
     // astronomy-engine's IAU 2000B nutation gives +16.81″ at that instant.
     expect(Math.abs(c.deltaArcsec)).toBeLessThan(TOLERANCE.lahiriAnchorArcsec);
     expect(c.deltaArcsec).toBeGreaterThan(0.03);
@@ -62,11 +63,17 @@ describe('Lahiri ayanamsa', () => {
     expect(checks.every((c) => c.deltaArcsec < 0)).toBe(true);
   });
 
+  // A consistency check, not an independent validation: the source states
+  // neither convention nor instant, and the fixture reads each value the way
+  // that reproduces it (true position for 179°59′04″ and 179°59′08″, apparent
+  // position at J2000.0 for 179°58′58″). Under the other reading the engine
+  // misses by about 5″, so the agreement depends on that choice.
   it('places Spica about 1′ short of 180°, as the Swiss Ephemeris documentation gives for standard Lahiri', () => {
     const checks = spicaVsPublished();
     expect(checks).toHaveLength(3);
     for (const c of checks) {
       expect(Math.abs(c.deltaArcsec), c.citedAs).toBeLessThan(TOLERANCE.spicaArcsec);
+      expect(Math.abs(c.oppositeReadingDeltaArcsec), c.citedAs).toBeGreaterThan(4);
     }
     // docs/ACCURACY.md quotes 179.984° (true position of date at J2000.0).
     expect(spicaSiderealLongitude(instantOfJdTT(2451545.0), false)).toBeCloseTo(179.984, 3);

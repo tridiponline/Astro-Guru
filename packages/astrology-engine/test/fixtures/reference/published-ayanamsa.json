@@ -51,7 +51,7 @@
       "jdTT": 2451545.0,
       "annualAberration": false,
       "dms": [179, 59, 4],
-      "reading": "The source does not state the convention or the instant. Read as the true position of date (precession, nutation and proper motion; no annual aberration) at J2000.0, which is the reading that reproduces both this value and the 1900 value."
+      "reading": "The source does not state the convention or the instant. Read as the true position of date (precession, nutation and proper motion; no annual aberration) at J2000.0, which is the reading that reproduces both this value and the 1900 value (read as apparent positions they miss by about 5\"). The reading was chosen to match, so this is a consistency check, not an independent validation."
     },
     {
       "citedAs": "Section 2.8.5: '... and 179°59'08 in 1900'",
@@ -65,7 +65,7 @@
       "jdTT": 2451545.0,
       "annualAberration": true,
       "dms": [179, 58, 58],
-      "reading": "Read as the apparent position (annual aberration included) at J2000.0; aberration moves Spica by about -5\" in early January."
+      "reading": "Read as the apparent position (annual aberration included) at J2000.0; aberration moves Spica by about -5\" in early January. The instant is not stated either, and the apparent position moves by about 41\" over the year 2000, so this value constrains the engine only weakly; with the other reading (true position) it misses by about 5\"."
     }
   ],
   "spicaCatalogue": {

@@ -59,7 +59,7 @@ export const TOLERANCE = {
   osculatingNodeArcsec: 15,
   /** Meeus gives Ω to four decimals. */
   meanNodeDeg: 0.0001,
-  /** The IAE anchor is reproduced to the nutation-model difference (IAU 1980 vs IAU 2000B, 0.04″). */
+  /** The IAE anchor is reproduced to the nutation difference (+16.77″ in the Swiss Ephemeris mean anchor vs +16.81″ from IAU 2000B: 0.04″). */
   lahiriAnchorArcsec: 0.1,
   /**
    * IAE uses IAU 1976 precession, whose rate is 0.30″/century above IAU 2006
@@ -347,16 +347,27 @@ export function spicaSiderealLongitude(ms: number, annualAberration: boolean): n
   return norm360(A.Ecliptic(eqj).elon - trueAyanamsa(ms));
 }
 
-export function spicaVsPublished(): Array<AngleCheck & { annualAberration: boolean }> {
+/**
+ * Spica vs the Swiss Ephemeris documentation. The source states neither the
+ * convention (true or apparent position) nor the instant, so the fixture
+ * reads each value the way that reproduces it. `oppositeReadingDeltaArcsec`
+ * is the error under the other reading (true ↔ apparent): it shows that the
+ * agreement depends on that choice, which makes this a consistency check,
+ * not an independent validation.
+ */
+export function spicaVsPublished(): Array<AngleCheck & { annualAberration: boolean; oppositeReadingDeltaArcsec: number }> {
   return publishedAyanamsa().spica.map((r) => {
     const expectedDeg = dmsToDeg(r.dms);
-    const actualDeg = spicaSiderealLongitude(instantOfJdTT(r.jdTT), r.annualAberration);
+    const ms = instantOfJdTT(r.jdTT);
+    const actualDeg = spicaSiderealLongitude(ms, r.annualAberration);
+    const oppositeDeg = spicaSiderealLongitude(ms, !r.annualAberration);
     return {
       citedAs: r.citedAs,
       jdTT: r.jdTT,
       annualAberration: r.annualAberration,
       expectedDeg,
       actualDeg,
+      oppositeReadingDeltaArcsec: angleDiff(oppositeDeg, expectedDeg) * 3600,
       deltaArcsec: angleDiff(actualDeg, expectedDeg) * 3600,
     };
   });

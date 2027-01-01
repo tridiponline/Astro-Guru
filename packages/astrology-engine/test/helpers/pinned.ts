@@ -18,11 +18,21 @@ export function syntheticDay(weekday: number): DayBoundaries {
   return { previousSunset: -12 * HOUR_MS, sunrise: 0, sunset: 12 * HOUR_MS, nextSunrise: 24 * HOUR_MS, weekday };
 }
 
-/** "HH:MM–HH:MM" clock times on the synthetic day (t = 0 is 06:00). */
+/**
+ * "HH:MM–HH:MM" clock times on the synthetic day (t = 0 is 06:00). Every
+ * boundary of the synthetic day falls on a whole minute, so an instant that
+ * does not (even by a fraction of a millisecond) is printed with seconds,
+ * e.g. "12:00:29.000", and cannot match an expected "HH:MM": comparisons
+ * through this function are exact, not to the nearest minute.
+ */
 export function clockRange(iv: Interval): string {
+  const DAY_MS = 24 * HOUR_MS;
+  const pad = (n: number) => String(n).padStart(2, '0');
   const clock = (ms: number) => {
-    const minutes = (((Math.round(ms / 60_000) + 6 * 60) % 1440) + 1440) % 1440;
-    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    const t = (((ms + 6 * HOUR_MS) % DAY_MS) + DAY_MS) % DAY_MS;
+    const hhmm = `${pad(Math.floor(t / HOUR_MS))}:${pad(Math.floor((t % HOUR_MS) / 60_000))}`;
+    const rest = t % 60_000;
+    return rest === 0 ? hhmm : `${hhmm}:${(rest / 1000).toFixed(3).padStart(6, '0')}`;
   };
   return `${clock(iv.startMs)}–${clock(iv.endMs)}`;
 }

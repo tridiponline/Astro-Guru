@@ -1,7 +1,7 @@
 # Calculation accuracy
 
-Astro Guru's astronomical results are verified against two independent
-references. Fixtures live in
+Astro Guru's astronomical results are independently validated against two
+references, USNO and JPL Horizons (first two rows below). Fixtures live in
 `packages/astrology-engine/test/fixtures/reference/` with the exact request
 URL and retrieval time; refresh them with `npm run fixtures:refresh`
 (needs network). Tests never use the network.
@@ -21,6 +21,12 @@ and a test fails when it is out of date.
 | Meeus, *Astronomical Algorithms* (2nd ed.), Example 22.a | Mean lunar node Ω = 11.2531° on 1987-04-10 0h TD | in `test/kundli.test.ts` |
 | Indian Astronomical Ephemeris (IAE) and Swiss Ephemeris documentation, as quoted at astro.com/swisseph (§2.8.5, Appendix E) | Lahiri anchor definition, five printed IAE mean ayanamsa values 1989–2020, and Spica's sidereal longitude under Lahiri | `published-ayanamsa.json` (hand-transcribed; secondary source for the IAE values) |
 
+The last two rows are published values, not machine-readable fixtures from
+USNO or JPL: the Meeus value is a textbook worked example, the IAE values are
+a secondary transcription, and the Spica values state neither convention nor
+instant. Tests assert agreement with them, but the register lists them as
+*pinned*, not independently validated.
+
 Places cover India (5 cities), Kathmandu (UTC+5:45), Dubai, Singapore, DST
 zones in Europe and North America, the southern hemisphere (Johannesburg,
 Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
@@ -31,7 +37,7 @@ Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
 | --- | --- | --- | --- | --- | --- |
 | Sunrise / sunset vs USNO | 220 | 30.3 s | 15.2 s | 45 s | USNO rounds to the minute (±30 s) — the engine is within rounding everywhere. Polar day/night detected at every Tromsø date. |
 | Moonrise / moonset vs USNO | 205 | 30.6 s | 15.0 s | 45 s | Same rounding. |
-| Moon phases vs USNO | 148 | 35.4 s | 15.1 s | 45 s | New/full moon = Amavasya/Purnima tithi ends. |
+| Moon phases vs USNO | 148 | 35.4 s | 15.1 s | 45 s | New/full moon = Amavasya/Purnima tithi ends. The quarters (90°, 270°) are not tithi boundaries: they fall inside Shukla and Krishna Ashtami, which end at 96° and 276°. |
 | Equinox / solstice vs USNO | 12 | 60.5 s | 27.6 s | 90 s | The Sun moves ≈ 24 s of time per arcsecond; engine solar error ≤ 2″ (≈ 49 s) plus USNO rounding (30 s) gives the 90 s budget. |
 | Sun longitude vs DE441 | 30 | 1.9″ | 0.6″ | 3″ | |
 | Moon longitude vs DE441 | 30 | 12.9″ | 2.9″ | 15″ | Worst at 2050; ≈ 3″ near the present. |
@@ -43,11 +49,11 @@ Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
 | Nakshatra ends vs DE441 | 23 | 6.4 s | 5.0 s | 20 s | Uses the engine's Lahiri ayanamsa on JPL longitudes. |
 | Yoga ends vs DE441 | 23 | 6.5 s | 3.7 s | 20 s | Same. |
 | Moon osculating node vs DE441 | 30 | 10.4″ | — | 15″ | True (osculating) Rahu, compared on the J2000 ecliptic (Horizons' frame for elements); the of-date rotation is the same one the longitude checks above exercise. |
-| Mean node vs Meeus Ex. 22.a | 1 | 0.00001° | — | 0.0001° | Meeus gives four decimals. |
+| Mean node vs Meeus Ex. 22.a | 1 | 0.00001° | — | 0.0001° | Meeus gives four decimals. Pinned (published worked example). |
 | Ascendant / midheaven | 300 random | < 0.0001° altitude | — | 0.0001° | Property test: the computed ascendant lies on the eastern horizon and the midheaven on the meridian, by astronomy-engine's own horizon transform, at random instants 1900–2100 and latitudes ±60°. |
-| Lahiri anchor (true, 1956-03-21 0h TT) vs IAE definition 23°15′00.658″ | 1 | 0.042″ | — | 0.1″ | The definition's mean value assumes nutation +16.77″; astronomy-engine's IAU 2000B nutation gives +16.81″. |
-| Lahiri mean ayanamsa vs printed IAE values (1989.0, 1990.0, 2000, 2019, 2020) | 5 | 0.25″ | 0.16″ | 0.3″ | Engine is always below IAE: it uses IAU 2006 precession, IAE uses IAU 1976, whose rate is 0.30″/century higher (≈ 0.19″ by 2020 from the 1956 anchor), plus an unexplained 0.06″ in IAE 2019 noted by the Swiss Ephemeris documentation. The IAE 1950.0 value is excluded: it was carried over from the pre-1985 definition. |
-| Spica sidereal longitude vs Swiss Ephemeris documentation | 3 | 0.65″ | 0.47″ | 1″ | 179°59′04″ (2000) and 179°59′08″ (1900) as true positions; 179°58′58″ (2000) as the apparent position. The source quotes whole arcseconds and states neither convention nor instant (see the register). |
+| Lahiri anchor (true, 1956-03-21 0h TT) vs IAE definition 23°15′00.658″ | 1 | 0.042″ | — | 0.1″ | Pinned. The mean anchor 23.250182778° − 0.004658035° (the Swiss Ephemeris source constant for SE_SIDM_LAHIRI) assumes nutation +16.77″; astronomy-engine's IAU 2000B nutation gives +16.81″. The Swiss Ephemeris documentation says only that nutation on that date was over 16″. |
+| Lahiri mean ayanamsa vs printed IAE values (1989.0, 1990.0, 2000, 2019, 2020) | 5 | 0.25″ | 0.16″ | 0.3″ | Pinned (secondary transcription). Engine is always below IAE: it uses IAU 2006 precession, IAE uses IAU 1976, whose rate is 0.30″/century higher (≈ 0.19″ by 2020 from the 1956 anchor), plus an unexplained 0.06″ in IAE 2019 noted by the Swiss Ephemeris documentation. The IAE 1950.0 value is excluded: it was carried over from the pre-1985 definition. |
+| Spica sidereal longitude vs Swiss Ephemeris documentation | 3 | 0.65″ | 0.47″ | 1″ | Pinned; a consistency check. 179°59′04″ (2000) and 179°59′08″ (1900) read as true positions, 179°58′58″ (2000) as the apparent position at J2000.0. The source quotes whole arcseconds and states neither convention nor instant; each reading was chosen because it reproduces the value (the other reading misses by about 5″, and the apparent position moves by 41″ during 2000). |
 
 For scale: 1″ of Moon longitude ≈ 2 s of time; an error of 1′ (60″) in the
 Moon would move a nakshatra boundary by about 2 minutes.
@@ -85,15 +91,19 @@ behaviour, not a deliberate rounding policy (audit MISS-1).
   - Spica's sidereal longitude (Hipparcos position, van Leeuwen 2007) is
     179°59′03.5″ at J2000.0 as a true position (179.984°), against
     179°59′04″ in the Swiss Ephemeris documentation, i.e. Lahiri places
-    Chitra about 1′ short of 180°;
+    Chitra about 1′ short of 180°. The documentation does not say whether
+    its values are true or apparent positions, or for which instant; the
+    readings used are the ones that reproduce them, so this is a
+    consistency check, not an independent validation;
   - the ayanamsa in the Panchang method block for New Delhi sunrise on
     2026-01-15 is pinned to 24°13′21.16″ ± 1″ (`test/panchang.test.ts`;
     before audit CALC-6 this was a 3′ band).
 
-  These checks pin the engine to the definition; they do not make one
-  almanac's "Lahiri" more correct than another's. Implementations differ by
-  up to ~1′, which shifts nakshatra/yoga instants by up to a few minutes and
-  sankranti by up to ~25 minutes. The nakshatra and yoga boundary checks
+  These checks pin the engine to the definition (the register lists them
+  as *pinned*); they do not make one almanac's "Lahiri" more correct than
+  another's. Implementations differ by up to ~1′, which shifts
+  nakshatra/yoga instants by up to a few minutes and sankranti by up to ~25
+  minutes. The nakshatra and yoga boundary checks
   against DE441 apply the engine's own ayanamsa to the JPL longitudes, so
   they verify lunar and solar motion, not the ayanamsa. The Panchang's
   `method` block states the ayanamsa value used so users can compare.
