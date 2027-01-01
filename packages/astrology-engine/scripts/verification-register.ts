@@ -23,6 +23,7 @@ import { formatDms } from '../src/math';
 import { computePanchang } from '../src/panchang/panchang';
 import { choghadiya, dayParts, horas, type PeriodKey } from '../src/panchang/periods';
 import { karanaKey, tithiKey } from '../src/panchang/tables';
+import { UDAYA_TITHI_BUDGET_SECONDS } from '../src/panchang/udaya';
 import { addDays } from '../src/time';
 import { POLAR_EDGE_DATES, POLAR_EDGE_LOCATIONS, REFERENCE_DATES, REFERENCE_LOCATIONS } from '../test/fixtures/reference-plan';
 import {
@@ -45,12 +46,17 @@ import {
   navamsaCaseCheck,
   NAVAMSA_SENSITIVITY,
   navamsaWarningScan,
+  NEAR_BOUNDARY_CASES,
+  NEAR_BOUNDARY_SCAN,
+  nearBoundaryCaseCheck,
+  nearBoundaryScan,
   PURNIMANTA_AROUND_ADHIKA,
   RAHU_KAAL_12H,
   syntheticDay,
   WEEKDAYS,
   YAMAGANDA_12H,
   type MonthExpectation,
+  type PinnedFlag,
 } from '../test/helpers/pinned';
 import { jdToMs, loadFixture, type ErrorStats } from '../test/helpers/reference';
 import {
@@ -694,6 +700,30 @@ function pinnedRows(): RegisterRow[] {
     pass: isDeepStrictEqual(k9, K9),
   });
 
+  // Near-boundary flags at sunrise (audit CALC-8), as in test/udaya.test.ts.
+  const B = UDAYA_TITHI_BUDGET_SECONDS;
+  const flagText = (f: PinnedFlag) => {
+    const udaya = f.key === 'udaya-tithi-near-boundary';
+    return `${udaya ? 'udaya' : 'kshaya'} flag, ${f.marginSeconds.toFixed(1)} s ${f.side === 'after-sunrise' ? 'after' : 'before'} ${udaya ? 'sunrise' : 'the next sunrise'} (tithi ${f.endingTithi} → ${f.beginningTithi})`;
+  };
+  const secondsText = (x: number) => `${Math.abs(x).toFixed(1)} s ${x < 0 ? 'before' : 'after'} sunrise`;
+  const nbText = (c: { label: string; tithis: number[]; flags: PinnedFlag[] }, nearest: number | undefined) =>
+    `${c.label}: tithis ${c.tithis.join(', ')}; ${c.flags.length ? c.flags.map(flagText).join('; ') : 'no flag'}${nearest !== undefined ? `; nearest boundary ${secondsText(nearest)}` : ''}`;
+  const nbChecks = NEAR_BOUNDARY_CASES.map((c) => ({ c, r: nearBoundaryCaseCheck(c) }));
+  const nbScan = nearBoundaryScan();
+  const nbPlaces = NEAR_BOUNDARY_SCAN.places.map((x) => x.name).join(', ');
+  rows.push({
+    calculation: 'Udaya and kshaya tithi near-boundary flags (`udaya-tithi-near-boundary`, `kshaya-tithi-near-boundary`)',
+    reference: `Engine-pinned; \`src/panchang/udaya.ts\`, \`test/udaya.test.ts\` (audit CALC-8). The ${B} s budget is the largest sunrise or sunset error measured against USNO plus the largest tithi-end error measured against DE441 (rows above), rounded up; the test recomputes it from those fixtures. Which day another almanac picks is not compared`,
+    convention: `Flagged when a tithi boundary is less than ${B} s from the sunrise (the udaya tithi), or from the next sunrise when the tithi ending there began after this sunrise (kshaya or not). The computed tithi is still reported. Covers the engine’s own error only: another sunrise convention or ephemeris can differ by more`,
+    input: `${NEAR_BOUNDARY_CASES.map((c) => c.label).join('; ')}; every date from ${NEAR_BOUNDARY_SCAN.from} to ${addDays(NEAR_BOUNDARY_SCAN.to, -1)} at ${nbPlaces}`,
+    expected: `${NEAR_BOUNDARY_CASES.map((c) => nbText(c, c.nearestSeconds)).join('. ')}. Scan: flags exactly where an independent search finds a boundary less than ${B} s away`,
+    actual: `${nbChecks.map(({ c, r }) => nbText({ ...r, label: c.label }, c.nearestSeconds !== undefined ? r.nearest : undefined)).join('. ')}. Scan: ${nbScan.checked - nbScan.mismatches.length} of ${nbScan.checked} days as expected; ${nbScan.udaya} udaya and ${nbScan.kshaya} kshaya flags; closest unflagged boundary ${nbScan.closestUnflaggedSeconds.toFixed(1)} s from sunrise`,
+    tolerance: 'exact (margins to 0.1 s)',
+    status: P,
+    pass: nbChecks.every(({ r }) => r.mismatches.length === 0) && nbScan.mismatches.length === 0 && nbScan.udaya > 0 && nbScan.kshaya > 0,
+  });
+
   const makara = computePanchang({ date: '2026-01-14', location: DELHI, timeZone: IST }).sunSign;
   rows.push({
     calculation: 'Makara Sankranti 2026',
@@ -908,12 +938,6 @@ function notVerifiedRows(): RegisterRow[] {
       'None. Audit CALC-5: the tz database offset is still used. The `historical-local-time` warning (pinned above) says so; a clock override is not implemented (KUN-03)',
       'IANA time zone database offsets',
       'Births in South Asia before 1956, and anywhere the tz database gives local mean time',
-    ),
-    row(
-      'Observance decisions within seconds of sunrise (udaya tithi)',
-      'None. Audit CALC-8: margins can be smaller than the error budget',
-      'Tithi at sunrise (upper limb, refracted)',
-      'Days whose tithi boundary is within about 2 minutes of sunrise',
     ),
     row(
       'Samvat start in an Adhika Chaitra year',

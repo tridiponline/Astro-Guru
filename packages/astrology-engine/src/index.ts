@@ -12,6 +12,7 @@ export * from './panchang/periods';
 export * from './panchang/dayBoundaries';
 export * from './panchang/panchang';
 export * from './panchang/daySummary';
+export * from './panchang/udaya';
 export * from './muhurat/tables';
 export * from './muhurat/planner';
 export * from './kundli/tables';

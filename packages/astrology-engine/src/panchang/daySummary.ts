@@ -3,6 +3,7 @@ import type { GeoLocation, RiseSetConvention } from '../riseSet';
 import { addDays, toLocalIso, weekdayOf } from '../time';
 import { hinduDayBounds } from './dayBoundaries';
 import { NAKSHATRA_KEYS, VARA_KEYS, tithiKey, type NakshatraKey, type TithiKey, type VaraKey } from './tables';
+import { sunriseBoundaryFlags, type SunriseBoundaryFlag } from './udaya';
 
 /**
  * Light-weight per-day summary for month grids: sunrise, the tithi(s)
@@ -19,6 +20,8 @@ export interface DaySummary {
   /** Observed tithi numbers 1–30 (usually one; two when a tithi is kshaya). */
   tithis: Array<{ number: number; key: TithiKey; paksha: 'shukla' | 'krishna' }>;
   nakshatra: NakshatraKey;
+  /** Tithi boundaries within the error budget of the sunrise or the next sunrise (audit CALC-8); the same as the Panchang's `nearBoundary`. */
+  nearBoundary: SunriseBoundaryFlag[];
 }
 
 export function computeDaySummary(
@@ -45,6 +48,7 @@ export function computeDaySummary(
     sunrise: rise !== null ? toLocalIso(rise, timeZone) : null,
     tithis: tithiNumbers.map((n) => ({ number: n, key: tithiKey(n), paksha: n <= 15 ? 'shukla' : 'krishna' })),
     nakshatra: NAKSHATRA_KEYS[Math.floor(moonSidereal(ref) / (360 / 27))]!,
+    nearBoundary: sunriseBoundaryFlags(rise, next),
   };
 }
 

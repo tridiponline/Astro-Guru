@@ -20,6 +20,7 @@ describe('day summaries for month grids', () => {
       expect(s.nakshatra, p.date).toBe(p.nakshatra[0]!.key);
       expect(s.sunrise).toBe(p.sun.sunrise);
       expect(s.vara).toBe(p.vara.key);
+      expect(s.nearBoundary, p.date).toEqual(p.nearBoundary);
     }
     expect(kshayaSeen).toBeGreaterThan(0); // the window must exercise the kshaya branch
   });

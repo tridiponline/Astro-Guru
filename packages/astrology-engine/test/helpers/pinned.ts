@@ -2,7 +2,7 @@
  * Expected values for the traditional time-division tables, on a synthetic
  * 12-hour day (sunrise 06:00, sunset 18:00, next sunrise 06:00), and other
  * pinned engine values (lunar months, the planner's Brahma Muhurta, samvat at
- * sunrise, Kundli warnings). Shared by the engine tests and the calculation
+ * sunrise, Kundli warnings, near-boundary flags). Shared by the engine tests and the calculation
  * verification register.
  *
  * These are "pinned" values: the familiar weekday clock times that almanacs
@@ -11,12 +11,17 @@
  * src/panchang/tables.ts and docs/CALCULATION_VERIFICATION.md).
  */
 import { computeKundli, type KundliInput } from '../../src/kundli/kundli';
+import { elongation, LUNAR_SEARCH } from '../../src/lunar';
+import { angleDiff } from '../../src/math';
 import { findMuhurat, type MuhuratCriteria, type MuhuratResult } from '../../src/muhurat/planner';
 import { hinduDayBounds } from '../../src/panchang/dayBoundaries';
+import { computeDaySummary } from '../../src/panchang/daySummary';
 import { computePanchang, type Panchang } from '../../src/panchang/panchang';
 import { brahmaMuhurta, type DayBoundaries, type Interval } from '../../src/panchang/periods';
 import { RASHI_KEYS, type RashiKey } from '../../src/panchang/tables';
-import type { GeoLocation } from '../../src/riseSet';
+import { UDAYA_TITHI_BUDGET_SECONDS, type SunriseBoundaryFlag } from '../../src/panchang/udaya';
+import { firstOnLocalDay, type GeoLocation } from '../../src/riseSet';
+import { findNextCrossing, findPreviousCrossing } from '../../src/search';
 import { addDays, toLocalIso } from '../../src/time';
 
 export const HOUR_MS = 3_600_000;
@@ -419,4 +424,199 @@ export function navamsaWarningScan(): { checked: number; flagged: number; mismat
     if (got) flagged++;
   }
   return { checked: minutes, flagged, mismatches };
+}
+
+// ---------------------------------------------------------------------------
+// Near-boundary flags at sunrise (audit CALC-8)
+
+const KATHMANDU: GeoLocation = { latitude: 27.7172, longitude: 85.324 };
+const CHENNAI: GeoLocation = { latitude: 13.0827, longitude: 80.2707 };
+
+/** The flag fields a case pins (the budget is UDAYA_TITHI_BUDGET_SECONDS). */
+export type PinnedFlag = Pick<SunriseBoundaryFlag, 'key' | 'side' | 'marginSeconds' | 'endingTithi' | 'beginningTithi'>;
+
+export interface NearBoundaryCase {
+  label: string;
+  date: string;
+  location: GeoLocation;
+  timeZone: string;
+  /** Tithi numbers the day summary lists (udaya tithi, then any kshaya tithi). */
+  tithis: number[];
+  /**
+   * The nearest tithi boundary to this date's sunrise, found by an
+   * independent search (nearestTithiBoundary), in seconds after sunrise
+   * (negative: before), to 0.1 s. Omitted when it is hours away.
+   */
+  nearestSeconds?: number;
+  flags: PinnedFlag[];
+}
+
+/**
+ * Real dates found by scanning 2024–2030 at 8 places (New Delhi, Mumbai,
+ * Chennai, Kolkata, Varanasi, Kathmandu, London, New York) for sunrises near
+ * a tithi boundary. Engine-pinned (test/udaya.test.ts); the budget is 40 s.
+ */
+export const NEAR_BOUNDARY_CASES: NearBoundaryCase[] = [
+  // Audit CALC-8: Purnima ends 4.1 s after sunrise, so the day's udaya tithi is in doubt.
+  {
+    label: 'New Delhi 2026-06-30',
+    date: '2026-06-30',
+    location: DELHI,
+    timeZone: 'Asia/Kolkata',
+    tithis: [15],
+    nearestSeconds: 4.1,
+    flags: [{ key: 'udaya-tithi-near-boundary', side: 'after-sunrise', marginSeconds: 4.1, endingTithi: 15, beginningTithi: 16 }],
+  },
+  // The day before: Purnima is its udaya tithi too (vriddhi). Whichever side of the
+  // 06-30 sunrise Purnima ends, this day's tithis stay [15], so it is not flagged.
+  { label: 'New Delhi 2026-06-29', date: '2026-06-29', location: DELHI, timeZone: 'Asia/Kolkata', tithis: [15], flags: [] },
+  // Just inside the budget: Shukla Saptami ended 38.7 s before sunrise.
+  {
+    label: 'New York 2024-07-13',
+    date: '2024-07-13',
+    location: NEW_YORK,
+    timeZone: 'America/New_York',
+    tithis: [8],
+    nearestSeconds: -38.6,
+    flags: [{ key: 'udaya-tithi-near-boundary', side: 'before-sunrise', marginSeconds: 38.6, endingTithi: 7, beginningTithi: 8 }],
+  },
+  // Just outside: Krishna Dwitiya ended 41.2 s before sunrise.
+  { label: 'New York 2028-11-04', date: '2028-11-04', location: NEW_YORK, timeZone: 'America/New_York', tithis: [18], nearestSeconds: -41.2, flags: [] },
+  // Outside: Purnima ends 47.5 s after sunrise (the Pratipada that follows is kshaya).
+  { label: 'New Delhi 2028-03-11', date: '2028-03-11', location: DELHI, timeZone: 'Asia/Kolkata', tithis: [15, 16], nearestSeconds: 47.5, flags: [] },
+  // Amavasya begins after this sunrise and ends 32.0 s after the next one. Had it ended
+  // before that sunrise, it would be kshaya here: the Amavasya day itself is in doubt.
+  {
+    label: 'Kathmandu 2025-02-27',
+    date: '2025-02-27',
+    location: KATHMANDU,
+    timeZone: 'Asia/Kathmandu',
+    tithis: [29],
+    flags: [{ key: 'kshaya-tithi-near-boundary', side: 'after-sunrise', marginSeconds: 32, endingTithi: 30, beginningTithi: 1 }],
+  },
+  {
+    label: 'Kathmandu 2025-02-28',
+    date: '2025-02-28',
+    location: KATHMANDU,
+    timeZone: 'Asia/Kathmandu',
+    tithis: [30, 1],
+    nearestSeconds: 32,
+    flags: [{ key: 'udaya-tithi-near-boundary', side: 'after-sunrise', marginSeconds: 32, endingTithi: 30, beginningTithi: 1 }],
+  },
+];
+
+/**
+ * The tithi boundary nearest to an instant, by a search independent of the
+ * engine's tithiBoundaryNear: from the instant to the start and the end of the
+ * tithi in force, stepping 6 h (LUNAR_SEARCH), bisected to 1 ms.
+ */
+export function nearestTithiBoundary(ms: number): { offsetMs: number; endingTithi: number; beginningTithi: number } {
+  const n = Math.floor(elongation(ms) / 12); // tithi n + 1 is in force
+  const opts = { ...LUNAR_SEARCH, toleranceMs: 1 };
+  const start = findPreviousCrossing(elongation, n * 12, ms, opts)!;
+  const end = findNextCrossing(elongation, ((n + 1) % 30) * 12, ms, opts)!;
+  return ms - start <= end - ms
+    ? { offsetMs: start - ms, endingTithi: n === 0 ? 30 : n, beginningTithi: n + 1 }
+    : { offsetMs: end - ms, endingTithi: n + 1, beginningTithi: ((n + 1) % 30) + 1 };
+}
+
+/** Toward zero, to 0.1 s, as flag margins are. */
+const trunc1 = (x: number) => Math.trunc(x * 10) / 10;
+
+/** One NEAR_BOUNDARY_CASES case: the Panchang's and the day summary's facts and their differences from the pinned values. */
+export function nearBoundaryCaseCheck(c: NearBoundaryCase) {
+  const p = computePanchang({ date: c.date, location: c.location, timeZone: c.timeZone });
+  const s = computeDaySummary(c.date, c.location, c.timeZone);
+  const sunrise = firstOnLocalDay('sun', 1, c.date, c.timeZone, c.location)!;
+  const nearest = trunc1(nearestTithiBoundary(sunrise).offsetMs / 1000);
+  const pinned = (f: SunriseBoundaryFlag): PinnedFlag => ({
+    key: f.key,
+    side: f.side,
+    marginSeconds: f.marginSeconds,
+    endingTithi: f.endingTithi,
+    beginningTithi: f.beginningTithi,
+  });
+  const flags = s.nearBoundary.map(pinned);
+  const mismatches = [
+    JSON.stringify(s.tithis.map((t) => t.number)) !== JSON.stringify(c.tithis) && `tithis ${JSON.stringify(s.tithis.map((t) => t.number))}, expected ${JSON.stringify(c.tithis)}`,
+    c.nearestSeconds !== undefined && nearest !== c.nearestSeconds && `nearest boundary ${nearest} s, expected ${c.nearestSeconds} s`,
+    JSON.stringify(flags) !== JSON.stringify(c.flags) && `flags ${JSON.stringify(flags)}, expected ${JSON.stringify(c.flags)}`,
+    s.nearBoundary.some((f) => f.budgetSeconds !== UDAYA_TITHI_BUDGET_SECONDS) && 'budgetSeconds differs from UDAYA_TITHI_BUDGET_SECONDS',
+    JSON.stringify(p.nearBoundary) !== JSON.stringify(s.nearBoundary) && `Panchang flags ${JSON.stringify(p.nearBoundary)} differ from the day summary's`,
+  ].filter((x): x is string => typeof x === 'string');
+  return { tithis: s.tithis.map((t) => t.number), nearest, flags, panchang: p, mismatches };
+}
+
+/** Real-date scan: every date of 2024–2025 at four places. */
+export const NEAR_BOUNDARY_SCAN = {
+  places: [
+    { name: 'New Delhi', location: DELHI, timeZone: 'Asia/Kolkata' },
+    { name: 'Chennai', location: CHENNAI, timeZone: 'Asia/Kolkata' },
+    { name: 'Kathmandu', location: KATHMANDU, timeZone: 'Asia/Kathmandu' },
+    { name: 'New York', location: NEW_YORK, timeZone: 'America/New_York' },
+  ],
+  from: '2024-01-01',
+  /** Exclusive. */
+  to: '2026-01-01',
+};
+
+/**
+ * Over NEAR_BOUNDARY_SCAN, the day summary's flags must be exactly those an
+ * independent search implies: `udaya-tithi-near-boundary` when the nearest
+ * tithi boundary (nearestTithiBoundary) is less than the budget from the
+ * sunrise, `kshaya-tithi-near-boundary` when it is less than the budget from
+ * the next sunrise and ends a tithi other than the day's udaya tithi; side
+ * and tithis equal, margin within 0.1 s. Where the elongation is more than 1°
+ * from a multiple of 12° (about 1.5 h at the fastest rate), no boundary is
+ * within the budget and the search is skipped.
+ */
+export function nearBoundaryScan(): { checked: number; flagged: number; udaya: number; kshaya: number; closestUnflaggedSeconds: number; mismatches: string[] } {
+  const budgetMs = UDAYA_TITHI_BUDGET_SECONDS * 1000;
+  let checked = 0;
+  let flagged = 0;
+  let udaya = 0;
+  let kshaya = 0;
+  let closestUnflagged = Infinity;
+  const mismatches: string[] = [];
+  const near = (ms: number) => {
+    const e = elongation(ms);
+    return Math.abs(angleDiff(e, Math.round(e / 12) * 12)) > 1 ? null : nearestTithiBoundary(ms);
+  };
+  for (const place of NEAR_BOUNDARY_SCAN.places) {
+    let sunrise = firstOnLocalDay('sun', 1, NEAR_BOUNDARY_SCAN.from, place.timeZone, place.location)!;
+    for (let date = NEAR_BOUNDARY_SCAN.from; date < NEAR_BOUNDARY_SCAN.to; date = addDays(date, 1)) {
+      const next = firstOnLocalDay('sun', 1, addDays(date, 1), place.timeZone, place.location)!;
+      const expected: PinnedFlag[] = [];
+      const here = near(sunrise);
+      if (here && Math.abs(here.offsetMs) < budgetMs) expected.push(expectedFlag('udaya-tithi-near-boundary', here));
+      else if (here) closestUnflagged = Math.min(closestUnflagged, Math.abs(here.offsetMs) / 1000);
+      const there = near(next);
+      const udayaTithi = Math.floor(elongation(sunrise) / 12) + 1;
+      if (there && Math.abs(there.offsetMs) < budgetMs && there.endingTithi !== udayaTithi) expected.push(expectedFlag('kshaya-tithi-near-boundary', there));
+      const got = computeDaySummary(date, place.location, place.timeZone).nearBoundary;
+      const same =
+        got.length === expected.length &&
+        got.every((f, i) => {
+          const x = expected[i]!;
+          return f.key === x.key && f.side === x.side && f.endingTithi === x.endingTithi && f.beginningTithi === x.beginningTithi && Math.abs(f.marginSeconds - x.marginSeconds) <= 0.1;
+        });
+      if (!same) mismatches.push(`${place.name} ${date}: ${JSON.stringify(got.map((f) => f.key))}, expected ${JSON.stringify(expected.map((f) => f.key))}`);
+      checked++;
+      if (got.length) flagged++;
+      udaya += got.filter((f) => f.key === 'udaya-tithi-near-boundary').length;
+      kshaya += got.filter((f) => f.key === 'kshaya-tithi-near-boundary').length;
+      sunrise = next;
+    }
+  }
+  return { checked, flagged, udaya, kshaya, closestUnflaggedSeconds: Math.floor(closestUnflagged * 10) / 10, mismatches };
+}
+
+function expectedFlag(key: PinnedFlag['key'], b: { offsetMs: number; endingTithi: number; beginningTithi: number }): PinnedFlag {
+  return {
+    key,
+    side: b.offsetMs < 0 ? 'before-sunrise' : 'after-sunrise',
+    marginSeconds: Math.abs(b.offsetMs) / 1000,
+    endingTithi: b.endingTithi,
+    beginningTithi: b.beginningTithi,
+  };
 }
