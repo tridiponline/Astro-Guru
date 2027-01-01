@@ -1,5 +1,7 @@
 'use client';
 
+// First, so no schema is parsed before it (see the Content-Security-Policy in next.config.ts).
+import '@astro-guru/domain/jitless';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { browserLocalStorage, createAppStore, MemoryStorage, type AppState, type AppStore } from '@astro-guru/domain';

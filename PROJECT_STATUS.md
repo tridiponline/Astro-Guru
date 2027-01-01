@@ -35,6 +35,12 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     accurate, `expo-system-ui` is installed for automatic dark mode, and
     signing files are git-ignored. The API reads `apps/api/.env` and treats
     `KEY=` as unset, so the example file no longer crashes it.
+  - The web app sends security headers on every page (audit SEC-10): a
+    Content-Security-Policy that allows connections only to this origin
+    and the API and forbids framing, plus the usual companions. Inline
+    scripts stay allowed (Next.js needs them on prerendered pages). E2E
+    checks all 7 routes for violations and that another site cannot frame
+    the app.
   - A chart shared with the companion carries whole degrees and dasha
     months, and the server cuts finer values. That still reveals the birth
     date and time to within minutes (measured), so the consent notice
