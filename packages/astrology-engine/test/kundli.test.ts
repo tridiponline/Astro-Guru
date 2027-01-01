@@ -49,8 +49,8 @@ describe('lunar nodes (ENG-04)', () => {
     expect(Math.abs(actualDeg - 11.2531)).toBeLessThan(TOLERANCE.meanNodeDeg);
   });
 
-  it('true node stays within 2° of the mean node (largest periodic term ≈ 1.5°)', () => {
-    fc.assert(
+  it('true node stays within 2° of the mean node (largest periodic term ≈ 1.5°)', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: Date.UTC(1900, 0, 1), max: Date.UTC(2100, 0, 1) }), (ms) => {
         expect(Math.abs(angleDiff(trueNodeLongitude(ms), meanNodeLongitude(ms)))).toBeLessThan(2);
       }),
@@ -72,9 +72,9 @@ describe('ascendant and midheaven (ENG-08)', () => {
   const degrees = (min: number, max: number) => fc.integer({ min: min * 1e6, max: max * 1e6 }).map((v) => v / 1e6);
   const longitude = degrees(-180, 180);
 
-  it('the ascendant is on the eastern horizon and the midheaven on the meridian, up to ±85° latitude', () => {
+  it('the ascendant is on the eastern horizon and the midheaven on the meridian, up to ±85° latitude', async () => {
     let polar = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(instant, degrees(-S.maxLatitude, S.maxLatitude), longitude, (ms, lat, lon) => {
         if (Math.abs(lat) > S.polarCircle) polar++;
         const h = ascendantOnHorizon(ms, lat, lon);
@@ -88,13 +88,13 @@ describe('ascendant and midheaven (ENG-08)', () => {
     expect(polar).toBeGreaterThan(S.minPolarRuns); // about 22% of runs are inside a polar circle
   });
 
-  it('inside the polar circles, replaces the setting point the textbook formula can give with the rising one (CALC-4)', () => {
+  it('inside the polar circles, replaces the setting point the textbook formula can give with the rising one (CALC-4)', async () => {
     // Only latitudes beyond 67° (polar circle ≈ 66.56°), where the textbook formula
     // returns the western point at about 6% (67°) to 44% (85°) of instants.
     const [lo, hi] = S.polarLatitude;
     const polar = fc.oneof(degrees(lo, hi), degrees(-hi, -lo));
     let swapped = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(instant, polar, longitude, (ms, lat, lon) => {
         const c = polarAscendantCheck(ms, lat, lon);
         if (c.swapped) swapped++;
@@ -119,8 +119,8 @@ describe('ascendant and midheaven (ENG-08)', () => {
     expect(Math.abs(x.altitude)).toBeLessThan(TOLERANCE.ascendantHorizon);
   });
 
-  it('outside the polar circles the textbook formula is unchanged', () => {
-    fc.assert(
+  it('outside the polar circles the textbook formula is unchanged', async () => {
+    await fc.assert(
       fc.property(instant, degrees(-66, 66), longitude, (ms, lat, lon) => {
         expect(tropicalAscendant(ms, lat, lon)).toBe(textbookAscendant(ms, lat, lon));
       }),
@@ -158,8 +158,8 @@ describe('Vimshottari dasha', () => {
     expect(rohiniMiddle.balanceYears).toBeCloseTo(5, 10);
   });
 
-  it('periods are contiguous, sum to 120 years and contain their antardashas', () => {
-    fc.assert(
+  it('periods are contiguous, sum to 120 years and contain their antardashas', async () => {
+    await fc.assert(
       fc.property(fc.double({ min: 0, max: 359.999, noNaN: true }), (moon) => {
         const d = vimshottariDasha(moon, birth, 'Asia/Kolkata');
         expect(d.mahadashas.reduce((s, m) => s + m.years, 0)).toBe(120);

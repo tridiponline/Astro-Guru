@@ -76,8 +76,8 @@ describe('grounding', () => {
     expect(plain.text).not.toContain('margin of error');
   });
 
-  it('quotes every period and limb boundary exactly as the engine computed it (random places and dates)', () => {
-    fc.assert(
+  it('quotes every period and limb boundary exactly as the engine computed it (random places and dates)', async () => {
+    await fc.assert(
       fc.property(
         fc.record({
           lat: fc.double({ min: -60, max: 60, noNaN: true }),

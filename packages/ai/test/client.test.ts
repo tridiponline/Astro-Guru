@@ -72,9 +72,9 @@ describe('conversationFor', () => {
     ]);
   });
 
-  it('always fits the request limits, keeping the most recent acceptable exchanges', () => {
+  it('always fits the request limits, keeping the most recent acceptable exchanges', async () => {
     const text = (max: number) => fc.string({ minLength: 1, maxLength: max }).filter((s) => s.trim().length > 0);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.record({ question: text(COMPANION_LIMITS.maxUserChars), answer: text(9000), signature: fc.option(fc.constant('sig'), { nil: undefined }) }), {
           maxLength: 30,

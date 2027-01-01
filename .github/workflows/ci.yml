@@ -38,6 +38,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
+      - name: Test hygiene (every fc.assert awaited; audit TEST-12)
+        run: node scripts/check-test-hygiene.mjs
       - run: >-
           npm test
           -w @astro-guru/astrology-engine -w @astro-guru/domain -w @astro-guru/i18n
