@@ -214,6 +214,27 @@ export function createAccountClient(opts: AccountClientOptions) {
       if (!res.ok) throw await failure(res);
     },
 
+    /**
+     * Changes the password and signs every other device out; this device stays
+     * signed in (bearer mode keeps the new token). A wrong current password is
+     * AccountError 'invalid-credentials'.
+     */
+    async changePassword(input: { currentPassword: string; newPassword: string }): Promise<void> {
+      const res = await call('/api/auth/change-password', { method: 'POST', json: { ...input, revokeOtherSessions: true } });
+      if (!res.ok) throw await failure(res);
+      await keepToken(res);
+    },
+
+    /**
+     * Signs out every other device and browser; this one stays signed in.
+     * (Listing sessions is left out on purpose: the server's list includes
+     * each session's token, which the apps do not need to hold.)
+     */
+    async signOutOtherDevices(): Promise<void> {
+      const res = await call('/api/auth/revoke-other-sessions', { method: 'POST', json: {} });
+      if (!res.ok) throw await failure(res);
+    },
+
     /** Needs the password unless the session is a few minutes old; AccountError 'reauth-required' otherwise. */
     async deleteAccount(input: { password?: string } = {}): Promise<void> {
       const res = await call('/v1/me', { method: 'DELETE', json: input });

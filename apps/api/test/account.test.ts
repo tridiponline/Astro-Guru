@@ -357,3 +357,49 @@ describe('shared account client against the real server (audit ARCH-08)', () => 
     expect(((await client.signIn({ email: 'asha@example.com', password: PASSWORD }).catch((e: unknown) => e)) as { code: string }).code).toBe('invalid-credentials');
   });
 });
+
+describe('password change and other devices (shared client)', () => {
+  const clientFor = () => {
+    const state = { token: null as string | null };
+    const client = createAccountClient({
+      baseUrl: API,
+      auth: { kind: 'bearer', getToken: () => state.token, setToken: (t) => void (state.token = t) },
+      fetch: (input, init) => Promise.resolve(server.app.request(String(input), init)),
+    });
+    return { client, state };
+  };
+
+  it('signs out every other device and keeps this one', async () => {
+    await verifiedUser('devices@example.com');
+    const phone = clientFor();
+    const laptop = clientFor();
+    await phone.client.signIn({ email: 'devices@example.com', password: PASSWORD });
+    await laptop.client.signIn({ email: 'devices@example.com', password: PASSWORD });
+    expect(await laptop.client.session()).toMatchObject({ email: 'devices@example.com' });
+
+    await phone.client.signOutOtherDevices();
+    expect(await phone.client.session()).toMatchObject({ email: 'devices@example.com' });
+    expect(await laptop.client.session()).toBeNull();
+  });
+
+  it('changes the password only with the current one, signs other devices out and keeps this one', async () => {
+    await verifiedUser('change@example.com');
+    const phone = clientFor();
+    const laptop = clientFor();
+    await phone.client.signIn({ email: 'change@example.com', password: PASSWORD });
+    await laptop.client.signIn({ email: 'change@example.com', password: PASSWORD });
+
+    const wrong = await phone.client.changePassword({ currentPassword: 'not-the-password', newPassword: 'a-new-long-password' }).catch((e: unknown) => e);
+    expect((wrong as { code: string }).code).toBe('invalid-credentials');
+    const short = await phone.client.changePassword({ currentPassword: PASSWORD, newPassword: 'short' }).catch((e: unknown) => e);
+    expect((short as { code: string }).code).toBe('weak-password');
+    expect(await laptop.client.session()).toMatchObject({ email: 'change@example.com' });
+
+    await phone.client.changePassword({ currentPassword: PASSWORD, newPassword: 'a-new-long-password' });
+    expect(await phone.client.session()).toMatchObject({ email: 'change@example.com' });
+    expect(await laptop.client.session()).toBeNull();
+    const old = await laptop.client.signIn({ email: 'change@example.com', password: PASSWORD }).catch((e: unknown) => e);
+    expect((old as { code: string }).code).toBe('invalid-credentials');
+    expect(await laptop.client.signIn({ email: 'change@example.com', password: 'a-new-long-password' })).toMatchObject({ email: 'change@example.com' });
+  });
+});
