@@ -1,16 +1,33 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { computeKundli, type Kundli, type NodeType } from '@astro-guru/astrology-engine';
 import { BirthDetailsSchema, CHART_STYLES, currentPeriod, kundliInputFor, type BirthDetails, type Place, type Profile } from '@astro-guru/domain';
 import { formatClockTime } from '@astro-guru/i18n';
 import { useRouter } from 'expo-router';
-import { Disclosure, TextField } from '@/components/fields';
+import { TextField } from '@/components/fields';
 import { KundliChart } from '@/components/KundliChart';
 import { PlacePicker } from '@/components/PlacePicker';
-import { Body, Button, Card, Choice, Heading, Notice, NowBadge, Screen } from '@/components/ui';
+import {
+  AppText,
+  Button,
+  Card,
+  Choice,
+  Disclosure,
+  headingProps,
+  MethodPanel,
+  Notice,
+  NowBadge,
+  PageHeader,
+  PlainBadge,
+  Rows,
+  Screen,
+  ScreenSkeleton,
+  Section,
+  SegmentedControl,
+} from '@/components/ui';
 import { useDateFormatter, useLocale, useT } from '@/lib/i18n';
 import { useActions, useAppStore } from '@/lib/store';
-import { font, radius, space, useColors } from '@/lib/theme';
+import { radius, space, useColors } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 
 const RELATIONS = ['self', 'family', 'friend', 'other'] as const;
@@ -35,7 +52,7 @@ export default function KundliScreen() {
   if (!hydrated) {
     return (
       <Screen scrollRef={scrollRef}>
-        <ActivityIndicator accessibilityLabel={t('common.loading')} />
+        <ScreenSkeleton />
       </Screen>
     );
   }
@@ -48,50 +65,35 @@ export default function KundliScreen() {
     setMode(next);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
+  const viewing = profiles.length > 0 && !showForm && active;
 
   return (
     <Screen scrollRef={scrollRef}>
-      <View style={{ gap: space[1] }}>
-        <Heading>{t('kundli.title')}</Heading>
-        <Body>{t('kundli.lede')}</Body>
-      </View>
-
-      {profiles.length > 0 && !showForm && active && (
-        <Card>
-          {profiles.length > 1 && (
-            <Choice
-              label={t('kundli.chartFor')}
-              value={active.id}
-              options={profiles.map((p) => ({ value: p.id, label: p.name }))}
-              onChange={(id) => {
-                setConfirmDelete(false);
-                actions.setActiveProfile(id);
-              }}
-            />
-          )}
-          <View style={styles.row}>
-            <Button label={t('kundli.addProfile')} onPress={() => show({ kind: 'add' })} />
-            <Button label={t('kundli.editProfile')} onPress={() => show({ kind: 'edit', id: active.id })} />
-            <Button label={t('kundli.deleteProfile')} variant="danger" onPress={() => setConfirmDelete(true)} />
-          </View>
-          {confirmDelete && (
-            <View accessibilityLiveRegion="polite" style={{ gap: space[2] }}>
-              <Body>{t('kundli.deleteProfileConfirm', { name: active.name })}</Body>
-              <View style={styles.row}>
-                <Button label={t('common.cancel')} onPress={() => setConfirmDelete(false)} />
-                <Button
-                  label={t('common.delete')}
-                  variant="danger"
-                  onPress={() => {
+      <PageHeader
+        title={t('kundli.title')}
+        lede={t('kundli.lede')}
+        actions={
+          viewing ? (
+            <View style={{ gap: space[4] }}>
+              {profiles.length > 1 && (
+                <Choice
+                  label={t('kundli.chartFor')}
+                  value={active.id}
+                  options={profiles.map((p) => ({ value: p.id, label: p.name }))}
+                  onChange={(id) => {
                     setConfirmDelete(false);
-                    actions.removeProfile(active.id);
+                    actions.setActiveProfile(id);
                   }}
                 />
+              )}
+              <View style={styles.row}>
+                <Button label={t('kundli.editProfile')} icon="edit" onPress={() => show({ kind: 'edit', id: active.id })} />
+                <Button label={t('kundli.addProfile')} icon="add" onPress={() => show({ kind: 'add' })} />
               </View>
             </View>
-          )}
-        </Card>
-      )}
+          ) : undefined
+        }
+      />
 
       {showForm ? (
         <ProfileForm
@@ -109,7 +111,33 @@ export default function KundliScreen() {
         <ChartDetails key={active.id} profile={active} birth={active.birth} />
       ) : null}
 
-      <Body muted>{t('kundli.disclaimer')}</Body>
+      <AppText variant="bodySm" tone="muted">
+        {t('kundli.disclaimer')}
+      </AppText>
+
+      {viewing ? (
+        <View style={{ gap: space[3] }}>
+          <Button label={t('kundli.deleteProfile')} variant="danger" icon="delete" onPress={() => setConfirmDelete(true)} style={{ alignSelf: 'flex-start' }} />
+          {confirmDelete && (
+            <Card variant="quiet">
+              <View accessibilityLiveRegion="polite">
+                <AppText variant="body">{t('kundli.deleteProfileConfirm', { name: active.name })}</AppText>
+              </View>
+              <View style={styles.row}>
+                <Button label={t('common.cancel')} onPress={() => setConfirmDelete(false)} />
+                <Button
+                  label={t('common.delete')}
+                  variant="danger"
+                  onPress={() => {
+                    setConfirmDelete(false);
+                    actions.removeProfile(active.id);
+                  }}
+                />
+              </View>
+            </Card>
+          )}
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -126,7 +154,6 @@ function ProfileForm({
   onCancel: () => void;
 }) {
   const t = useT();
-  const c = useColors();
   const [name, setName] = useState(initial?.name ?? '');
   const [relation, setRelation] = useState<Profile['relation']>(initial?.relation ?? 'self');
   const [date, setDate] = useState(initial?.birth?.date ?? '');
@@ -145,50 +172,57 @@ function ProfileForm({
   }
 
   return (
-    <Card title={initial ? t('kundli.editProfile') : t('kundli.addProfile')}>
-      <Body muted>{t('kundli.privacyNote')}</Body>
-      <TextField label={t('kundli.name')} value={name} onChange={setName} maxLength={80} autoCapitalize="words" autoCorrect={false} />
-      <Choice label={t('kundli.relation')} value={relation} options={RELATIONS.map((r) => ({ value: r, label: t(`kundli.relationOption.${r}`) }))} onChange={setRelation} />
-      <TextField
-        label={t('kundli.birthDate')}
-        hint={t('kundli.dateHint')}
-        value={date}
-        onChange={setDate}
-        placeholder="YYYY-MM-DD"
-        maxLength={10}
-        keyboardType="numbers-and-punctuation"
-        autoCorrect={false}
-      />
-      <Choice
-        label={t('kundli.timeAccuracy')}
-        value={accuracy}
-        options={ACCURACIES.map((a) => ({ value: a, label: t(`kundli.accuracy.${a}`) }))}
-        onChange={setAccuracy}
-      />
-      {accuracy !== 'unknown' && (
+    <Card>
+      <AppText variant="section" {...headingProps(2)}>
+        {initial ? t('kundli.editProfile') : t('kundli.addProfile')}
+      </AppText>
+      <Notice icon="privacy">{t('kundli.privacyNote')}</Notice>
+      <View style={styles.fields}>
+        <TextField label={t('kundli.name')} value={name} onChange={setName} maxLength={80} autoCapitalize="words" autoCorrect={false} />
+        <SegmentedControl
+          legend={t('kundli.relation')}
+          value={relation}
+          options={RELATIONS.map((r) => ({ value: r, label: t(`kundli.relationOption.${r}`) }))}
+          compact
+          onChange={setRelation}
+        />
         <TextField
-          label={t('kundli.birthTime')}
-          hint={t('kundli.timeHint')}
-          value={time}
-          onChange={setTime}
-          placeholder="HH:MM"
-          maxLength={5}
+          label={t('kundli.birthDate')}
+          hint={t('kundli.dateHint')}
+          value={date}
+          onChange={setDate}
+          placeholder="YYYY-MM-DD"
+          maxLength={10}
           keyboardType="numbers-and-punctuation"
           autoCorrect={false}
         />
-      )}
-      <View style={{ gap: space[1] }}>
-        <Text style={{ color: c.text, fontWeight: '700', fontSize: font.size.md }}>{t('kundli.birthPlace')}</Text>
-        <PlacePicker allowLocate={false} initialQuery={place ? placeText(place) : ''} onSelect={setPlace} />
+        <SegmentedControl
+          legend={t('kundli.timeAccuracy')}
+          value={accuracy}
+          options={ACCURACIES.map((a) => ({ value: a, label: t(`kundli.accuracy.${a}`) }))}
+          onChange={setAccuracy}
+        />
+        {accuracy !== 'unknown' && (
+          <TextField
+            label={t('kundli.birthTime')}
+            hint={t('kundli.timeHint')}
+            value={time}
+            onChange={setTime}
+            placeholder="HH:MM"
+            maxLength={5}
+            keyboardType="numbers-and-punctuation"
+            autoCorrect={false}
+          />
+        )}
+        <View style={{ gap: space[2] }}>
+          <AppText variant="label">{t('kundli.birthPlace')}</AppText>
+          <PlacePicker allowLocate={false} initialQuery={place ? placeText(place) : ''} onSelect={setPlace} />
+        </View>
       </View>
-      {error ? (
-        <Text role="alert" style={{ color: c.inauspicious, fontSize: font.size.md }}>
-          {error}
-        </Text>
-      ) : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
       <View style={styles.row}>
         <Button label={t('kundli.saveProfile')} variant="primary" onPress={submit} />
-        {canCancel ? <Button label={t('common.cancel')} onPress={onCancel} /> : null}
+        {canCancel ? <Button label={t('common.cancel')} variant="tertiary" onPress={onCancel} /> : null}
       </View>
     </Card>
   );
@@ -206,7 +240,6 @@ function formatOffset(minutes: number): string {
 
 function ChartDetails({ profile, birth }: { profile: Profile; birth: BirthDetails }) {
   const t = useT();
-  const c = useColors();
   const locale = useLocale();
   const formatDate = useDateFormatter();
   const hour12 = useAppStore((s) => s.preferences.timeFormat === '12h');
@@ -224,18 +257,28 @@ function ChartDetails({ profile, birth }: { profile: Profile; birth: BirthDetail
 
   return (
     <>
-      <Card title={profile.name}>
-        <Body>
+      <Card>
+        <AppText variant="section" {...headingProps(2)}>
+          {profile.name}
+        </AppText>
+        <AppText variant="body">
           {birth.time && birth.timeAccuracy !== 'unknown'
             ? t('kundli.bornAt', { date: formatDate(birth.date), time: formatClockTime(birth.time, locale, hour12), place: placeText(birth.place) })
             : t('kundli.bornOn', { date: formatDate(birth.date), place: placeText(birth.place) })}
-        </Body>
-        <Body muted>{t('kundli.offset', { offset: formatOffset(k.birth.utcOffsetMinutes) })}</Body>
+        </AppText>
+        <AppText variant="bodySm" tone="muted">
+          {t('kundli.offset', { offset: formatOffset(k.birth.utcOffsetMinutes) })}
+        </AppText>
         {k.warnings.map((w) => (
-          <Notice key={w}>{t(`kundli.warning.${w}`)}</Notice>
+          <Notice key={w} tone="attention">
+            {t(`kundli.warning.${w}`)}
+          </Notice>
         ))}
-        <Choice
-          label={t('kundli.chartStyle')}
+      </Card>
+
+      <View style={{ gap: space[5] }}>
+        <SegmentedControl
+          legend={t('kundli.chartStyle')}
           value={chartStyle}
           options={CHART_STYLES.map((s) => ({ value: s, label: t(`kundli.chartStyleOption.${s}`) }))}
           onChange={(s) => setPreferences({ chartStyle: s })}
@@ -248,110 +291,154 @@ function ChartDetails({ profile, birth }: { profile: Profile; birth: BirthDetail
         ) : (
           <>
             <KundliChart style={chartStyle} firstRashi={k.chandra.rashi} placements={d1} title={t('kundli.chandraChart')} markFirstHouse={false} />
-            <Body>{t('kundli.noTime')}</Body>
+            <AppText variant="body">{t('kundli.noTime')}</AppText>
           </>
         )}
         {moonRange ? (
-          <Body>
+          <AppText variant="body">
             {t('kundli.moonRange', {
               nakshatras: sequence(moonRange.nakshatras.map((n) => t(`nakshatra.${n}`))),
               rashis: sequence(moonRange.rashis.map(rashiName)),
             })}
-          </Body>
+          </AppText>
         ) : null}
         <Button
           label={t('companion.askAboutChart')}
+          variant="tertiary"
+          icon="companion"
           accessibilityRole="link"
           onPress={() => router.navigate({ pathname: '/companion', params: { profile: profile.id } })}
         />
-      </Card>
+      </View>
 
-      <Card title={t('kundli.positions')}>
-        {moonRange ? <Body muted>{t('kundli.noonNote')}</Body> : null}
-        {k.ascendant && (
-          <Row
-            title={t('kundli.ascendant')}
-            lines={[
-              `${rashiName(k.ascendant.rashi)} · ${k.ascendant.dms}`,
-              `${t(`nakshatra.${k.ascendant.nakshatra}`)} (${k.ascendant.pada}) · ${t('kundli.houseN', { n: 1 })} · ${t('kundli.navamsa')}: ${rashiName(k.ascendant.navamsa)}`,
-            ]}
-          />
-        )}
-        {k.grahas.map((g) =>
-          g.graha === 'moon' && moonRange ? (
-            <Row
-              key={g.graha}
-              title={t(`graha.${g.graha}`)}
-              lines={[sequence(moonRange.rashis.map(rashiName)), sequence(moonRange.nakshatras.map((n) => t(`nakshatra.${n}`)))]}
-            />
-          ) : (
-            <Row
-              key={g.graha}
-              title={t(`graha.${g.graha}`)}
-              lines={[
-                `${rashiName(g.rashi)} · ${g.dms}${g.retrograde ? ` · ${t('kundli.retrograde')}` : ''}`,
-                [
-                  `${t(`nakshatra.${g.nakshatra}`)} (${g.pada})`,
-                  g.house !== null ? t('kundli.houseN', { n: g.house }) : null,
-                  `${t('kundli.navamsa')}: ${rashiName(g.navamsa)}`,
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              ]}
-            />
-          ),
-        )}
-      </Card>
+      <Section title={t('kundli.positions')} description={moonRange ? t('kundli.noonNote') : undefined}>
+        <Card padding="flush">
+          <Rows>
+            {k.ascendant ? (
+              <Row
+                key="lagna"
+                title={t('kundli.ascendant')}
+                lines={[
+                  `${rashiName(k.ascendant.rashi)} · ${k.ascendant.dms}`,
+                  `${t(`nakshatra.${k.ascendant.nakshatra}`)} (${k.ascendant.pada}) · ${t('kundli.houseN', { n: 1 })} · ${t('kundli.navamsa')}: ${rashiName(k.ascendant.navamsa)}`,
+                ]}
+              />
+            ) : null}
+            {k.grahas.map((g) =>
+              g.graha === 'moon' && moonRange ? (
+                <Row
+                  key={g.graha}
+                  title={t(`graha.${g.graha}`)}
+                  lines={[sequence(moonRange.rashis.map(rashiName)), sequence(moonRange.nakshatras.map((n) => t(`nakshatra.${n}`)))]}
+                />
+              ) : (
+                <Row
+                  key={g.graha}
+                  title={t(`graha.${g.graha}`)}
+                  badge={g.retrograde ? <PlainBadge>{t('kundli.retrograde')}</PlainBadge> : undefined}
+                  lines={[
+                    `${rashiName(g.rashi)} · ${g.dms}`,
+                    [
+                      `${t(`nakshatra.${g.nakshatra}`)} (${g.pada})`,
+                      g.house !== null ? t('kundli.houseN', { n: g.house }) : null,
+                      `${t('kundli.navamsa')}: ${rashiName(g.navamsa)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  ]}
+                />
+              ),
+            )}
+          </Rows>
+        </Card>
+      </Section>
 
-      <Card title={k.ascendant ? t('kundli.housesHeading') : `${t('kundli.housesHeading')} · ${t('kundli.chandraChart')}`}>
-        {houses.map((h) => (
-          <Row
-            key={h.number}
-            title={`${t('kundli.houseN', { n: h.number })}: ${rashiName(h.rashi)}`}
-            lines={[
-              `${t('kundli.houseLord')}: ${t(`graha.${h.lord}`)}`,
-              `${t('kundli.occupants')}: ${h.grahas.length ? h.grahas.map((g) => t(`graha.${g}`)).join(', ') : t('kundli.empty')}`,
-            ]}
-          />
-        ))}
-      </Card>
+      <Section title={k.ascendant ? t('kundli.housesHeading') : `${t('kundli.housesHeading')} · ${t('kundli.chandraChart')}`}>
+        <Card padding="flush">
+          <Rows>
+            {houses.map((h) => (
+              <HouseRow
+                key={h.number}
+                n={h.number}
+                label={t('kundli.houseN', { n: h.number })}
+                sign={rashiName(h.rashi)}
+                lord={t(`graha.${h.lord}`)}
+                grahas={h.grahas.length ? h.grahas.map((g) => t(`graha.${g}`)).join(', ') : null}
+              />
+            ))}
+          </Rows>
+        </Card>
+      </Section>
 
       {k.dasha ? <Dasha dasha={k.dasha} /> : null}
 
-      <Card>
-        <Disclosure title={t('common.showMethod')}>
-          <View style={{ gap: space[1] }}>
-            <Body>{t('method.ayanamsa', { system: 'Lahiri', value: k.method.ayanamsa.dms })}</Body>
-            <Body>{t('kundli.methodNodes', { type: t(`kundli.nodeType.${k.method.nodes}`) })}</Body>
-            <Body>{t('kundli.methodHouses')}</Body>
-            <Body>{t('kundli.methodNavamsa')}</Body>
-            <Body>{t('kundli.methodDasha', { days: k.method.dasha.yearDays })}</Body>
-            <Body>{t('method.ephemeris', { name: k.method.ephemeris })}</Body>
-            <Body>{t('kundli.methodVerified')}</Body>
-            <Text style={{ color: c.textMuted, fontSize: font.size.sm }}>
-              {birth.place.latitude.toFixed(4)}°, {birth.place.longitude.toFixed(4)}° · {birth.place.timeZone} · {k.birth.utc}
-            </Text>
-          </View>
-        </Disclosure>
-      </Card>
+      <MethodPanel
+        summary={t('method.summary', { system: 'Lahiri', zone: birth.place.timeZone })}
+        lines={[
+          t('method.ayanamsa', { system: 'Lahiri', value: k.method.ayanamsa.dms }),
+          t('kundli.methodNodes', { type: t(`kundli.nodeType.${k.method.nodes}`) }),
+          t('kundli.methodHouses'),
+          t('kundli.methodNavamsa'),
+          t('kundli.methodDasha', { days: k.method.dasha.yearDays }),
+          t('method.ephemeris', { name: k.method.ephemeris }),
+          t('kundli.methodVerified'),
+        ]}
+        coords={`${birth.place.latitude.toFixed(4)}°, ${birth.place.longitude.toFixed(4)}° · ${birth.place.timeZone} · ${k.birth.utc}`}
+        onAbout={() => router.push('/about')}
+      />
     </>
   );
 }
 
-/** One entry of a list that the web shows as a table row. */
+/** One position: graha and badge, then sign · degree, then nakshatra · house · navamsa. */
 function Row({ title, lines, highlight, badge }: { title: string; lines: string[]; highlight?: boolean; badge?: ReactNode }) {
   const c = useColors();
   return (
-    <View style={[styles.item, { borderColor: c.border }, highlight && { backgroundColor: c.accentSoft, borderRadius: radius.sm }]}>
+    <View style={[styles.item, highlight && { backgroundColor: c.accentSoft, borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: space[5] - 3 }]}>
       <View style={styles.titleRow}>
-        <Text style={{ color: c.text, fontSize: font.size.md, fontWeight: '700' }}>{title}</Text>
+        <AppText variant="body" weight={600} tone={highlight ? 'onAccentSoft' : 'default'} style={{ flexShrink: 1 }}>
+          {title}
+        </AppText>
         {badge}
       </View>
       {lines.map((l, i) => (
-        <Text key={i} style={{ color: c.text, fontSize: font.size.md }}>
+        <AppText key={i} variant={i === 0 ? 'data' : 'bodySm'} tone={highlight ? 'onAccentSoft' : i === 0 ? 'default' : 'muted'}>
           {l}
-        </Text>
+        </AppText>
       ))}
+    </View>
+  );
+}
+
+function HouseRow({ n, label, sign, lord, grahas }: { n: number; label: string; sign: string; lord: string; grahas: string | null }) {
+  const t = useT();
+  const c = useColors();
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}: ${sign}, ${t('kundli.houseLord')}: ${lord}, ${t('kundli.occupants')}: ${grahas ?? t('kundli.empty')}`}
+      style={styles.house}
+    >
+      <View style={[styles.houseNumber, { backgroundColor: c.surfaceSunken }]}>
+        <AppText variant="data" weight={600}>
+          {String(n)}
+        </AppText>
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="body" weight={600}>
+          {sign}
+        </AppText>
+        <AppText variant="bodySm" tone="muted">
+          {`${t('kundli.houseLord')}: `}
+          <AppText variant="bodySm">{lord}</AppText>
+        </AppText>
+        <AppText variant="bodySm" tone="muted">
+          {`${t('kundli.occupants')}: `}
+          <AppText variant="bodySm" tone={grahas ? 'default' : 'muted'}>
+            {grahas ?? t('kundli.empty')}
+          </AppText>
+        </AppText>
+      </View>
     </View>
   );
 }
@@ -368,35 +455,52 @@ function Dasha({ dasha }: { dasha: NonNullable<Kundli['dasha']> }) {
   const range = (start: string, end: string) => t('common.range', { start: day(start), end: day(end) });
 
   return (
-    <Card title={t('kundli.dashaHeading')}>
-      <Body muted>{t('kundli.dashaLede')}</Body>
-      <Body>{t('kundli.dashaBalance', { nakshatra: t(`nakshatra.${dasha.moonNakshatra}`), balance, lord: t(`graha.${dasha.mahadashas[0]!.lord}`) })}</Body>
-      {dasha.mahadashas.map((m) => (
-        <Disclosure
-          key={m.start}
-          title={`${t(`graha.${m.lord}`)} · ${range(m.start, m.end)}`}
-          initiallyOpen={m === current}
-          badge={m === current ? <NowBadge /> : undefined}
-        >
-          <View style={{ gap: space[1] }}>
-            {m.antardashas!.map((a) => (
-              <Row
-                key={a.start}
-                title={t(`graha.${a.lord}`)}
-                lines={[range(a.start, a.end)]}
-                highlight={a === currentSub}
-                badge={a === currentSub ? <NowBadge /> : undefined}
-              />
-            ))}
-          </View>
-        </Disclosure>
-      ))}
-    </Card>
+    <Section title={t('kundli.dashaHeading')} description={t('kundli.dashaLede')}>
+      <AppText variant="body">
+        {t('kundli.dashaBalance', { nakshatra: t(`nakshatra.${dasha.moonNakshatra}`), balance, lord: t(`graha.${dasha.mahadashas[0]!.lord}`) })}
+      </AppText>
+      <Card padding="flush">
+        <Rows>
+          {dasha.mahadashas.map((m) => (
+            <Disclosure
+              key={m.start}
+              title={t(`graha.${m.lord}`)}
+              titleWeight={600}
+              label={`${t(`graha.${m.lord}`)} · ${range(m.start, m.end)}${m === current ? `, ${t('kundli.current')}` : ''}`}
+              summary={
+                <AppText variant="data" tone="muted">
+                  {range(m.start, m.end)}
+                </AppText>
+              }
+              initiallyOpen={m === current}
+              badge={m === current ? <NowBadge label={t('kundli.current')} /> : undefined}
+            >
+              <View role="list" accessibilityLabel={t('kundli.antardashas', { lord: t(`graha.${m.lord}`) })} style={[styles.subList]}>
+                {m.antardashas!.map((a) => (
+                  <View key={a.start} role="listitem">
+                    <Row
+                      title={t(`graha.${a.lord}`)}
+                      lines={[range(a.start, a.end)]}
+                      highlight={a === currentSub}
+                      badge={a === currentSub ? <NowBadge label={t('kundli.current')} /> : undefined}
+                    />
+                  </View>
+                ))}
+              </View>
+            </Disclosure>
+          ))}
+        </Rows>
+      </Card>
+    </Section>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  item: { borderTopWidth: StyleSheet.hairlineWidth * 2, paddingVertical: space[2], paddingHorizontal: space[1], gap: 2 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space[2] },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3] },
+  fields: { gap: space[4] },
+  item: { paddingVertical: space[3], paddingHorizontal: space[5], gap: 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: space[2] },
+  house: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3], paddingVertical: space[3], paddingHorizontal: space[5] },
+  houseNumber: { width: 28, height: 28, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  subList: { marginHorizontal: -space[5], borderRadius: radius.sm },
 });

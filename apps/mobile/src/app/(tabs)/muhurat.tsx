@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { useRouter } from 'expo-router';
 import {
   addDays,
   localDateOf,
@@ -25,12 +26,28 @@ import {
   type Place,
 } from '@astro-guru/domain';
 import { formatDuration } from '@astro-guru/i18n';
-import { ChipGroup, Disclosure, SwitchRow, TimeField, ToggleChip } from '@/components/fields';
-import { PlacePicker } from '@/components/PlacePicker';
-import { Body, Button, Card, Choice, Heading, Notice, Screen } from '@/components/ui';
+import { ChipGroup, SwitchRow, TimeField, ToggleChip } from '@/components/fields';
+import { ChoosePlace, PlaceEyebrow } from '@/components/PlacePicker';
+import {
+  AppText,
+  Button,
+  Card,
+  Choice,
+  Disclosure,
+  EmptyState,
+  headingProps,
+  IconButton,
+  MethodPanel,
+  Notice,
+  PageHeader,
+  ScoreBadge,
+  Screen,
+  ScreenSkeleton,
+  SegmentedControl,
+} from '@/components/ui';
 import { useDateFormatter, useDayRangeFormatter, useLocale, useT } from '@/lib/i18n';
 import { useActions, useAppStore } from '@/lib/store';
-import { font, radius, space, useColors } from '@/lib/theme';
+import { radius, space, useColors } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 
 const PAGE = 20;
@@ -67,18 +84,14 @@ export default function MuhuratScreen() {
   if (!hydrated) {
     return (
       <Screen scrollRef={scrollRef}>
-        <ActivityIndicator accessibilityLabel={t('common.loading')} />
+        <ScreenSkeleton />
       </Screen>
     );
   }
   if (!place) {
     return (
       <Screen scrollRef={scrollRef}>
-        <Card>
-          <Heading>{t('ui.choosePlaceTitle')}</Heading>
-          <Body muted>{t('ui.choosePlaceLede')}</Body>
-          <PlacePicker autoFocus onSelect={(pl) => actions.setPreferences({ place: pl })} />
-        </Card>
+        <ChoosePlace autoFocus onSelect={(pl) => actions.setPreferences({ place: pl })} />
       </Screen>
     );
   }
@@ -117,55 +130,61 @@ export default function MuhuratScreen() {
 
   return (
     <Screen scrollRef={scrollRef}>
-      <View style={{ gap: space[1] }}>
-        <Heading>{t('muhurat.title')}</Heading>
-        <Text style={{ color: c.textMuted }}>
-          {place.name}
-          {place.region ? `, ${place.region}` : ''}
-        </Text>
-        <Body>{t('muhurat.lede')}</Body>
-      </View>
+      <PageHeader title={t('muhurat.title')} eyebrow={<PlaceEyebrow place={place} />} lede={t('muhurat.lede')} />
 
-      <Card title={t('muhurat.formHeading')}>
-        <View style={{ gap: space[2] }}>
-          <Text style={{ color: c.text, fontWeight: '600', fontSize: font.size.md }}>
+      <Card>
+        <AppText variant="section" {...headingProps(2)}>
+          {t('muhurat.formHeading')}
+        </AppText>
+        <View style={styles.group}>
+          <AppText variant="label">
             {t('muhurat.startDate')}: {formatDate(startDate)}
-          </Text>
+          </AppText>
           <View style={styles.row}>
-            <Button label={`‹ ${t('common.previous')}`} onPress={() => update({ startDate: addDays(startDate, -1) })} disabled={startDate <= '1900-01-01'} />
+            <IconButton icon="chevronLeft" label={t('common.previous')} onPress={() => startDate > '1900-01-01' && update({ startDate: addDays(startDate, -1) })} />
+            <IconButton icon="chevronRight" label={t('common.next')} onPress={() => startDate < '2100-12-31' && update({ startDate: addDays(startDate, 1) })} />
             {startDate !== today ? <Button label={t('common.today')} onPress={() => update({ startDate: null })} /> : null}
-            <Button label={`${t('common.next')} ›`} onPress={() => update({ startDate: addDays(startDate, 1) })} disabled={startDate >= '2100-12-31'} />
           </View>
         </View>
-        <Choice
-          label={t('muhurat.days')}
+        <SegmentedControl
+          legend={t('muhurat.days')}
           value={String(form.days)}
           options={MUHURAT_DAY_CHOICES.map((n) => ({ value: String(n), label: t('ui.dayCount', { count: n }) }))}
           onChange={(v) => update({ days: Number(v) })}
         />
 
-        <Text style={[styles.groupLabel, { color: c.text }]}>{t('muhurat.timeOfDay')}</Text>
-        <SwitchRow label={t('muhurat.between')} value={form.timeMode === 'between'} onChange={(on) => update({ timeMode: on ? 'between' : 'any' })} />
-        {form.timeMode === 'between' ? (
-          <View style={{ gap: space[2] }}>
-            <View style={styles.pair}>
-              <View style={{ flex: 1 }}>
-                <TimeField label={t('muhurat.from')} value={form.from} onChange={(v) => update({ from: v })} />
+        <View style={styles.group}>
+          <SegmentedControl
+            legend={t('muhurat.timeOfDay')}
+            value={form.timeMode}
+            options={[
+              { value: 'any', label: t('muhurat.anyTime') },
+              { value: 'between', label: t('muhurat.between') },
+            ]}
+            onChange={(timeMode) => update({ timeMode })}
+          />
+          {form.timeMode === 'between' ? (
+            <View style={{ gap: space[2] }}>
+              <View style={styles.pair}>
+                <View style={{ flex: 1 }}>
+                  <TimeField label={t('muhurat.from')} value={form.from} onChange={(v) => update({ from: v })} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <TimeField label={t('muhurat.to')} value={form.to} onChange={(v) => update({ to: v })} />
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <TimeField label={t('muhurat.to')} value={form.to} onChange={(v) => update({ to: v })} />
-              </View>
+              <AppText variant="bodySm" tone="muted">
+                {t('muhurat.timeHint')}
+              </AppText>
             </View>
-            <Body muted style={{ fontSize: font.size.sm }}>
-              {t('muhurat.timeHint')}
-            </Body>
-          </View>
-        ) : null}
+          ) : null}
+        </View>
 
-        <Text style={[styles.groupLabel, { color: c.text }]}>{t('muhurat.avoid')}</Text>
-        {AVOIDABLE_PERIODS.map((k) => (
-          <SwitchRow key={k} label={t(`period.${k}`)} value={form.avoid.includes(k)} onChange={(on) => update({ avoid: toggled(form.avoid, k, on) })} />
-        ))}
+        <ChipGroup label={t('muhurat.avoid')}>
+          {AVOIDABLE_PERIODS.map((k) => (
+            <ToggleChip key={k} label={t(`period.${k}`)} value={form.avoid.includes(k)} onChange={(on) => update({ avoid: toggled(form.avoid, k, on) })} />
+          ))}
+        </ChipGroup>
 
         <Choice
           label={t('muhurat.choghadiyaLegend')}
@@ -175,43 +194,54 @@ export default function MuhuratScreen() {
         />
         <SwitchRow label={t('muhurat.skipRikta')} value={form.skipRikta} onChange={(on) => update({ skipRikta: on })} />
 
-        <Disclosure title={t('muhurat.moreFilters')}>
-          <Text style={[styles.groupLabel, { color: c.text }]}>{t('muhurat.prefer')}</Text>
-          {PREFERRABLE_PERIODS.map((k) => (
-            <SwitchRow key={k} label={t(`period.${k}`)} value={form.prefer.includes(k)} onChange={(on) => update({ prefer: toggled(form.prefer, k, on) })} />
-          ))}
-          <Choice
-            label={t('muhurat.minDuration')}
-            value={String(form.minDuration)}
-            options={MUHURAT_MIN_DURATIONS.map((n) => ({ value: String(n), label: t('muhurat.minutes', { count: n }) }))}
-            onChange={(v) => update({ minDuration: Number(v) })}
-          />
-          <ChipGroup label={t('muhurat.skipWeekdays')}>
-            {VARA_KEYS.map((k) => (
-              <ToggleChip key={k} label={t(`vara.${k}`)} value={form.skipWeekdays.includes(k)} onChange={(on) => update({ skipWeekdays: toggled(form.skipWeekdays, k, on) })} />
-            ))}
-          </ChipGroup>
-          <ChipGroup label={t('muhurat.avoidNakshatras')}>
-            {NAKSHATRA_KEYS.map((k) => (
-              <ToggleChip
-                key={k}
-                label={t(`nakshatra.${k}`)}
-                value={form.avoidNakshatras.includes(k)}
-                onChange={(on) => update({ avoidNakshatras: toggled(form.avoidNakshatras, k, on) })}
-              />
-            ))}
-          </ChipGroup>
-        </Disclosure>
+        <View style={[styles.more, { borderColor: c.divider }]}>
+          <Disclosure title={t('muhurat.moreFilters')}>
+            <ChipGroup label={t('muhurat.prefer')}>
+              {PREFERRABLE_PERIODS.map((k) => (
+                <ToggleChip key={k} label={t(`period.${k}`)} value={form.prefer.includes(k)} onChange={(on) => update({ prefer: toggled(form.prefer, k, on) })} />
+              ))}
+            </ChipGroup>
+            <SegmentedControl
+              legend={t('muhurat.minDuration')}
+              value={String(form.minDuration)}
+              options={MUHURAT_MIN_DURATIONS.map((n) => ({ value: String(n), label: t('muhurat.minutes', { count: n }) }))}
+              onChange={(v) => update({ minDuration: Number(v) })}
+            />
+            <ChipGroup label={t('muhurat.skipWeekdays')}>
+              {VARA_KEYS.map((k) => (
+                <ToggleChip key={k} label={t(`vara.${k}`)} value={form.skipWeekdays.includes(k)} onChange={(on) => update({ skipWeekdays: toggled(form.skipWeekdays, k, on) })} />
+              ))}
+            </ChipGroup>
+            <ChipGroup label={t('muhurat.avoidNakshatras')}>
+              {NAKSHATRA_KEYS.map((k) => (
+                <ToggleChip
+                  key={k}
+                  label={t(`nakshatra.${k}`)}
+                  value={form.avoidNakshatras.includes(k)}
+                  onChange={(on) => update({ avoidNakshatras: toggled(form.avoidNakshatras, k, on) })}
+                />
+              ))}
+            </ChipGroup>
+          </Disclosure>
+        </View>
 
-        <Button label={t('muhurat.search')} variant="primary" onPress={() => void search()} disabled={progress !== null} />
-        <Text aria-live="polite" accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: font.size.md }}>
-          {statusText}
-        </Text>
-        {error ? (
-          <Text accessibilityRole="alert" style={{ color: c.inauspicious }}>
-            {error}
-          </Text>
+        <Button label={t('muhurat.search')} variant="primary" onPress={() => void search()} busy={progress !== null} />
+        {progress ? (
+          <View
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            aria-valuenow={progress.done}
+            accessibilityLabel={t('muhurat.search')}
+            style={[styles.progress, { backgroundColor: c.surfaceSunken }]}
+          >
+            <View style={[styles.progressValue, { backgroundColor: c.accent, width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }]} />
+          </View>
         ) : null}
+        <AppText variant="body" aria-live="polite" accessibilityLiveRegion="polite">
+          {statusText}
+        </AppText>
+        {error ? <Notice tone="error">{error}</Notice> : null}
       </Card>
 
       {current ? (
@@ -225,15 +255,20 @@ export default function MuhuratScreen() {
         >
           <Results run={current} place={place} />
         </View>
-      ) : null}
+      ) : (
+        <EmptyState icon="muhurat" title={t('muhurat.emptyTitle')} body={t('muhurat.emptyBody', { button: t('muhurat.search') })} />
+      )}
 
-      <Body muted>{t('muhurat.activityNote')}</Body>
+      <AppText variant="bodySm" tone="muted">
+        {t('muhurat.activityNote')}
+      </AppText>
     </Screen>
   );
 }
 
 function Results({ run, place }: { run: Run; place: Place }) {
   const t = useT();
+  const router = useRouter();
   const formatDate = useDateFormatter();
   const [order, setOrder] = useState<'date' | 'score'>('date');
   const [shown, setShown] = useState(PAGE);
@@ -247,10 +282,12 @@ function Results({ run, place }: { run: Run; place: Place }) {
 
   return (
     <View style={{ gap: space[4] }}>
-      <Heading level={2}>{t('muhurat.resultsHeading')}</Heading>
+      <AppText variant="section" {...headingProps(2)}>
+        {t('muhurat.resultsHeading')}
+      </AppText>
       {result.windows.length > 1 ? (
-        <Choice
-          label={t('muhurat.order')}
+        <SegmentedControl
+          legend={t('muhurat.order')}
           value={order}
           options={[
             { value: 'date', label: t('muhurat.orderDate') },
@@ -259,9 +296,11 @@ function Results({ run, place }: { run: Run; place: Place }) {
           onChange={setOrder}
         />
       ) : null}
-      <Body muted>{t('muhurat.scoreHelp')}</Body>
+      <AppText variant="bodySm" tone="muted">
+        {t('muhurat.scoreHelp')}
+      </AppText>
       {skipped.map(({ reason, dates }) => (
-        <Notice key={reason}>
+        <Notice key={reason} tone="attention">
           {t(`muhurat.skipped.${reason}`, {
             dates:
               dates.length <= 3
@@ -271,23 +310,22 @@ function Results({ run, place }: { run: Run; place: Place }) {
         </Notice>
       ))}
       {result.windows.length === 0 ? <Notice>{t('muhurat.noResults')}</Notice> : null}
-      {ordered.slice(0, shown).map((w) => (
-        <WindowCard key={w.start} w={w} timeZone={place.timeZone} />
-      ))}
+      <View role="list" style={{ gap: space[4] }}>
+        {ordered.slice(0, shown).map((w) => (
+          <WindowCard key={w.start} w={w} timeZone={place.timeZone} />
+        ))}
+      </View>
       {shown < ordered.length ? <Button label={t('muhurat.showMore')} onPress={() => setShown(shown + PAGE)} /> : null}
-      <Card>
-        <Disclosure title={t('common.showMethod')}>
-          {result.method.rules.map((r) => (
-            <Body key={r}>• {t(`muhurat.rule.${r}`)}</Body>
-          ))}
-          {method ? <Body>• {t('method.ayanamsa', { system: 'Lahiri', value: method.ayanamsa.dms })}</Body> : null}
-          {method ? <Body>• {t(method.riseSet === 'upper-limb-refracted' ? 'method.sunrise' : 'method.sunriseCenter')}</Body> : null}
-          <Body>• {t('method.verified')}</Body>
-          <Body muted>
-            {place.latitude.toFixed(4)}°, {place.longitude.toFixed(4)}° · {place.timeZone}
-          </Body>
-        </Disclosure>
-      </Card>
+      <MethodPanel
+        summary={t('method.summary', { system: 'Lahiri', zone: place.timeZone })}
+        lines={[
+          ...result.method.rules.map((r) => t(`muhurat.rule.${r}`)),
+          ...(method ? [t('method.ayanamsa', { system: 'Lahiri', value: method.ayanamsa.dms }), t(method.riseSet === 'upper-limb-refracted' ? 'method.sunrise' : 'method.sunriseCenter')] : []),
+          t('method.verified'),
+        ]}
+        coords={`${place.latitude.toFixed(4)}°, ${place.longitude.toFixed(4)}° · ${place.timeZone}`}
+        onAbout={() => router.push('/about')}
+      />
     </View>
   );
 }
@@ -303,6 +341,7 @@ function WindowCard({ w, timeZone }: { w: MuhuratWindow; timeZone: string }) {
   const locale = useLocale();
   const formatDate = useDateFormatter();
   const fmtRange = useDayRangeFormatter(timeZone);
+  const nb = (s: string) => s.replace(/ /g, '\u00A0');
   const tithis = sequence(
     w.segments.map((s) => s.tithi),
     (a, b) => a.number === b.number,
@@ -315,41 +354,67 @@ function WindowCard({ w, timeZone }: { w: MuhuratWindow; timeZone: string }) {
   )
     .map((k) => t(`nakshatra.${k}`))
     .join(' → ');
-  const good = w.bestScore > 0;
+  const date = formatDate(w.date, 'medium');
+  const range = fmtRange(w.start, w.end, w.date);
+  // Keep each time whole; a line may break only around the dash.
+  const timeText = range.split(' – ').map(nb).join(' – ');
+  // The score sits on the date line, so the time below has the card's full width (at 320 a
+  // badge column beside it left too little room for "6:44 am (next day)"). The badge stays
+  // outside the heading, which is one accessible element on iOS and Android.
+  const [badgeWidth, setBadgeWidth] = useState(0);
 
   return (
-    <Card>
-      <Heading level={3}>
-        {formatDate(w.date, 'medium')} · {fmtRange(w.start, w.end, w.date)}
-      </Heading>
-      <View style={[styles.badge, { backgroundColor: good ? c.auspiciousSoft : c.neutralSoft }]}>
-        <Text style={{ color: good ? c.auspicious : c.neutral, fontSize: font.size.sm, fontWeight: '600' }}>{t('muhurat.score', { score: w.bestScore })}</Text>
-      </View>
-      <Body muted>
-        {formatDuration(w.durationMinutes, locale)} · {t('term.tithi')}: {tithis} · {t('term.nakshatra')}: {nakshatras}
-      </Body>
-      <View accessibilityRole="list" accessibilityLabel={t('muhurat.parts')} style={{ gap: space[1] }}>
-        {w.segments.map((s) => {
-          const periods = s.factors.filter((f) => f.kind === 'period').map((f) => t(`period.${f.key}`));
-          return (
-            <Text key={s.start} role="listitem" style={{ color: c.text, fontSize: font.size.sm, lineHeight: font.size.sm * 1.5 }}>
-              <Text style={{ color: c.textMuted }}>{fmtRange(s.start, s.end, w.date)}</Text>
-              {' · '}
-              {s.choghadiya ? `${t(`choghadiya.${s.choghadiya.key}`)} ${t('term.choghadiya')} (${t(`quality.${s.choghadiya.quality}`)})` : ''}
-              {periods.length > 0 ? ` · ${periods.join(', ')}` : ''}
-              {' · '}
-              {t('muhurat.score', { score: s.score })}
-            </Text>
-          );
-        })}
-      </View>
-    </Card>
+    <View role="listitem">
+      <Card>
+        <View>
+          {/* One heading named "date · time", drawn as a date overline and a large time. */}
+          <View accessible {...headingProps(3)} accessibilityLabel={`${date} · ${range}`} style={{ gap: 2 }}>
+            <View style={[styles.windowDate, { paddingRight: badgeWidth + space[3] }]}>
+              <AppText variant="eyebrow" tone="muted">
+                {date}
+              </AppText>
+            </View>
+            <AppText variant="dataLg">{timeText}</AppText>
+          </View>
+          <View style={styles.windowScore} onLayout={(e) => setBadgeWidth(Math.ceil(e.nativeEvent.layout.width))}>
+            <ScoreBadge score={w.bestScore} />
+          </View>
+        </View>
+        <AppText variant="bodySm" tone="muted">
+          {formatDuration(w.durationMinutes, locale)} · {t('term.tithi')}: {tithis} · {t('term.nakshatra')}: {nakshatras}
+        </AppText>
+        <View role="list" accessibilityLabel={t('muhurat.parts')} style={{ gap: space[2] }}>
+          {w.segments.map((s) => {
+            const periods = s.factors.filter((f) => f.kind === 'period').map((f) => t(`period.${f.key}`));
+            return (
+              <View key={s.start} role="listitem" style={[styles.part, { borderLeftColor: c.divider }]}>
+                <AppText variant="bodySm">
+                  <AppText variant="bodySm" tone="muted">
+                    {fmtRange(s.start, s.end, w.date).split(' – ').map(nb).join(' – ')}
+                  </AppText>
+                  {' · '}
+                  {s.choghadiya ? `${t(`choghadiya.${s.choghadiya.key}`)} ${t('term.choghadiya')} (${t(`quality.${s.choghadiya.quality}`)})` : ''}
+                  {periods.length > 0 ? ` · ${periods.join(', ')}` : ''}
+                  {' · '}
+                  {t('muhurat.score', { score: s.score })}
+                </AppText>
+              </View>
+            );
+          })}
+        </View>
+      </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  group: { gap: space[2] },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
   pair: { flexDirection: 'row', gap: space[3] },
-  groupLabel: { fontWeight: '600', fontSize: font.size.md, marginTop: space[2] },
-  badge: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space[2], paddingVertical: 2 },
+  more: { borderTopWidth: 1, borderBottomWidth: 1, marginHorizontal: -space[5] },
+  progress: { height: 6, borderRadius: radius.pill, overflow: 'hidden' },
+  progressValue: { height: 6, borderRadius: radius.pill },
+  windowDate: { minHeight: 24, justifyContent: 'center' },
+  windowScore: { position: 'absolute', top: 0, right: 0 },
+  part: { paddingLeft: space[3], borderLeftWidth: 2 },
 });

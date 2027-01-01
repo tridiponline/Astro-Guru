@@ -65,9 +65,12 @@ const WEB: Shot[] = [
 const EXPO_SHOTS: Shot[] = [
   { name: 'today', path: '/', ready: (p) => expect(p.getByText('Thursday, 15 January 2026')).toBeVisible() },
   { name: 'today', path: '/', theme: 'dark', ready: (p) => expect(p.getByText('Thursday, 15 January 2026')).toBeVisible() },
+  // Devanagari faces and the tab labels' room below the baseline (MOBILE-11).
+  { name: 'today', path: '/', language: 'hi', ready: (p) => expect(p.getByRole('heading', { level: 1 })).toBeVisible() },
   { name: 'calendar', path: '/calendar', ready: (p) => expect(p.getByText('January 2026', { exact: true })).toBeVisible() },
   { name: 'muhurat', path: '/muhurat', ready: (p) => p.getByRole('button', { name: 'Find times' }).waitFor() },
   { name: 'kundli', path: '/kundli', profiles: [ASHA], ready: (p) => expect(p.getByRole('img', { name: /^Rashi chart \(D1\)/ })).toBeVisible() },
+  { name: 'kundli', path: '/kundli', theme: 'dark', profiles: [ASHA], ready: (p) => expect(p.getByRole('img', { name: /^Rashi chart \(D1\)/ })).toBeVisible() },
   {
     name: 'companion',
     path: '/companion',
@@ -78,6 +81,7 @@ const EXPO_SHOTS: Shot[] = [
     },
   },
   { name: 'settings', path: '/settings', ready: (p) => p.getByText('Settings').first().waitFor() },
+  { name: 'settings', path: '/settings', language: 'hi', ready: (p) => p.getByRole('heading', { level: 1 }).waitFor() },
   { name: 'about', path: '/about', ready: (p) => p.getByText('Accuracy').first().waitFor() },
 ];
 

@@ -219,6 +219,32 @@ These are fixed in `packages/domain` and covered by `test/notifications-plan.tes
 | NOTIF-14 (channel part) | The Android channel was created only when asking for permission | Fixed: the channel is created once per launch, before any prompt or schedule. The stale "blocked" notice is UI work. |
 | NOTIF-15 (ICS part), PROD-7 (export part) | ICS had no alarms; Muhurat windows could not be exported | Fixed in the domain: VALARM support and `savedMuhuratToEvent` (stable UID, alarm, reasons). Tests: `ics-muhurat.test.ts`. The export button is UI work. |
 
+## Task 16 progress (mobile app)
+
+Fixed in `apps/mobile` on the mobile branch of task 16 and covered by the Expo E2E tests (react-native-web, with axe). The web findings of task 16 (PROD-11, MOBILE-05, 06, 08, 09 and 10) are handled on the web branch.
+
+| ID | Finding | Fix and test |
+| --- | --- | --- |
+| MOBILE-02 | Companion and About were hidden tabs: back went to Today, no back button, no tab highlighted | Five tabs with `expo-router/js-tabs` and `backBehavior="history"`; the Companion is a real tab; Settings and About are stack screens above the tabs with a Back button; inactive tabs are hidden from the accessibility tree on web (`enableScreens`). Test: `tests/e2e/expo/mobile-app.spec.ts` "Tab bar: five tabs, Settings in every header, Back returns to the tab it came from (MOBILE-02)" (Kundli → Companion → back to Kundli; Settings → Back) and "List rows are links to the screens they name" (About → Back). |
+| MOBILE-03 | The Companion kept a stale chart when reopened from Kundli | The conversation is keyed by date, place and profile, so a new profile starts a new conversation with that chart selected. Test: `tests/e2e/expo/companion.spec.ts` "Companion: asking about another chart from Kundli selects that chart (MOBILE-03)". |
+| MOBILE-11 | Tab labels clipped at the descenders | The tab button no longer adds 5px padding on every side, which left the label 9px of the row; labels use the caption role (12/16 English, 14/20 Hindi) with bundled fonts; calendar cells grow (`minHeight`) instead of a fixed aspect ratio. Tabs are as wide as their pill or label, whichever is wider, and share the rest (like the web bar's `minmax(max-content, 1fr)`), so "Companion" (67px) is not cut to "Compan…" at 320; labels stay under the icons at 768 and wider. Test: "Tab labels are not clipped (MOBILE-11, en/hi, 412px and 320px)" checks each label's line box, that it sits inside the bar on every side, is not truncated and uses Inter or Noto Sans Devanagari; "Tablets keep the phone tab bar" checks 768. Under large device text on the narrowest phones the labels shrink to fit (`adjustsFontSizeToFit`, at least 75% on iOS); that is still to check on a device (MOB-06). |
+
+### Review of the mobile branch (fixed on `ui/mobile-fix`)
+
+An independent review of `ui/mobile` probed every Expo screen at 320, 360, 375, 412 and 768 in English and Hindi. Its findings and fixes, each with an Expo E2E test in `tests/e2e/expo/mobile-app.spec.ts` or `companion.spec.ts`:
+
+| Finding | Fix and test |
+| --- | --- |
+| "Delete all my data from this device" ran past the card and the screen at 320-375 | Buttons are never wider than their row, so the label wraps. Test: "Nothing runs past the screen edge at 320px / 360px" (Today, Calendar, Muhurat results, Kundli, Settings; also no text cut off with an ellipsis). |
+| The Day/Night choice carried over to other dates | Both Day/Night switches are keyed by date, so each date starts on the part holding now (today) or Day. Test: "Day or Night follows the date". |
+| Labels beside the icons at 768 and wider, the pill touching its label | `tabBarLabelPosition: 'below-icon'`. Test: "Tablets keep the phone tab bar". |
+| Screen readers on iOS and Android never heard a period's quality | The row's label now reads name, note, quality, time and Now. Test: "Period rows are read with their traditional quality". |
+| A time range broke inside "(next day)" at 320 | Period rows put the time on its own line (Now badge beside it); Muhurat windows put the score on the date line. Test: "Time ranges break only after the dash at 320px" (Nishita and a Muhurat window). |
+| Hindi chart labels overlapped and were 10-13px as drawn | Hindi labels are at least 14px as drawn (16-20 chart units) with a 1.45 em line step; the chart geometry is unchanged. Test: "Kundli chart labels in Hindi". |
+| Today's calendar disc touched the paksha day | A 32px circle drawn by the day number's own box, the paksha day below it. Test: "Calendar: today's circle clears the paksha day". |
+| Companion suggestions centred their wrapped lines; "Try again" while offline was silent | Suggestions align to the start; the offline check is announced ("Checking…", then the offline message again) and the button is busy while it runs; on iOS and Android the check also runs when the app returns to the foreground. Test: "Companion: offline notice; Try again says whether the connection is back". |
+| The web header's Back button was 30×30 | 44×44. Test: the MOBILE-02 tab bar test measures it. |
+
 ## Remaining backlog (open)
 
 These are grouped by the task that will cover them. Severity is shown in brackets.
@@ -239,7 +265,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-2 to MISS-4 (accuracy and vriddhi)
   - TEST-5 [medium]
   - TEST-6, TEST-13 [low]
-- **Task 16, UI/UX:** MOBILE-05, MOBILE-06, PROD-11 [medium]; MOBILE-08, MOBILE-09, MOBILE-10, MOBILE-11 [low]; LIC-2 [medium] and MISSED-01 [low]: fixed. Every icon is rendered from one original mark (`packages/design-tokens/brand/mark.svg`, register UI-05); a test fails if a template icon returns, and the web app has Apple touch, SVG and manifest icons.
+- **Task 16, UI/UX:** MOBILE-02, MOBILE-03 and MOBILE-11 are fixed on mobile (table above). MOBILE-05, MOBILE-06, PROD-11 [medium] and MOBILE-08, MOBILE-09, MOBILE-10 [low] are the web findings, handled on the web branch. LIC-2 [medium] and MISSED-01 [low]: fixed. Every icon is rendered from one original mark (`packages/design-tokens/brand/mark.svg`, register UI-05); a test fails if a template icon returns, and the web app has Apple touch, SVG and manifest icons.
 - **Task 17, notifications and Muhurat:**
   - NOTIF-01 to NOTIF-10 [medium]
   - NOTIF-11 to NOTIF-14 [low]
@@ -250,7 +276,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - New Year observance on a kshaya Chaitra Shukla Pratipada (CALC-9 follow-up, PAN-17)
 - **Task 18, native readiness:** docs/NATIVE.md gives run and signing steps for every target, checked against the SDK 58 Expo docs. An Android release APK compiled and packaged here (debug-signed, arm64-v8a; never installed or run: no device, no KVM); the iOS project was generated, not built.
   - MOBILE-01 [high]
-  - MOBILE-02, MOBILE-03 [medium]
+  - MOBILE-02, MOBILE-03 [medium]: fixed in task 16 (table above).
   - MOBILE-04 [medium]: fixed in configuration; not yet seen on a device. The app icon, adaptive layers and splash are the project's own, with a dark splash image and a 96 px white notification icon (`expo-notifications` `icon`).
   - MOBILE-07 [low]: fixed (`expo-system-ui` installed; prebuild not re-run).
   - MOBILE-13 [low]: partly fixed. The iOS location strings are accurate and the motion and full-accuracy keys are gone; the Android channel is created at launch (8029e19). Notification taps still open nothing specific.

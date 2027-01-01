@@ -16,7 +16,24 @@ import {
   VARA_KEYS,
   YOGA_KEYS,
 } from '@astro-guru/astrology-engine';
-import { createI18n, en, formatCivilDate, formatClockTime, formatDuration, formatNotification, formatRangeOnDay, formatTime, formatTimeOnDay, hi, interpolate, lookup, civilDateInZone } from '../src';
+import {
+  createI18n,
+  en,
+  formatCivilDate,
+  formatClockTime,
+  formatDuration,
+  formatNotification,
+  formatRangeOnDay,
+  formatRangePartsOnDay,
+  formatTime,
+  formatTimeOnDay,
+  hi,
+  interpolate,
+  lookup,
+  civilDateInZone,
+  type Locale,
+  type TimeFormatOptions,
+} from '../src';
 
 function leaves(obj: unknown, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
@@ -189,6 +206,70 @@ describe('lookup and formatting', () => {
     expect(formatRangeOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', opts)).toBe('00:20 – 01:30 (next day)');
     expect(formatRangeOnDay('2026-01-14T23:50:00+05:30', '2026-01-15T00:40:00+05:30', '2026-01-15', opts)).toBe('23:50 (previous day) – 00:40');
     expect(formatRangeOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', { ...opts, locale: 'hi' })).toBe('00:20 – 01:30 (अगले दिन)');
+  });
+});
+
+/** formatRangeOnDay as it was before it was rebuilt on formatRangePartsOnDay (the reference for the identity test). */
+function legacyFormatRangeOnDay(startIso: string, endIso: string, referenceDate: string, opts: TimeFormatOptions): string {
+  const marker = (iso: string) => {
+    const d = civilDateInZone(iso, opts.timeZone);
+    return d > referenceDate ? lookup(opts.locale, 'common.nextDay') : d < referenceDate ? lookup(opts.locale, 'common.previousDay') : '';
+  };
+  const s = formatTime(startIso, opts);
+  const e = formatTime(endIso, opts);
+  const ms = marker(startIso);
+  const me = marker(endIso);
+  const range = (start: string, end: string) => interpolate(lookup(opts.locale, 'common.range'), { start, end });
+  if (ms && ms === me) return `${range(s, e)} ${me}`;
+  return range(ms ? `${s} ${ms}` : s, me ? `${e} ${me}` : e);
+}
+
+describe('formatRangePartsOnDay', () => {
+  const cases: Array<[string, string]> = [
+    ['2026-01-15T23:10:00+05:30', '2026-01-16T00:20:00+05:30'],
+    ['2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30'],
+    ['2026-01-14T23:50:00+05:30', '2026-01-15T00:40:00+05:30'],
+    ['2026-01-15T06:45:21+05:30', '2026-01-15T08:05:51+05:30'],
+    ['2026-01-14T22:00:00+05:30', '2026-01-14T23:00:00+05:30'],
+    ['2026-01-14T23:00:00+05:30', '2026-01-16T01:00:00+05:30'],
+    // Nishita Muhurta, Varanasi, 15 January 2026.
+    ['2026-01-15T23:40:48+05:30', '2026-01-16T00:33:52+05:30'],
+  ];
+
+  it('joins to exactly the formatRangeOnDay text in every locale and clock', () => {
+    for (const locale of ['en', 'hi'] as Locale[]) {
+      for (const hour12 of [true, false]) {
+        for (const timeZone of ['Asia/Kolkata', 'America/New_York']) {
+          const opts = { locale, timeZone, hour12 };
+          for (const [s, e] of cases) {
+            expect(formatRangeOnDay(s, e, '2026-01-15', opts), `${locale} ${hour12} ${timeZone} ${s}`).toBe(legacyFormatRangeOnDay(s, e, '2026-01-15', opts));
+          }
+        }
+      }
+    }
+    const nishita = cases.at(-1)!;
+    expect(formatRangeOnDay(nishita[0], nishita[1], '2026-01-15', { locale: 'en', timeZone: 'Asia/Kolkata', hour12: true })).toBe('11:40 pm – 12:33 am (next day)');
+  });
+
+  it('keeps each marker with its own time, or shares one for the whole range', () => {
+    const opts = { locale: 'en' as const, timeZone: 'Asia/Kolkata', hour12: true };
+    expect(formatRangePartsOnDay('2026-01-15T23:40:48+05:30', '2026-01-16T00:33:52+05:30', '2026-01-15', opts)).toEqual({
+      start: '11:40 pm',
+      end: '12:33 am',
+      startMarker: '',
+      endMarker: '(next day)',
+      sharedMarker: '',
+    });
+    expect(formatRangePartsOnDay('2026-01-16T00:20:00+05:30', '2026-01-16T01:30:00+05:30', '2026-01-15', opts)).toMatchObject({
+      startMarker: '',
+      endMarker: '',
+      sharedMarker: '(next day)',
+    });
+    expect(formatRangePartsOnDay('2026-01-14T23:50:00+05:30', '2026-01-15T00:40:00+05:30', '2026-01-15', opts)).toMatchObject({
+      startMarker: '(previous day)',
+      endMarker: '',
+      sharedMarker: '',
+    });
   });
 });
 

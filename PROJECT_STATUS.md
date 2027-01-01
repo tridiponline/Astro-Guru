@@ -109,7 +109,23 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     - Calendar export with alarms, including saved Muhurats with the reasons they qualified.
     - Not yet run on a device.
 - **In progress:**
-  - The navigation and UI redesign on web and mobile branches.
+  - The navigation and UI redesign ("Quiet Sky", task 16) on web and mobile
+    branches. Shared step landed with it: new colour, type-scale, elevation,
+    motion and layout tokens (with contrast tests), the task 16 strings in
+    English and Hindi, `formatRangePartsOnDay` (byte-identical to
+    `formatRangeOnDay`), and the pure `glance()` and `pakshaDayNumber()`
+    helpers in `packages/domain`. Mobile (branch `ui/mobile`): five tabs
+    with the Companion, the Settings gear on every tab, Settings and About as
+    stack screens with Back, bundled fonts (Fraunces, Inter, Noto Sans
+    Devanagari) loaded before the splash screen hides, and every screen and
+    state in the new components; fixes MOBILE-02, MOBILE-03 and MOBILE-11.
+    The independent review's findings are fixed on `ui/mobile-fix` (which
+    also merges the current development branch): wrapping buttons, Day/Night
+    per date, labels under the tab icons on tablets, the quality in period
+    rows' spoken labels, no time broken inside "(next day)" at 320, Hindi
+    chart labels of 14px or more, the calendar's today circle, the offline
+    companion's "Try again" feedback and a 44px Back button (see
+    docs/AUDIT_PHASE2.md).
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. Calculation items still open: CALC-5 and CALC-7 remainders,
   CALC-8, CALC-10, CALC-11 remainder, CALC-13, the rounding decision for
@@ -173,13 +189,16 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
   positions, houses, Vimshottari dasha) and the Companion (linked from Today
   and Kundli). `NEXT_PUBLIC_API_URL` points it at the API.
 - **Mobile** (`apps/mobile`, Expo SDK 58): Today, Calendar, Muhurat,
-  Kundli and Settings tabs (About opens from Settings; the Companion from
-  Today and Kundli, using `EXPO_PUBLIC_API_URL`) on the same engine, domain store and strings as web; on-device
+  Kundli and Companion tabs (the Companion uses `EXPO_PUBLIC_API_URL`; it
+  also opens from Today and Kundli). Settings is the gear in every tab's
+  header; Settings and About are stack screens with Back. Same engine, domain
+  store and strings as web; bundled fonts (Fraunces, Inter, Noto Sans
+  Devanagari); on-device
   storage (expo-sqlite `localStorage` polyfill), local reminders
   (expo-notifications) and "use my location" (expo-location). Android and iOS
   bundles build with Hermes; the screens are exercised on web through
   react-native-web. **Not yet run on a device or emulator.**
-- **E2E** (`tests/e2e`): 124 Playwright tests against production builds of the
+- **E2E** (`tests/e2e`): 129 Playwright tests against production builds of the
   web app and the Expo web export, plus the real API (in memory, offline
   companion): axe WCAG 2.2 AA scans of every route in light/dark and
   English/Hindi on desktop and Pixel 7 viewports, live companion round trips,
@@ -240,6 +259,7 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
 - The New Year observance on a kshaya Chaitra Shukla Pratipada (19 Mar 2026)
   waits for festival rules (PAN-17); the samvat changes at the next sunrise.
 - Hindi strings need review by a native speaker.
+- Hindi strings for task 16 need native-speaker review.
 - Only the Lahiri ayanamsa is implemented.
 - Festival rules (Ekadashi etc.) not yet implemented.
 - Kundli shows whole-sign houses, D1 and D9 only; other house systems,

@@ -29,6 +29,15 @@ export interface ColorScheme {
   inauspiciousSoft: string;
   focus: string;
   link: string;
+  /** Decorative hairline. Never the only boundary of a control or indicator of state (WCAG 1.4.11): use `border`. */
+  divider: string;
+  /** Quiet panels, segmented-control track, skeletons, icon circles. */
+  surfaceSunken: string;
+  /** On night surfaces never use `focus`, `link` or `accent` (2.45:1 in light theme). */
+  nightDeep: string;
+  onNightMuted: string;
+  accentOnNight: string;
+  focusOnNight: string;
 }
 
 export const colors: Record<ThemeName, ColorScheme> = {
@@ -53,6 +62,12 @@ export const colors: Record<ThemeName, ColorScheme> = {
     inauspiciousSoft: '#FBE5E5',
     focus: '#1B5FC1',
     link: '#1B5FC1',
+    divider: '#E8E1D6',
+    surfaceSunken: '#F3EEE6',
+    nightDeep: '#121638',
+    onNightMuted: '#C9C6EE',
+    accentOnNight: '#FFB061',
+    focusOnNight: '#8AB4FF',
   },
   dark: {
     background: '#14121A',
@@ -75,6 +90,12 @@ export const colors: Record<ThemeName, ColorScheme> = {
     inauspiciousSoft: '#3A1719',
     focus: '#8AB4FF',
     link: '#8AB4FF',
+    divider: '#38333F',
+    surfaceSunken: '#100E15',
+    nightDeep: '#1C2152',
+    onNightMuted: '#C9C6EE',
+    accentOnNight: '#FFB061',
+    focusOnNight: '#8AB4FF',
   },
 };
 
@@ -100,6 +121,29 @@ export const CONTRAST_PAIRS: ReadonlyArray<[keyof ColorScheme, keyof ColorScheme
   ['focus', 'background', 3],
   ['border', 'surface', 3],
   ['border', 'background', 3],
+  ['text', 'surfaceSunken', 4.5],
+  ['textMuted', 'surfaceSunken', 4.5],
+  ['link', 'surfaceSunken', 4.5],
+  ['border', 'surfaceSunken', 3],
+  ['focus', 'surfaceSunken', 3],
+  ['accent', 'surfaceSunken', 3],
+  ['accent', 'background', 4.5],
+  ['text', 'accentSoft', 4.5],
+  ['textMuted', 'accentSoft', 4.5],
+  ['accent', 'accentSoft', 3],
+  ['link', 'accentSoft', 4.5],
+  ['focus', 'accentSoft', 3],
+  ['text', 'inauspiciousSoft', 4.5],
+  ['textMuted', 'surfaceRaised', 4.5],
+  ['accent', 'surfaceRaised', 4.5],
+  ['border', 'surfaceRaised', 3],
+  ['onNight', 'nightDeep', 4.5],
+  ['onNightMuted', 'night', 4.5],
+  ['onNightMuted', 'nightDeep', 4.5],
+  ['accentOnNight', 'night', 3],
+  ['accentOnNight', 'nightDeep', 3],
+  ['focusOnNight', 'night', 3],
+  ['focusOnNight', 'nightDeep', 3],
 ];
 
 export const space = { 0: 0, 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 40, 12: 48, 16: 64 } as const;
@@ -117,6 +161,8 @@ export const font = {
     sans: '"Inter Variable", "Noto Sans Devanagari Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     display: '"Fraunces Variable", "Noto Sans Devanagari Variable", Georgia, "Times New Roman", serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    /** Display headings in Hindi (Fraunces has no Devanagari). */
+    displayDevanagari: '"Noto Sans Devanagari Variable", "Inter Variable", system-ui, sans-serif',
   },
   /**
    * React Native has no font fallback chain and cannot synthesize weights from
@@ -134,7 +180,7 @@ export const font = {
     },
     display: { 600: 'Fraunces_600SemiBold', 700: 'Fraunces_700Bold' },
   },
-  size: { xs: 12, sm: 14, md: 16, lg: 18, xl: 22, '2xl': 28, '3xl': 34 },
+  size: { xs: 12, sm: 14, md: 16, lg: 18, xl: 22, '2xl': 28, '3xl': 34, '4xl': 44 },
   weight: { regular: 400, medium: 500, semibold: 600, bold: 700 },
   lineHeight: { tight: 1.25, normal: 1.5, relaxed: 1.7 },
 } as const;
@@ -144,6 +190,124 @@ export const motion = {
   fast: 120,
   normal: 200,
   slow: 320,
+  easing: 'cubic-bezier(0.2, 0, 0, 1)',
+} as const;
+
+// --- Type scale ------------------------------------------------------------
+
+export type TypeRole =
+  | 'display'
+  | 'title'
+  | 'section'
+  | 'subsection'
+  | 'eyebrow'
+  | 'bodyLg'
+  | 'body'
+  | 'bodySm'
+  | 'label'
+  | 'data'
+  | 'dataLg'
+  | 'caption'
+  | 'badge';
+
+/** Font size and line height in px. */
+export interface TypeStep {
+  size: number;
+  lineHeight: number;
+}
+
+export interface TypeSpec {
+  /** 'display' → Fraunces (en) / Noto Sans Devanagari (hi); 'sans' → Inter (en) / Noto Sans Devanagari (hi). */
+  family: 'display' | 'sans';
+  weight: 400 | 500 | 600;
+  tabular?: boolean;
+  /** Tracking in em. */
+  en: { phone: TypeStep; tablet?: TypeStep; desktop?: TypeStep; tracking: number; uppercase?: boolean };
+  /** Hindi: tracking 0, never uppercase, taller lines, never below 14px. */
+  hi: { phone: TypeStep; tablet?: TypeStep; desktop?: TypeStep };
+}
+
+const step = (size: number, lineHeight: number): TypeStep => ({ size, lineHeight });
+
+/** Type roles; a missing tablet or desktop step means the phone step applies at that width. */
+export const typeScale: Record<TypeRole, TypeSpec> = {
+  display: {
+    family: 'display',
+    weight: 600,
+    en: { phone: step(28, 34), tablet: step(34, 40), desktop: step(44, 52), tracking: -0.01 },
+    hi: { phone: step(28, 40), tablet: step(34, 46), desktop: step(44, 60) },
+  },
+  title: {
+    family: 'display',
+    weight: 600,
+    en: { phone: step(28, 34), tablet: step(28, 34), desktop: step(34, 40), tracking: -0.005 },
+    hi: { phone: step(28, 40), desktop: step(34, 46) },
+  },
+  section: { family: 'display', weight: 600, en: { phone: step(22, 28), tracking: 0 }, hi: { phone: step(22, 32) } },
+  subsection: { family: 'sans', weight: 600, en: { phone: step(18, 24), tracking: 0 }, hi: { phone: step(18, 28) } },
+  eyebrow: { family: 'sans', weight: 600, en: { phone: step(12, 16), tracking: 0.08, uppercase: true }, hi: { phone: step(14, 22) } },
+  bodyLg: { family: 'sans', weight: 400, en: { phone: step(18, 28), tracking: 0 }, hi: { phone: step(18, 30) } },
+  body: { family: 'sans', weight: 400, en: { phone: step(16, 24), tracking: 0 }, hi: { phone: step(16, 26) } },
+  bodySm: { family: 'sans', weight: 400, en: { phone: step(14, 20), tracking: 0 }, hi: { phone: step(14, 22) } },
+  label: { family: 'sans', weight: 600, en: { phone: step(16, 22), tracking: 0 }, hi: { phone: step(16, 24) } },
+  data: { family: 'sans', weight: 500, tabular: true, en: { phone: step(16, 24), tracking: 0 }, hi: { phone: step(16, 26) } },
+  dataLg: { family: 'sans', weight: 600, tabular: true, en: { phone: step(22, 28), tracking: -0.005 }, hi: { phone: step(22, 32) } },
+  caption: { family: 'sans', weight: 500, en: { phone: step(12, 16), tracking: 0.01 }, hi: { phone: step(14, 20) } },
+  badge: { family: 'sans', weight: 600, en: { phone: step(14, 20), tracking: 0 }, hi: { phone: step(14, 22) } },
+};
+
+export interface NativeTextStyle {
+  fontFamily: string;
+  fontSize: number;
+  lineHeight: number;
+  letterSpacing?: number;
+  fontVariant?: ['tabular-nums'];
+  textTransform?: 'uppercase';
+}
+
+/**
+ * React Native style for a role (phone sizes at every width). The family
+ * encodes the weight; never combine it with fontWeight (Android would pick
+ * the wrong face). Display roles are always Fraunces 600 in English and Noto
+ * Sans Devanagari 600 in Hindi.
+ */
+export function nativeTextStyle(role: TypeRole, language: 'en' | 'hi', weight?: 400 | 500 | 600 | 700): NativeTextStyle {
+  const spec = typeScale[role];
+  const w = spec.family === 'display' ? 600 : (weight ?? spec.weight);
+  const fontFamily =
+    language === 'hi' ? font.native.devanagari[w] : spec.family === 'display' ? font.native.display[600] : font.native.sans[w];
+  const s = language === 'hi' ? spec.hi.phone : spec.en.phone;
+  const style: NativeTextStyle = { fontFamily, fontSize: s.size, lineHeight: s.lineHeight };
+  if (language === 'en' && spec.en.tracking !== 0) style.letterSpacing = Math.round(spec.en.tracking * s.size * 100) / 100;
+  if (spec.tabular) style.fontVariant = ['tabular-nums'];
+  if (language === 'en' && spec.en.uppercase) style.textTransform = 'uppercase';
+  return style;
+}
+
+// --- Elevation and layout --------------------------------------------------
+
+/** Box shadows (CSS and the React Native `boxShadow` style). Dark mode has no e1: depth comes from the surface steps. */
+export const elevation = {
+  light: {
+    1: '0 1px 2px rgba(31,26,23,0.04), 0 2px 12px rgba(31,26,23,0.05)',
+    2: '0 2px 6px rgba(31,26,23,0.08), 0 12px 32px rgba(31,26,23,0.10)',
+  },
+  dark: {
+    1: 'none',
+    2: '0 2px 6px rgba(0,0,0,0.40), 0 12px 32px rgba(0,0,0,0.50)',
+  },
+} as const;
+
+/** Layout measures in px. */
+export const layout = {
+  container: 1152,
+  measure: 704,
+  gutter: { phone: 16, tablet: 24, desktop: 32 },
+  header: { compact: 56, full: 64 },
+  tabBar: 68,
+  sectionGap: { phone: 32, tablet: 40, desktop: 48 },
+  breakpoint: { phone: 640, desktop: 1024 },
+  nativeMaxContent: 720,
 } as const;
 
 /** Minimum touch target (WCAG 2.5.8 AA is 24px; we use 44 for comfort). */
@@ -184,6 +348,15 @@ export function cssVariables(theme: ThemeName): string {
   for (const [k, v] of Object.entries(radius)) lines.push(`--ag-radius-${k}: ${v}px;`);
   for (const [k, v] of Object.entries(font.size)) lines.push(`--ag-font-size-${k}: ${v / 16}rem;`);
   lines.push(`--ag-font-sans: ${font.family.sans};`, `--ag-font-display: ${font.family.display};`, `--ag-font-mono: ${font.family.mono};`);
+  lines.push(`--ag-font-display-hi: ${font.family.displayDevanagari};`);
+  lines.push(`--ag-shadow-1: ${elevation[theme][1]};`, `--ag-shadow-2: ${elevation[theme][2]};`);
+  lines.push(
+    `--ag-motion-fast: ${motion.fast}ms;`,
+    `--ag-motion-normal: ${motion.normal}ms;`,
+    `--ag-motion-slow: ${motion.slow}ms;`,
+    `--ag-ease: ${motion.easing};`,
+  );
+  lines.push(`--ag-container: ${layout.container / 16}rem;`, `--ag-measure: ${layout.measure / 16}rem;`, `--ag-tabbar: ${layout.tabBar}px;`);
   return lines.join('\n');
 }
 

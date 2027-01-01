@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import type { Place } from '@astro-guru/domain';
 import type { City } from '@astro-guru/domain/cities';
 import { useT } from '@/lib/i18n';
 import { locateNearestPlace } from '@/lib/location';
-import { font, minTouchTarget, radius, space, useColors } from '@/lib/theme';
-import { Button } from './ui';
+import { minTouchTarget, radius, space, useColors, useElevation, useInputFont } from '@/lib/theme';
+import { Icon, SunMark } from './icons';
+import { AppText, Button, Card, headingProps } from './ui';
 
 type CatalogModule = typeof import('@astro-guru/domain/cities');
 let catalogPromise: Promise<CatalogModule> | null = null;
@@ -32,6 +34,8 @@ export function PlacePicker({
 }) {
   const t = useT();
   const c = useColors();
+  const e = useElevation();
+  const inputFont = useInputFont();
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<City[]>([]);
   const [status, setStatus] = useState('');
@@ -84,10 +88,12 @@ export function PlacePicker({
 
   return (
     <View style={{ gap: space[2] }}>
-      <Text style={{ color: c.text, fontWeight: '600', fontSize: font.size.md }}>
-        {t('ui.searchPlace')}
-      </Text>
-      <Text style={{ color: c.textMuted, fontSize: font.size.sm }}>{t('ui.searchPlaceHint')}</Text>
+      <View style={{ gap: space[1] }}>
+        <AppText variant="label">{t('ui.searchPlace')}</AppText>
+        <AppText variant="bodySm" tone="muted">
+          {t('ui.searchPlaceHint')}
+        </AppText>
+      </View>
       <TextInput
         accessibilityLabel={t('ui.searchPlace')}
         accessibilityHint={t('ui.searchPlaceHint')}
@@ -97,36 +103,89 @@ export function PlacePicker({
         autoCorrect={false}
         autoCapitalize="words"
         returnKeyType="search"
+        keyboardAppearance={c.scheme}
         placeholderTextColor={c.textMuted}
-        style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]}
+        style={[styles.input, inputFont, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]}
       />
       {results.length > 0 && (
-        <View accessibilityRole="list" style={[styles.list, { borderColor: c.border, backgroundColor: c.surfaceRaised }]}>
+        <View accessibilityRole="list" style={[styles.list, { backgroundColor: c.surfaceRaised }, e[2]]}>
           {results.map((city) => (
             <Pressable
               key={city.id}
               accessibilityRole="button"
               onPress={() => void choose(city)}
-              style={({ pressed }) => [styles.option, pressed && { backgroundColor: c.accentSoft }]}
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.option, (pressed || hovered) && { backgroundColor: c.surfaceSunken }]}
             >
-              <Text style={{ color: c.text, fontSize: font.size.md, fontWeight: '600' }}>{city.name}</Text>
-              <Text style={{ color: c.textMuted, fontSize: font.size.sm }}>{[city.region, city.countryCode].filter(Boolean).join(', ')}</Text>
+              <AppText variant="body" weight={600}>
+                {city.name}
+              </AppText>
+              <AppText variant="bodySm" tone="muted">
+                {[city.region, city.countryCode].filter(Boolean).join(', ')}
+              </AppText>
             </Pressable>
           ))}
         </View>
       )}
-      {allowLocate ? <Button label={`⌖ ${t('ui.useMyLocation')}`} onPress={() => void locate()} disabled={busy} /> : null}
+      {allowLocate ? <Button label={t('ui.useMyLocation')} icon="place" onPress={() => void locate()} busy={busy} /> : null}
       {status ? (
-        <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted, fontSize: font.size.sm }}>
+        <AppText variant="bodySm" tone="muted" accessibilityLiveRegion="polite">
           {status}
-        </Text>
+        </AppText>
       ) : null}
     </View>
   );
 }
 
+/** Shown when no place is chosen yet (Today, Calendar, Muhurat, Companion). */
+export function ChoosePlace({ onSelect, autoFocus, lede }: { onSelect: (place: Place) => void; autoFocus?: boolean; lede?: string }) {
+  const t = useT();
+  const c = useColors();
+  return (
+    <Card style={styles.choose}>
+      <View style={[styles.markCircle, { backgroundColor: c.surfaceSunken }]}>
+        <SunMark size={28} />
+      </View>
+      <View style={{ gap: space[2] }}>
+        <AppText variant="title" {...headingProps(1)}>
+          {t('ui.choosePlaceTitle')}
+        </AppText>
+        <AppText variant="body" tone="muted">
+          {lede ?? t('ui.choosePlaceLede')}
+        </AppText>
+      </View>
+      <PlacePicker autoFocus={autoFocus} onSelect={onSelect} />
+    </Card>
+  );
+}
+
+/** "⌖ Varanasi, Uttar Pradesh · Change place": the place a screen is calculated for. */
+export function PlaceEyebrow({ place }: { place: Place }) {
+  const t = useT();
+  const c = useColors();
+  const router = useRouter();
+  return (
+    <>
+      <Icon name="place" size={16} color={c.textMuted} />
+      <AppText variant="bodySm" tone="muted">
+        {[place.name, place.region].filter(Boolean).join(', ')}
+      </AppText>
+      <AppText variant="bodySm" tone="muted" aria-hidden>
+        ·
+      </AppText>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/settings')} hitSlop={8} style={styles.inlineLink}>
+        <AppText variant="bodySm" tone="link" style={{ textDecorationLine: 'underline' }}>
+          {t('ui.changePlace')}
+        </AppText>
+      </Pressable>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
-  input: { minHeight: minTouchTarget, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space[3], fontSize: font.size.md },
-  list: { borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' },
-  option: { minHeight: minTouchTarget, paddingHorizontal: space[3], paddingVertical: space[2], justifyContent: 'center' },
+  input: { minHeight: 48, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14 },
+  list: { borderRadius: radius.md, overflow: 'hidden' },
+  option: { minHeight: minTouchTarget, paddingHorizontal: 14, paddingVertical: space[2], justifyContent: 'center' },
+  choose: { width: '100%', maxWidth: 512, alignSelf: 'center', gap: space[4] },
+  markCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  inlineLink: { paddingVertical: 2 },
 });

@@ -1,23 +1,21 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { computeMonthSummaries, computePanchang, localDateOf, weekdayOf, type DaySummary, type RiseSetConvention, type TithiKey } from '@astro-guru/astrology-engine';
-import type { Place } from '@astro-guru/domain';
+import { pakshaDayNumber, type Place } from '@astro-guru/domain';
 import { INTL_TAGS } from '@astro-guru/i18n';
-import { PlacePicker } from '@/components/PlacePicker';
-import { Body, Button, Card, Heading, Screen } from '@/components/ui';
+import { MoonGlyph, type MoonKind } from '@/components/icons';
+import { ChoosePlace, PlaceEyebrow } from '@/components/PlacePicker';
+import { AppText, Button, Card, IconButton, ListRow, PageHeader, Rows, Screen, ScreenSkeleton, Section } from '@/components/ui';
 import { useDateFormatter, useLocale, useT } from '@/lib/i18n';
 import { useAppStore } from '@/lib/store';
-import { font, radius, space, useColors } from '@/lib/theme';
+import { radius, space, useColors } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 
 const MARKED: ReadonlySet<TithiKey> = new Set(['ekadashi', 'purnima', 'amavasya']);
 
 /** Tithi number within its paksha (1–15) at sunrise, shown under the date. */
-function pakshaDay(d: DaySummary): number {
-  const n = d.tithis[0]!.number;
-  return n > 15 ? n - 15 : n;
-}
+const pakshaDay = (d: DaySummary) => pakshaDayNumber(d.tithis[0]!.number);
 
 function shiftMonth(ym: string, delta: number): string {
   const [y, m] = ym.split('-').map(Number) as [number, number];
@@ -56,18 +54,14 @@ export default function CalendarScreen() {
   if (!hydrated) {
     return (
       <Screen>
-        <ActivityIndicator accessibilityLabel={t('common.loading')} />
+        <ScreenSkeleton variant="calendar" />
       </Screen>
     );
   }
   if (!place) {
     return (
       <Screen>
-        <Card>
-          <Heading>{t('ui.choosePlaceTitle')}</Heading>
-          <Body muted>{t('ui.choosePlaceLede')}</Body>
-          <PlacePicker onSelect={(pl) => setPreferences({ place: pl })} />
-        </Card>
+        <ChoosePlace onSelect={(pl) => setPreferences({ place: pl })} />
       </Screen>
     );
   }
@@ -86,84 +80,105 @@ export default function CalendarScreen() {
   while (cells.length % 7) cells.push(null);
   const observances = month.days.filter((d) => d.tithis.some((x) => MARKED.has(x.key)));
   const open = (date: string) => router.navigate({ pathname: '/', params: { date } });
+  const glyphOf = (d: DaySummary): MoonKind | null => (d.tithis.find((x) => MARKED.has(x.key))?.key as MoonKind | undefined) ?? null;
 
   return (
     <Screen>
-      <View style={{ gap: space[1] }}>
-        <Heading>{title}</Heading>
-        <Text style={{ color: c.textMuted }}>
-          {lunarText} ({t(`term.${monthSystem}`)}) · {place.name}
-        </Text>
-      </View>
-      <View style={styles.nav}>
-        <Button label={`‹ ${t('ui.previousMonth')}`} onPress={() => setChosen(shiftMonth(ym, -1))} />
-        {today && today.slice(0, 7) !== ym ? <Button label={t('ui.thisMonth')} onPress={() => setChosen(null)} /> : null}
-        <Button label={`${t('ui.nextMonth')} ›`} onPress={() => setChosen(shiftMonth(ym, 1))} />
-      </View>
+      <PageHeader
+        title={title}
+        eyebrow={<PlaceEyebrow place={place} />}
+        lede={`${lunarText} (${t(`term.${monthSystem}`)})`}
+        actions={
+          <View style={styles.nav}>
+            <IconButton icon="chevronLeft" label={t('ui.previousMonth')} onPress={() => setChosen(shiftMonth(ym, -1))} />
+            {today && today.slice(0, 7) !== ym ? <Button label={t('ui.thisMonth')} onPress={() => setChosen(null)} /> : null}
+            <IconButton icon="chevronRight" label={t('ui.nextMonth')} onPress={() => setChosen(shiftMonth(ym, 1))} />
+          </View>
+        }
+      />
+      <AppText variant="bodySm" tone="muted">
+        {`${t('ui.calendarLede')} ${t('ui.markers')}`}
+      </AppText>
 
-      <View accessibilityLabel={title}>
-        <View style={styles.week} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          {weekdays.map((w, i) => (
-            <Text key={i} style={[styles.weekday, { color: c.textMuted }]}>
-              {w}
-            </Text>
+      <Card padding="flush">
+        <View accessibilityLabel={title}>
+          <View style={styles.week} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
+            {weekdays.map((w, i) => (
+              <AppText key={i} variant="eyebrow" tone="muted" style={styles.weekday}>
+                {w}
+              </AppText>
+            ))}
+          </View>
+          {Array.from({ length: cells.length / 7 }, (_, r) => (
+            <View key={r} style={[styles.week, { borderTopWidth: 1, borderTopColor: c.divider }]}>
+              {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
+                const edge = i > 0 ? { borderLeftWidth: 1, borderLeftColor: c.divider } : null;
+                if (!d) return <View key={i} style={[styles.cell, edge]} />;
+                const isToday = d.date === today;
+                const glyph = glyphOf(d);
+                return (
+                  <Pressable
+                    key={d.date}
+                    accessibilityRole="button"
+                    // Starts with the visible text (day and tithi numbers) so the name contains the label (WCAG 2.5.3).
+                    accessibilityLabel={`${Number(d.date.slice(8))} ${pakshaDay(d)}: ${isToday ? `${t('common.today')}, ` : ''}${formatDate(d.date)}, ${tithiText(d)}`}
+                    accessibilityState={{ selected: isToday }}
+                    {...(isToday ? ({ 'aria-current': 'date' } as object) : {})}
+                    onPress={() => open(d.date)}
+                    style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.cell, edge, (pressed || hovered) && { backgroundColor: c.surfaceSunken }]}
+                  >
+                    {/* Today's number sits in a 32px accent circle with the paksha day clear below it.
+                        The visible text reads "15 12", the start of the label (WCAG 2.5.3): the hair
+                        space before the paksha day separates the two numbers without moving them. */}
+                    <View style={[styles.dayCircle, isToday && { backgroundColor: c.accent }]}>
+                      <AppText variant="body" weight={600} maxFontSizeMultiplier={1.5} style={[styles.dayText, { color: isToday ? c.onAccent : c.text }]}>
+                        {String(Number(d.date.slice(8)))}
+                      </AppText>
+                    </View>
+                    <AppText variant="caption" tone="muted" lang="en" maxFontSizeMultiplier={1.5} style={styles.pakshaDay}>
+                      {`\u200A${pakshaDay(d)}`}
+                    </AppText>
+                    {glyph ? <MoonGlyph kind={glyph} size={8} /> : <View style={styles.noGlyph} />}
+                  </Pressable>
+                );
+              })}
+            </View>
           ))}
         </View>
-        {Array.from({ length: cells.length / 7 }, (_, r) => (
-          <View key={r} style={styles.week}>
-            {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
-              if (!d) return <View key={i} style={[styles.cell, { borderColor: 'transparent' }]} />;
-              const isToday = d.date === today;
-              const marker = d.tithis.find((x) => MARKED.has(x.key));
-              return (
-                <Pressable
-                  key={d.date}
-                  accessibilityRole="button"
-                  // Starts with the visible text (day and tithi numbers) so the name contains the label (WCAG 2.5.3).
-                  accessibilityLabel={`${Number(d.date.slice(8))} ${pakshaDay(d)}: ${isToday ? `${t('common.today')}, ` : ''}${formatDate(d.date)}, ${tithiText(d)}`}
-                  onPress={() => open(d.date)}
-                  style={({ pressed }) => [
-                    styles.cell,
-                    { borderColor: c.border },
-                    isToday && { borderColor: c.accent, borderWidth: 2 },
-                    pressed && { backgroundColor: c.accentSoft },
-                  ]}
-                >
-                  {/* One text run so the visible text reads "15 12", matching the start of the label. */}
-                  <Text style={{ textAlign: 'center' }}>
-                    <Text style={{ color: c.text, fontWeight: '700', fontSize: font.size.md }}>{Number(d.date.slice(8))}</Text>
-                    {'\n'}
-                    <Text style={{ color: c.textMuted, fontSize: font.size.xs }}>{pakshaDay(d)}</Text>
-                  </Text>
-                  {marker ? <View style={[styles.dot, { backgroundColor: c.accent }]} /> : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
-      </View>
-      <Body muted>{t('ui.calendarLede')}</Body>
+      </Card>
 
       {observances.length > 0 && (
-        <Card title={t('ui.observanceDays')}>
-          {observances.map((d) => (
-            <Pressable key={d.date} accessibilityRole="button" onPress={() => open(d.date)} style={styles.obs}>
-              <Text style={{ color: c.text, fontWeight: '600', fontSize: font.size.md }}>{tithiText(d)}</Text>
-              <Text style={{ color: c.textMuted, fontSize: font.size.sm }}>{formatDate(d.date)}</Text>
-            </Pressable>
-          ))}
-        </Card>
+        <Section title={t('ui.observanceDays')}>
+          <Card padding="flush">
+            <Rows>
+              {observances.map((d) => (
+                <ListRow
+                  key={d.date}
+                  leading={<MoonGlyph kind={glyphOf(d) ?? 'ekadashi'} size={12} />}
+                  title={tithiText(d)}
+                  description={formatDate(d.date)}
+                  onPress={() => open(d.date)}
+                />
+              ))}
+            </Rows>
+          </Card>
+        </Section>
       )}
-      <Body muted>{t('disclaimer.observance')}</Body>
+      <AppText variant="bodySm" tone="muted">
+        {t('disclaimer.observance')}
+      </AppText>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  nav: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  nav: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
   week: { flexDirection: 'row' },
-  weekday: { flex: 1, textAlign: 'center', fontSize: font.size.sm, fontWeight: '600', paddingVertical: space[1] },
-  cell: { flex: 1, aspectRatio: 0.8, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: radius.sm },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  obs: { minHeight: 44, paddingVertical: space[2], gap: 2 },
+  weekday: { flex: 1, textAlign: 'center', paddingVertical: space[2] },
+  cell: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: space[1], gap: 2 },
+  // 32px, as on the web: today's accent circle is drawn by this box, so it never reaches the paksha day.
+  dayCircle: { minWidth: 32, minHeight: 32, paddingHorizontal: 2, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  dayText: { fontSize: 16, lineHeight: 20, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  pakshaDay: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  noGlyph: { height: 8 },
 });
