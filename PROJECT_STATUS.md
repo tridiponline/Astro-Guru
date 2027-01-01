@@ -66,6 +66,9 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     own license text: 15 on web, 60 on mobile. CI rebuilds with source maps
     and fails if a shipped package has no notice. Still open: About links,
     and native-library notices.
+  - License gate (audit LIC-7, LIC-6): CI fails if any package that can
+    reach production has a license outside the written policy
+    (docs/THIRD_PARTY.md), or if Swiss Ephemeris appears anywhere.
   - Replies can be reported.
   - ICS escaping is fixed.
   - The two high npm advisories are removed.

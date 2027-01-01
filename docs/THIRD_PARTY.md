@@ -22,3 +22,37 @@ the components that matter for the method and the data.
 | @anthropic-ai/sdk (Anthropic TypeScript SDK) | The companion's Claude provider (`@astro-guru/ai/anthropic`), API server only | Apache-2.0 | Not bundled in the web or mobile apps. |
 | fast-check | Property tests (dev dependency) | MIT | Not shipped in the app. |
 | Astro Guru mark (`packages/design-tokens/brand/mark.svg`) | Every app icon: web favicon, SVG, Apple touch and manifest icons; mobile app icon, Android adaptive and monochrome layers, splash (light and dark), Android notification icon | Original artwork for this project | Drawn from basic shapes for Astro Guru; no third-party logo or template art. The icons are rendered from it by `npm run icons -w @astro-guru/design-tokens` (Chromium via Playwright), and `packages/design-tokens/test/brand-assets.test.ts` fails if a Next.js or Expo template icon returns. |
+
+## License policy
+
+`node scripts/license-gate.mjs` runs in CI (job "License gate") over every
+package in `package-lock.json` that can reach production (entries not marked
+dev-only):
+
+- **Allowed:** MIT, MIT-0, ISC, 0BSD, BSD-2-Clause, BSD-3-Clause, Apache-2.0,
+  Unlicense, CC0-1.0, BlueOak-1.0.0, Python-2.0; OFL-1.1 for fonts;
+  CC-BY-4.0 for data, with attribution; MPL-2.0 for unmodified packages only
+  (today only lightningcss, a CSS build tool; changing an MPL file obliges
+  publishing that file). An `OR` expression passes if one choice is allowed
+  (node-forge is BSD-3-Clause or GPL-2.0; we take BSD-3-Clause).
+- **Named exception:** sharp's optional prebuilt libvips binaries
+  (`@img/sharp-*`, LGPL-3.0-or-later, dynamically linked). Next.js may use
+  them on the server to resize images; they are never sent to browsers or
+  bundled into the apps.
+- **Refused:** GPL, AGPL, SSPL, LGPL outside the exception, non-commercial
+  licenses, and packages with no declared license. **Swiss Ephemeris is
+  refused anywhere in the tree, dev tools included** (AGPL or a commercial
+  license): the engine uses astronomy-engine (MIT) and is verified against
+  USNO and JPL instead.
+
+Adding an exception needs a reason in the script and in this section.
+
+## Inventory by target
+
+| Target | What ships | Notices |
+| --- | --- | --- |
+| Web (browser) | The packages in `apps/web/public/third-party-notices.txt`: Next.js and the React it bundles, astronomy-engine, Luxon, Zod, Zustand, i18next, @swc/helpers, and the Inter, Fraunces and Noto Sans Devanagari fonts (OFL-1.1) | Generated from the browser build's source maps; CI fails if one is missing |
+| iOS and Android (JavaScript) | The packages in `apps/mobile/src/generated/third-party-notices.ts`: React Native, Expo modules, expo-router, react-native-screens, safe-area-context and svg, the same calculation and i18n libraries, and the Expo Google Fonts packages (OFL-1.1 fonts; Material Symbols under Apache-2.0) | Generated from the bundles' source maps; CI fails if one is missing |
+| iOS and Android (native) | Hermes, React Native's C++ libraries (folly, boost, glog, fmt, double-conversion), Expo's native modules, and through expo-notifications and expo-location: Firebase Messaging, Google Play services location, ShortcutBadger (Android) | **Not yet generated.** Needs the platforms' tooling in a native build: Google's OSS licenses plugin or an equivalent for Gradle, and the CocoaPods acknowledgements for iOS (audit LIC-1) |
+| API server | Hono and @hono/node-server (MIT), Drizzle ORM (Apache-2.0), PGlite (Apache-2.0, bundles PostgreSQL under the PostgreSQL License) or pg (MIT), Better Auth (MIT), Nodemailer (MIT-0), Zod (MIT), the Anthropic SDK (Apache-2.0) | Not distributed to users; whoever operates the server keeps the notices |
+

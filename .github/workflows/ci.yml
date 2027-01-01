@@ -164,6 +164,18 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  licenses:
+    name: License gate (production dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Every production package has an allowed license; no Swiss Ephemeris (LIC-7)
+        run: node scripts/license-gate.mjs
+
   audit:
     name: Vulnerability scan (production dependencies)
     needs: install
