@@ -56,10 +56,9 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
   const fmtRange = useRangeFormatter(p.timeZone, p.date);
   const monthSystem = useAppStore((s) => s.preferences.lunarMonthSystem);
   const month = p.lunarMonth[monthSystem];
-  const sunriseMs = p.sun.sunrise ? Date.parse(p.sun.sunrise) : null;
-  const nextSunriseMs = p.sun.nextSunrise ? Date.parse(p.sun.nextSunrise) : null;
-  const inDay = <T extends { end: string; start: string }>(list: T[]) =>
-    sunriseMs === null || nextSunriseMs === null ? list : list.filter((s) => Date.parse(s.end) > sunriseMs && Date.parse(s.start) < nextSunriseMs);
+  // Limbs are shown as the engine lists them: every value in force during the
+  // Panchang's day. Not clipped to sunrise → next sunrise, because on polar
+  // transition dates that day runs on to where the next date's Panchang starts.
   const current = p.periods.filter((x) => isNow(x.start, x.end, nowMs));
 
   return (
@@ -78,16 +77,16 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
       <Card title={t('ui.panchang')}>
         <Fact term={t('term.vara')}>{t(`vara.${p.vara.key}`)}</Fact>
         <Fact term={t('term.tithi')}>
-          <SpanList spans={inDay(p.tithi)} ns="tithi" fmt={fmt} extra={(s) => `(${t(`paksha.${(s as Panchang['tithi'][number]).paksha}`)})`} />
+          <SpanList spans={p.tithi} ns="tithi" fmt={fmt} extra={(s) => `(${t(`paksha.${(s as Panchang['tithi'][number]).paksha}`)})`} />
         </Fact>
         <Fact term={t('term.nakshatra')}>
-          <SpanList spans={inDay(p.nakshatra)} ns="nakshatra" fmt={fmt} />
+          <SpanList spans={p.nakshatra} ns="nakshatra" fmt={fmt} />
         </Fact>
         <Fact term={t('term.yoga')}>
-          <SpanList spans={inDay(p.yoga)} ns="yoga" fmt={fmt} />
+          <SpanList spans={p.yoga} ns="yoga" fmt={fmt} />
         </Fact>
         <Fact term={t('term.karana')}>
-          <SpanList spans={inDay(p.karana)} ns="karana" fmt={fmt} />
+          <SpanList spans={p.karana} ns="karana" fmt={fmt} />
         </Fact>
       </Card>
 
@@ -97,7 +96,7 @@ export function PanchangView({ p, nowMs }: { p: Panchang; nowMs: number | null }
         <Fact night term={t('term.moonrise')}>{p.moon.moonrise ? fmt(p.moon.moonrise) : t('ui.noMoonEvent')}</Fact>
         <Fact night term={t('term.moonset')}>{p.moon.moonset ? fmt(p.moon.moonset) : t('ui.noMoonEvent')}</Fact>
         <Fact night term={t('term.moonSign')}>
-          <SpanList night spans={inDay(p.moonSign)} ns="rashi" fmt={fmt} />
+          <SpanList night spans={p.moonSign} ns="rashi" fmt={fmt} />
         </Fact>
         <Fact night term={t('term.sunSign')}>{t(`rashi.${p.sunSign[p.sunSign.length - 1]!.key}`)}</Fact>
       </Card>

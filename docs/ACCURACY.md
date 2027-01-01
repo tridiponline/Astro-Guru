@@ -8,7 +8,7 @@ URL and retrieval time; refresh them with `npm run fixtures:refresh`
 
 | Reference | What it checks | Fixture |
 | --- | --- | --- |
-| US Naval Observatory API v4 | Sun and Moon rise/set (16 places × 7 dates), moon phases 2025–2027, equinoxes/solstices 2025–2027; every sunrise and sunset on 13 Tromsø dates around the 2026 polar transitions | `usno-*.json` |
+| US Naval Observatory API v4 | Sun and Moon rise/set (16 places × 7 dates), moon phases 2025–2027, equinoxes/solstices 2025–2027; every sunrise and sunset on 13 Tromsø dates around the 2026 polar transitions, and on 7 dates at Utqiagvik and Vardø (polar edge cases) | `usno-*.json` |
 | NASA/JPL Horizons, DE441 | Apparent geocentric ecliptic-of-date longitudes of Sun, Moon, Mercury…Pluto at 30 instants 1900–2050; hourly Sun/Moon for three week-long windows in 2026; the Moon's osculating ascending node (J2000 ecliptic) at the same 30 instants | `horizons-*.json` |
 | Meeus, *Astronomical Algorithms* (2nd ed.), Example 22.a | Mean lunar node Ω = 11.2531° on 1987-04-10 0h TD | in `test/kundli.test.ts` |
 
@@ -23,6 +23,7 @@ Sydney), high latitude (Reykjavik) and polar day/night (Tromsø).
 | Sunrise / sunset vs USNO | 220 | 30.3 s | 15.2 s | 45 s | USNO rounds to the minute (±30 s) — the engine is within rounding everywhere. Polar day/night detected at every Tromsø date. |
 | Moonrise / moonset vs USNO | 205 | 30.6 s | 15.0 s | 45 s | Same rounding. |
 | Polar transition day boundaries vs USNO | 20 | 28.8 s | 16.4 s | 45 s | Tromsø, 6 dates: sunrise, sunset after it, next sunrise and previous sunset (`test/reference-polar-transitions.test.ts`). Each boundary the USNO events say is missing is also missing in the engine (see below). |
+| Polar edge day boundaries vs USNO | 7 | 24.6 s | 13.4 s | 45 s | Utqiagvik 2026-01-22 (first sunrise after the polar night, no previous sunset) and Vardø 2026-05-14 (sunset 23:47 and next sunrise 23:56 on one date), same test file; the first sunrise, or none, also matches USNO on all 7 fixture dates. Captured 2027-01-01. |
 | Moon phases vs USNO | 148 | 35.4 s | 15.1 s | 45 s | New/full moon = Amavasya/Purnima tithi ends. |
 | Equinox / solstice vs USNO | 12 | 60.5 s | 27.6 s | 90 s | The Sun moves ≈ 24 s of time per arcsecond; engine solar error ≤ 2″ (≈ 49 s) plus USNO rounding (30 s) gives the 90 s budget. |
 | Sun longitude vs DE441 | 30 | 1.9″ | 0.6″ | 3″ | |
@@ -48,10 +49,30 @@ night (the usual definition), which is not divided into muhurtas, Choghadiya
 or Hora. Only the periods that need a missing boundary are left out, and the
 Panchang names the case in `warnings` (`no-sunset-after-sunrise`,
 `no-next-sunrise`, `no-previous-sunset`; `no-sunrise` and `no-sunset` when
-the date has no sunrise and the civil day is used). The 24-hour limit is a
-convention of this app, not a traditional rule. The boundary instants and
-which of them exist are checked against USNO on Tromsø's 2026 transition
-dates (Jan 15, May 17–18, Jul 26–27, Nov 27).
+the date has no sunrise and local midnight is the reference). The 24-hour
+limit is a convention of this app, not a traditional rule. The boundary
+instants and which of them exist are checked against USNO on Tromsø's 2026
+transition dates (Jan 15, May 17–18, Jul 26–27, Nov 27), Utqiagvik 2026-01-22
+and Vardø 2026-05-14.
+
+Consecutive dates never leave a gap in the limb lists. A date without a
+sunrise is reckoned from local midnight and runs to the next date's start:
+its first sunrise, or its local midnight if it has none. Before this, such a
+date stopped at midnight while the next date began at its sunrise, and the
+hours between were listed on neither: at Utqiagvik the Vishti karana of
+2026-01-22, 00:11–11:58, appeared nowhere. Likewise, a date whose next sunrise
+falls on the same civil date (Vardø 2026-05-14, 23:56) lists its limbs to the
+next date's start. Checked for every 2026 date at Tromsø, Vardø and Utqiagvik
+(spans), and for every limb across their 21 transition pairs
+(`test/panchang.test.ts`); a scan of 8 polar places over 2025–2027 found no
+limb left out.
+
+A date's next sunrise, when it falls on the next civil date, is now exactly
+that date's sunrise. It used to come from a separate search started a minute
+after the day's sunrise; the two searches for the same event agreed within
+0.2 s, but rounded to different seconds on 183 of the 5,722 place-days of 2026
+at the 16 reference places, so a date's "next sunrise" and the next date's
+"sunrise" could differ by a second on screen. No tolerance changed.
 
 astronomy-engine can return the start instant when a rise/set search starts
 exactly on an event. For a Sun crossing the horizon slowly it did so for the

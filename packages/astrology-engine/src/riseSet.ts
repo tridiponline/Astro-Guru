@@ -115,10 +115,20 @@ export function firstOnLocalDay(
   loc: GeoLocation,
   convention: RiseSetConvention = 'upper-limb-refracted',
 ): number | null {
-  const start = startOfLocalDay(date, timeZone);
-  const end = endOfLocalDay(date, timeZone);
-  const t = search(body === 'sun' ? A.Body.Sun : A.Body.Moon, loc, direction, start, (end - start) / MS_PER_DAY, convention);
-  return t !== null && t < end ? t : null;
+  return firstBetween(body, direction, startOfLocalDay(date, timeZone), endOfLocalDay(date, timeZone), loc, convention);
+}
+
+/** First rise (direction 1) or set (-1) of a body at or after `startMs` and before `endMs`, or null. */
+export function firstBetween(
+  body: 'sun' | 'moon',
+  direction: 1 | -1,
+  startMs: number,
+  endMs: number,
+  loc: GeoLocation,
+  convention: RiseSetConvention = 'upper-limb-refracted',
+): number | null {
+  const t = search(body === 'sun' ? A.Body.Sun : A.Body.Moon, loc, direction, startMs, (endMs - startMs) / MS_PER_DAY, convention);
+  return t !== null && t < endMs ? t : null;
 }
 
 /** Solar transit (local apparent noon) after `fromMs`. */

@@ -1,5 +1,6 @@
-import { computePanchang, type Panchang, type PanchangOptions } from '../panchang/panchang';
-import type { PeriodKey } from '../panchang/periods';
+import { hinduDayBounds } from '../panchang/dayBoundaries';
+import { computePanchang, type Panchang, type PanchangOptions, type TimedPeriod } from '../panchang/panchang';
+import { brahmaMuhurta, type PeriodKey } from '../panchang/periods';
 import type { ChoghadiyaKey, NakshatraKey, Quality, TithiKey, VaraKey } from '../panchang/tables';
 import type { GeoLocation } from '../riseSet';
 import { addDays, localToUtcMs, toLocalIso } from '../time';
@@ -111,9 +112,10 @@ export interface MuhuratResult {
  * abhijit-wednesday: Abhijit is not credited on Wednesdays.
  * exact-transitions: tithi/nakshatra filters use the exact change instants.
  * brahma-before-next-sunrise: the Brahma Muhurta inside a day's search span is
- *   the 14th of 15 muhurtas of that day's night (sunset → next sunrise), i.e.
- *   the one the next date's Panchang lists (before its sunrise); it is the one
- *   preferred or avoided.
+ *   the 14th of 15 muhurtas of that day's own night (sunset → next sunrise);
+ *   it is the one preferred or avoided. When the next date's Panchang begins at
+ *   that next sunrise (always, outside the polar regions) it lists the same
+ *   muhurta as its Brahma Muhurta, and both show the same times.
  */
 export const MUHURAT_RULES = ['hindu-day', 'period-tables', 'choghadiya-table', 'abhijit-wednesday', 'exact-transitions', 'brahma-before-next-sunrise'] as const;
 export type MuhuratRuleKey = (typeof MUHURAT_RULES)[number];
@@ -140,6 +142,25 @@ function clockWindows(window: { start: string; end: string }, from: number, to: 
     if (end > from && start < to) out.push({ start, end });
   }
   return out;
+}
+
+/**
+ * The Brahma Muhurta inside a Hindu day's search span: the 14th of the 15
+ * muhurtas of the day's own night, sunset → next sunrise (audit CALC-3). The
+ * Panchang lists each date's Brahma Muhurta before that date's sunrise, so
+ * when the next date begins at this day's next sunrise (the two are then the
+ * same instant, see hinduDayBounds) its value is taken, and the planner and
+ * that date's Panchang show the same times. Otherwise the night is divided
+ * here: near the midnight sun the next sunrise can fall on the same civil date
+ * (Vardø, 2026-05-14: 23:56) and the next date has no sunrise at all.
+ */
+function brahmaMuhurtaInSpan(p: Panchang, next: Panchang, input: MuhuratInput): TimedPeriod {
+  const listed = next.sun.sunrise === p.sun.nextSunrise ? next.periods.find((x) => x.key === 'brahma-muhurta') : undefined;
+  if (listed) return listed;
+  // The day is searched only when it has a sunset and a next sunrise.
+  const b = hinduDayBounds(p.date, input.timeZone, input.location, input.options?.riseSet, { previousSunset: false });
+  const own = brahmaMuhurta(b.sunset!, b.nextSunrise!);
+  return { key: own.key, quality: own.quality, start: toLocalIso(own.startMs, input.timeZone), end: toLocalIso(own.endMs, input.timeZone) };
 }
 
 function validate(c: MuhuratCriteria, input: MuhuratInput) {
@@ -188,12 +209,11 @@ export function findMuhurat(input: MuhuratInput): MuhuratResult {
     }
     const day: Span = { start: ms(p.sun.sunrise), end: ms(p.sun.nextSunrise) };
     // Periods of this Hindu day. The Panchang's own Brahma Muhurta lies before
-    // its sunrise, outside the span; the one inside it is listed by the next
-    // date's Panchang.
+    // its sunrise, outside the span; the one inside it ends the day's night.
     let periods = p.periods.filter((x) => x.key !== 'brahma-muhurta');
     if (usesBrahma) {
       cached = panchangFor(addDays(date, 1));
-      periods = [...periods, ...cached.periods.filter((x) => x.key === 'brahma-muhurta')];
+      periods = [...periods, brahmaMuhurtaInSpan(p, cached, input)];
     }
     let allowed: Span[] = [day];
 

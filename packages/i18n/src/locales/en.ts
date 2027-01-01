@@ -340,7 +340,7 @@ export const en = {
   /** Day boundaries that do not exist on a date (polar regions); one note per engine warning key. */
   panchangWarning: {
     'no-sunrise':
-      'The Sun does not rise here on this date (polar night or midnight sun), so daily periods such as Rahu Kaal, Choghadiya and Hora are not shown, and the Panchang is given for the civil day, midnight to midnight.',
+      'The Sun does not rise here on this date (polar night or midnight sun), so daily periods such as Rahu Kaal, Choghadiya and Hora are not shown. The Panchang is reckoned from midnight instead of sunrise and runs until the next date’s Panchang begins: at its sunrise, or at midnight if the Sun does not rise on that date either.',
     'no-sunset': 'The Sun does not set here on this date either.',
     'no-sunset-after-sunrise':
       'The Sun rises but does not set again for more than a day (the midnight sun begins), so periods that need a sunset, such as Rahu Kaal, Choghadiya and Hora, are not shown. The Panchang runs from sunrise to midnight.',
@@ -474,7 +474,7 @@ export const en = {
       'choghadiya-table': 'Choghadiya: Amrit, Shubh and Labh are favourable; Char is neutral; Udveg, Rog and Kaal are usually avoided.',
       'abhijit-wednesday': 'Abhijit Muhurta does not raise the score on Wednesdays, following tradition.',
       'exact-transitions': 'Tithi and nakshatra filters use the exact moments they change, not only the value at sunrise.',
-      'brahma-before-next-sunrise': 'Brahma Muhurta, when you prefer or avoid it, is the one in the night before the next sunrise (the 14th of that night’s 15 muhurtas): the same time the next day’s Panchang shows.',
+      'brahma-before-next-sunrise': 'Brahma Muhurta, when you prefer or avoid it, is the one in the day’s own night, before the next sunrise (the 14th of that night’s 15 muhurtas). When the next date’s Panchang begins at that sunrise, as it does everywhere outside the polar regions, it shows the same time.',
     },
   },
   kundli: {

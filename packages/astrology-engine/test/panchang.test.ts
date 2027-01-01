@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { hinduDayBounds } from '../src/panchang/dayBoundaries';
 import { computeDaySummary } from '../src/panchang/daySummary';
 import { computePanchang, type Panchang } from '../src/panchang/panchang';
 import { choghadiya, horas, dayParts, type DayBoundaries } from '../src/panchang/periods';
 import { karanaKey, tithiKey } from '../src/panchang/tables';
-import { addDays, endOfLocalDay } from '../src/time';
+import { addDays, endOfLocalDay, localDateOf, startOfLocalDay } from '../src/time';
 
 const DELHI = { latitude: 28.6139, longitude: 77.209 };
 const IST = 'Asia/Kolkata';
@@ -361,4 +362,79 @@ describe('polar transition days (Tromsø)', () => {
       }
     }
   }, 60_000);
+});
+
+/**
+ * Consecutive dates at polar places leave no gap (review of the CALC-2 fix).
+ * A date without a sunrise used to stop at local midnight while the next date
+ * started at its sunrise, so the hours between were on neither date: at
+ * Utqiagvik the Vishti (Bhadra) karana of 2026-01-22, 00:11–11:58, was listed
+ * nowhere. The boundary instants at these places are checked against USNO in
+ * reference-polar-transitions.test.ts.
+ */
+describe('consecutive dates at polar places', () => {
+  const PLACES = [
+    { id: 'tromso', location: { latitude: 69.6492, longitude: 18.9553 }, timeZone: 'Europe/Oslo' },
+    { id: 'vardo', location: { latitude: 70.3705, longitude: 31.1107 }, timeZone: 'Europe/Oslo' },
+    { id: 'utqiagvik', location: { latitude: 71.2906, longitude: -156.7886 }, timeZone: 'America/Anchorage' },
+  ];
+  const LIMBS = ['tithi', 'nakshatra', 'yoga', 'karana', 'moonSign', 'sunSign'] as const;
+  const boundsOf = (place: (typeof PLACES)[number], date: string) => hinduDayBounds(date, place.timeZone, place.location);
+
+  it('every 2026 date: the span reaches the next date’s start, and a next sunrise on the next date is that date’s sunrise', () => {
+    for (const place of PLACES) {
+      let prev = boundsOf(place, '2026-01-01');
+      for (let i = 1; i <= 365; i++) {
+        const date = addDays('2026-01-01', i);
+        const b = boundsOf(place, date);
+        const label = `${place.id} ${addDays(date, -1)} → ${date}`;
+        expect(prev.end, label).toBeGreaterThanOrEqual(b.start);
+        expect(b.start, label).toBe(b.sunrise ?? startOfLocalDay(date, place.timeZone));
+        if (prev.nextSunrise !== null && localDateOf(prev.nextSunrise, place.timeZone) === date) {
+          expect(prev.nextSunrise, label).toBe(b.sunrise);
+          expect(prev.end, label).toBe(b.start);
+        }
+        prev = b;
+      }
+    }
+  });
+
+  it('across every 2026 transition, each limb list runs on into the next date’s', () => {
+    let pairs = 0;
+    for (const place of PLACES) {
+      for (let i = 0; i < 365; i++) {
+        const date = addDays('2026-01-01', i);
+        const a = boundsOf(place, date);
+        const b = boundsOf(place, addDays(date, 1));
+        // Transitions only: skip ordinary days and runs of identical polar days.
+        if (a.warnings.join() === b.warnings.join() && (a.warnings.length === 0 || a.warnings.includes('no-sunrise'))) continue;
+        pairs++;
+        const p = computePanchang({ date, location: place.location, timeZone: place.timeZone });
+        const q = computePanchang({ date: addDays(date, 1), location: place.location, timeZone: place.timeZone });
+        for (const limb of LIMBS) {
+          const label = `${place.id} ${date} ${limb}`;
+          expect(ms(p[limb].at(-1)!.end), label).toBeGreaterThanOrEqual(ms(q[limb][0]!.start));
+        }
+      }
+    }
+    // Seven pairs at each place in 2026: around the end of the polar night, the
+    // start and the end of the midnight sun, and the start of the polar night.
+    expect(pairs).toBe(21);
+  }, 60_000);
+
+  it('Utqiagvik 2026-01-21 (no sunrise) lists the hours before the first sunrise of 01-22, including Vishti', () => {
+    const place = PLACES[2]!;
+    const jan21 = computePanchang({ date: '2026-01-21', location: place.location, timeZone: place.timeZone });
+    const jan22 = computePanchang({ date: '2026-01-22', location: place.location, timeZone: place.timeZone });
+    expect(jan21.warnings).toEqual(['no-sunrise', 'no-sunset']);
+    // USNO: 01-21 continuously below the horizon; 01-22 rise 13:24.
+    expect(jan22.sun.sunrise).toBe('2026-01-22T13:23:48-09:00');
+    expect(jan22.warnings).toEqual(['no-previous-sunset']);
+    expect(jan21.karana.map((k) => k.key)).toEqual(['taitila', 'gara', 'vanija', 'vishti', 'bava']);
+    expect(jan21.karana[3]).toMatchObject({ key: 'vishti', start: '2026-01-22T00:11:07-09:00', end: '2026-01-22T11:58:47-09:00' });
+    // 01-22 is reckoned from its sunrise: its first karana is the one in force then.
+    expect(jan22.karana[0]).toMatchObject({ key: 'bava', start: '2026-01-22T11:58:47-09:00' });
+    expect(ms(jan22.karana[0]!.start)).toBeLessThanOrEqual(ms(jan22.sun.sunrise!));
+    expect(ms(jan22.karana[0]!.end)).toBeGreaterThan(ms(jan22.sun.sunrise!));
+  });
 });

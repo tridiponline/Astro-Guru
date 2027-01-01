@@ -85,13 +85,20 @@ function halves(b: DayBoundaries): { day: Interval | null; night: Interval | nul
   };
 }
 
+/**
+ * Brahma Muhurta: the 14th of the 15 muhurtas of a night (sunset → sunrise),
+ * the one that ends one muhurta before the sunrise.
+ */
+export function brahmaMuhurta(nightStartMs: number, nightEndMs: number): Period {
+  return { key: 'brahma-muhurta', quality: 'auspicious', ...slice(nightStartMs, nightEndMs, 15, 14) };
+}
+
 export function dayParts(b: DayBoundaries): Period[] {
   const w = b.weekday;
   const { day, night } = halves(b);
   const periods: Period[] = [];
-  if (b.previousSunset !== null) {
-    periods.push({ key: 'brahma-muhurta', quality: 'auspicious', ...slice(b.previousSunset, b.sunrise, 15, 14) });
-  }
+  // The Panchang's own Brahma Muhurta is in the night before its sunrise.
+  if (b.previousSunset !== null) periods.push(brahmaMuhurta(b.previousSunset, b.sunrise));
   if (day) {
     const part = (n: number) => slice(day.startMs, day.endMs, 8, n);
     const muhurta = (n: number) => slice(day.startMs, day.endMs, 15, n);

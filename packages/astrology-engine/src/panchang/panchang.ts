@@ -166,11 +166,13 @@ const SANKRANTI_SEARCH = { stepMs: SOLAR_SEARCH.stepMs, maxMs: 40 * MS_PER_DAY }
  * Elements "at sunrise" (vara, lunar month, samvat, ritu…) use the sunrise
  * instant.
  *
- * Polar regions: where the Sun does not rise on the date, the civil day is
- * used instead and time-of-day periods are omitted. Where it rises, sunrise
- * stays the reference; a sunset, next sunrise or previous sunset that does
- * not exist (the Sun stays up or down for 24 h or more) removes only the
- * periods that need it, and each case adds a `warnings` key.
+ * Polar regions: where the Sun does not rise on the date, local midnight is
+ * the reference instead and time-of-day periods are omitted. Where it rises,
+ * sunrise stays the reference; a sunset, next sunrise or previous sunset that
+ * does not exist (the Sun stays up or down for 24 h or more) removes only the
+ * periods that need it, and each case adds a `warnings` key. The limbs run to
+ * where the next date's Panchang starts when there is no next sunrise on a
+ * later date (hinduDayBounds), so consecutive dates never leave a gap.
  */
 export function computePanchang(input: PanchangInput): Panchang {
   assertValidPlaceAndDate(input);
@@ -323,7 +325,7 @@ export function computePanchang(input: PanchangInput): Panchang {
       riseSet: convention,
       ephemeris: ENGINE_EPHEMERIS,
       day:
-        'Hindu day from local sunrise to the next sunrise; elements listed with start/end instants. Polar regions: with no sunrise on the date, the civil day (midnight to midnight); with a sunrise but no next sunrise, sunrise to the end of the civil day. A daytime or night that lasts 24 h or more (polar day or night) is not divided, so only the periods that need it are omitted, each case named in warnings.',
+        'Hindu day from local sunrise to the next sunrise; elements listed with start/end instants. Polar regions: with no sunrise on the date, the day is reckoned from local midnight; when there is no next sunrise, or it falls on the same civil date, the elements are listed up to where the next date’s Panchang starts (its first sunrise, or its local midnight if it has none) or to the sunset if that is later, so consecutive dates leave no gap. A daytime or night that lasts 24 h or more (polar day or night) is not divided, so only the periods that need it are omitted, each case named in warnings.',
       lunarMonth:
         'The month in force at sunrise (local midnight where the Sun does not rise). Amanta month runs new moon to new moon and is named from the Sun’s sidereal sign at the starting new moon (Sun in Meena → Chaitra); a month without a sankranti is Adhika. Purnimanta names the Krishna paksha after the following month; an Adhika month keeps its amanta span and name in both halves, between the Krishna and Shukla halves of the nija month.',
       samvat:

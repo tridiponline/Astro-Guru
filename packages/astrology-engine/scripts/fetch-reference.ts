@@ -4,7 +4,7 @@
  *
  *   NODE_USE_ENV_PROXY=1 npx tsx scripts/fetch-reference.ts
  *   (or: npm run fixtures:refresh from the repo root)
- *   Append usno, usno-polar, horizons or moon-node to fetch one group only.
+ *   Append usno, usno-polar, usno-polar-edges, horizons or moon-node to fetch one group only.
  *
  * Sources:
  * - US Naval Observatory Astronomical Applications API (aa.usno.navy.mil):
@@ -26,6 +26,8 @@ import {
   HORIZONS_BODIES,
   HORIZONS_INSTANTS_UTC,
   HOURLY_WINDOWS,
+  POLAR_EDGE_DATES,
+  POLAR_EDGE_LOCATIONS,
   POLAR_TRANSITION_DATES,
   POLAR_TRANSITION_LOCATION_ID,
   type ReferenceLocation,
@@ -103,8 +105,20 @@ async function fetchUsnoPolarTransitions() {
   return records;
 }
 
-function writePolarTransitions(records: Awaited<ReturnType<typeof fetchUsnoPolarTransitions>>, retrievedAt: string) {
-  write('usno-rise-set-polar-transitions.json', {
+async function fetchUsnoPolarEdges() {
+  const records = [];
+  for (const loc of POLAR_EDGE_LOCATIONS) {
+    for (const date of POLAR_EDGE_DATES[loc.id] ?? []) {
+      records.push(await fetchUsnoOneDay(loc, date));
+      await sleep(150);
+    }
+    console.log(`USNO polar edges: ${loc.id}`);
+  }
+  return records;
+}
+
+function writePolarTransitions(name: string, records: Awaited<ReturnType<typeof fetchUsnoPolarTransitions>>, retrievedAt: string) {
+  write(name, {
     source: 'US Naval Observatory, Astronomical Applications API v4 (rstt/oneday)',
     convention: 'Upper limb on sea-level horizon with standard refraction; times local (tz offset given, dst=false), rounded to the minute; every Rise and Set on the date is listed in order',
     retrievedAt,
@@ -258,7 +272,11 @@ async function main() {
   const only = process.argv[2];
 
   if (!only || only === 'usno' || only === 'usno-polar') {
-    writePolarTransitions(await fetchUsnoPolarTransitions(), retrievedAt);
+    writePolarTransitions('usno-rise-set-polar-transitions.json', await fetchUsnoPolarTransitions(), retrievedAt);
+  }
+
+  if (!only || only === 'usno' || only === 'usno-polar' || only === 'usno-polar-edges') {
+    writePolarTransitions('usno-rise-set-polar-edges.json', await fetchUsnoPolarEdges(), retrievedAt);
   }
 
   if (!only || only === 'usno') {
