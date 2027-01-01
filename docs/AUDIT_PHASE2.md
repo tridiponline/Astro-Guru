@@ -157,6 +157,10 @@ These are fixed in `packages/domain` and covered by `test/notifications-plan.tes
 | NOTIF-11 | Quiet hours silently swallowed rules | Suppressions are counted per rule, rules can opt out, and `clockTimeInQuietHours` lets editors warn. |
 | NOTIF-12 | Eve-of-tithi reminder lost at the horizon edge | Fixed in `planRemindersForData`: days cover the horizon plus the largest lead. |
 | PROD-7 (data part) | Muhurat windows could not be saved or reminded | `savedMuhurats` in the app document with an optional reminder; planned with the other reminders. UI open. |
+| NOTIF-05, ARCH-12 | Overlapping mobile reschedules left stale notifications; reschedules ran on unrelated changes | Fixed: `createReminderSync` serializes runs, a newer request overtakes an older one (including an OS call still in flight), and an unchanged plan touches nothing. The mobile app uses it. Tests: `reminder-sync.test.ts`. Not yet run on a device. |
+| NOTIF-09 (platform part) | Everything cancelled before replanning; errors swallowed | Fixed: the plan is computed first, and a failure keeps the current reminders. Every run reports its outcome and summary (`lastReminderSync` in the mobile app). Showing it in Settings is UI work. |
+| NOTIF-14 (channel part) | The Android channel was created only when asking for permission | Fixed: the channel is created once per launch, before any prompt or schedule. The stale "blocked" notice is UI work. |
+| NOTIF-15 (ICS part), PROD-7 (export part) | ICS had no alarms; Muhurat windows could not be exported | Fixed in the domain: VALARM support and `savedMuhuratToEvent` (stable UID, alarm, reasons). Tests: `ics-muhurat.test.ts`. The export button is UI work. |
 
 ## Remaining backlog (open)
 

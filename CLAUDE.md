@@ -23,6 +23,7 @@ before changing anything. Update both in the same commit as the work.
 | `packages/i18n` | `@astro-guru/i18n` | Display strings for every engine key (en, hi). |
 | `packages/design-tokens` | `@astro-guru/design-tokens` | Colors, type, spacing shared by web (CSS vars) and mobile. |
 | `packages/ai` | `@astro-guru/ai` | AI companion: grounding context built only from engine output; provider adapters. |
+| `packages/api-client` | `@astro-guru/api-client` | Typed client for accounts and sync (cookie or bearer), shared by web and mobile; maps server answers to stable error codes. |
 | `apps/api` | `@astro-guru/api` | Hono 5 + Drizzle; PGlite for local dev/test, Postgres in production; Better Auth. |
 | `apps/web` | `@astro-guru/web` | Next.js 16.5 (App Router), React 19.3. |
 | `apps/mobile` | `@astro-guru/mobile` | Expo SDK 58, React Native 0.88, expo-router. |
@@ -40,9 +41,16 @@ npm run test -w @astro-guru/astrology-engine
 npm run fixtures:refresh    # re-download USNO/JPL reference data (network)
 npm run build               # Next.js production build
 npm run test:e2e            # Playwright (pinned 1.63.0 = preinstalled Chromium): web app + Expo web export + API (offline companion)
-npm run test:e2e -- visual --update-snapshots   # refresh visual baselines (tests/e2e/__screenshots__) after an intended change
+scripts/visual-docker.sh    # visual regression in the pinned Playwright container (same as CI); needs Docker
+scripts/visual-docker.sh --update-snapshots      # refresh visual baselines (tests/e2e/__screenshots__) after an intended change
+E2E_PORT_OFFSET=40 npm run test:e2e              # shift the E2E server ports so several checkouts can run at once
+GALLERY=after npx playwright test -c tests/e2e/playwright.config.ts gallery --project=desktop   # screenshots of every screen into docs/screenshots/after/
 (cd apps/mobile && npx @expo/agent-cli typecheck && npx @expo/agent-cli lint)
 ```
+
+Visual baselines are only valid when produced in the pinned container: the
+fonts are bundled (fontsource on web, `@expo-google-fonts` on mobile), but
+text rendering still differs between machines.
 
 Mobile routes live in `apps/mobile/src/app` (Expo Router; `@/` → `src/`).
 Platform-only modules use `.web.ts` siblings (e.g. `src/lib/notifications.web.ts`).
@@ -82,6 +90,16 @@ same ref in every render branch (see `Screen` in `src/components/ui.tsx`).
    predictions of harm.
 8. **Accessibility and i18n.** UI strings come from `@astro-guru/i18n`; screens
    must pass axe checks in Playwright.
+
+## Stored data
+
+The app document (`packages/domain/src/schemas.ts`, `AppDataSchema`) follows
+the compatibility policy written above the schema. Stored objects keep fields
+they do not know. Raise `APP_DATA_VERSION` and add a migration in
+`storage.ts` for every shape change. Raise `minReaderVersion` when older builds
+would misread the change. Apps, import and the sync API all read documents
+through `parseAppDocument`. Several tabs can share one storage: store actions
+must stay pure operations on the document (see `store.ts`).
 
 ## Conventions
 

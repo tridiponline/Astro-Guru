@@ -49,6 +49,11 @@ _Last updated: 2026-12-31 (session continuing from `feature/astroguru-foundation
   - Reminder planner (domain): weekday filters, a place per rule, Sankranti
     rules, saved-Muhurat reminders, quiet hours in the device zone, one
     reminder per vriddhi tithi, absolute-time wording and a plan summary.
+  - Reminder delivery:
+    - A reminder sync that serializes runs and plans before cancelling, used by the mobile app.
+    - The Android channel is created at launch.
+    - Calendar export with alarms, including saved Muhurats with the reasons they qualified.
+    - Not yet run on a device.
 - **In progress:**
   - Calculation fixes CALC-2 to CALC-12 on review branches.
   - The navigation and UI redesign on web and mobile branches.

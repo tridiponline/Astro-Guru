@@ -5,3 +5,4 @@ export * from './notifications';
 export * from './ics';
 export * from './muhurat';
 export * from './kundli';
+export * from './reminder-sync';

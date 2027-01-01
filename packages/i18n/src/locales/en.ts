@@ -439,6 +439,8 @@ export const en = {
   },
   muhurat: {
     title: 'Muhurat planner',
+    /** Calendar export: the preferred periods a saved window falls within. */
+    preferredIn: 'Falls within',
     lede: 'Find times in the coming days that avoid the periods you choose. Each result shows the Panchang details behind it.',
     formHeading: 'What to look for',
     startDate: 'Starting on',

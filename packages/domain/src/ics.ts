@@ -1,5 +1,6 @@
 import type { Panchang, PeriodKey, TithiKey } from '@astro-guru/astrology-engine';
 import { observedTithis } from './notifications';
+import type { SavedMuhurat } from './schemas';
 
 /**
  * iCalendar (RFC 5545) export. Timed events are written in UTC ("Z" form)
@@ -8,9 +9,18 @@ import { observedTithis } from './notifications';
  * 75 octets without splitting UTF-8 sequences, and text is escaped.
  */
 
+interface EventBase {
+  /** Stable across exports, so re-importing updates the event instead of duplicating it. */
+  uid: string;
+  title: string;
+  description?: string;
+  location?: string;
+  /** Add a display alarm this many minutes before the start (0: at the start). */
+  alarmMinutesBefore?: number;
+}
 export type CalendarEvent =
-  | { uid: string; title: string; description?: string; location?: string; allDay?: false; start: string; end: string }
-  | { uid: string; title: string; description?: string; location?: string; allDay: true; date: string };
+  | (EventBase & { allDay?: false; start: string; end: string })
+  | (EventBase & { allDay: true; date: string });
 
 export interface IcsOptions {
   calendarName: string;
@@ -87,6 +97,11 @@ export function buildIcs(events: CalendarEvent[], opts: IcsOptions): string {
     lines.push(`SUMMARY:${escapeText(e.title)}`);
     if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
     if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
+    if (e.alarmMinutesBefore !== undefined) {
+      const m = Math.max(0, Math.round(e.alarmMinutesBefore));
+      // RFC 5545 §3.6.6: a DISPLAY alarm needs ACTION, DESCRIPTION and TRIGGER.
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeText(e.title)}`, `TRIGGER:${m === 0 ? 'PT0M' : `-PT${m}M`}`, 'END:VALARM');
+    }
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
@@ -142,4 +157,42 @@ export function panchangToEvents(days: Panchang[], opts: PanchangEventOptions): 
     }
   }
   return events;
+}
+
+export interface SavedMuhuratEventOptions {
+  /**
+   * Localized label for a namespaced key (from @astro-guru/i18n), called with
+   * `vara.<key>`, `tithi.<key>`, `nakshatra.<key>`, `period.<key>`,
+   * `term.vara`, `term.tithi`, `term.nakshatra` and `muhurat.preferredIn`.
+   */
+  label: (key: string) => string;
+  /** Text appended to the description (e.g. the method summary). */
+  footer?: string;
+}
+
+/**
+ * A saved Muhurat window as a calendar event. The description says why the
+ * window qualified (weekday, tithi, nakshatra, preferred periods it falls
+ * in), using only the facts stored with it. The UID depends only on the
+ * saved item's id, so exporting again updates the same event; the alarm
+ * follows the item's own reminder.
+ */
+export function savedMuhuratToEvent(m: SavedMuhurat, opts: SavedMuhuratEventOptions): CalendarEvent {
+  const list = (ns: string, keys: readonly string[]) => keys.map((k) => opts.label(`${ns}.${k}`)).join(', ');
+  const facts = [
+    `${opts.label('term.vara')}: ${opts.label(`vara.${m.facts.vara}`)}`,
+    m.facts.tithis.length ? `${opts.label('term.tithi')}: ${list('tithi', m.facts.tithis)}` : '',
+    m.facts.nakshatras.length ? `${opts.label('term.nakshatra')}: ${list('nakshatra', m.facts.nakshatras)}` : '',
+    m.facts.preferred.length ? `${opts.label('muhurat.preferredIn')}: ${list('period', m.facts.preferred)}` : '',
+  ];
+  const event: CalendarEvent = {
+    uid: `muhurat-${slug(m.id) || 'item'}@astro-guru`,
+    title: m.title,
+    description: [...facts, opts.footer ?? ''].filter(Boolean).join('\n'),
+    location: m.place.name,
+    start: m.start,
+    end: m.end,
+  };
+  if (m.remindMinutesBefore !== null) event.alarmMinutesBefore = m.remindMinutesBefore;
+  return event;
 }
