@@ -64,6 +64,15 @@ export function endOfLocalDay(date: string, timeZone: string): number {
 }
 
 /**
+ * Whether `date` happened at all in `timeZone`. False for a date the clock
+ * skipped when a zone moved across the date line (Pacific/Apia 2011-12-30,
+ * Pacific/Kiritimati 1994-12-31): such a date has no first instant of its own.
+ */
+export function localDateExists(date: string, timeZone: string): boolean {
+  return endOfLocalDay(date, timeZone) > startOfLocalDay(date, timeZone);
+}
+
+/**
  * The end of the local date that `midnightMs` falls on (endOfLocalDay of it).
  * For a value from startOfLocalDay that is the end of that day, without
  * needing its date string; for a date the clock skipped entirely (Pacific/Apia

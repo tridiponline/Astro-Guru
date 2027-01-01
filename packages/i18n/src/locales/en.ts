@@ -518,6 +518,7 @@ export const en = {
       'no-sunrise': 'The Sun does not rise at this place on {{dates}}, so those days were not searched.',
       'no-sunset-after-sunrise': 'On {{dates}} the Sun rises here but does not set again for more than a day (the midnight sun begins), so the day cannot be divided into periods and was not searched.',
       'no-next-sunrise': 'On {{dates}} the Sun sets here but does not rise again for more than a day (the polar night begins), so the night cannot be divided into periods and was not searched.',
+      'date-not-in-zone': '{{dates}} did not happen here: the local clock skipped that date when the time zone moved, so there was no day to search.',
     },
     activityNote: 'Rules for particular ceremonies, such as marriage or house-warming, are not applied. For those, follow your family or temple tradition.',
     rule: {

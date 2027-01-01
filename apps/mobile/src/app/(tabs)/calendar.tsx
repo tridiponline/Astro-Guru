@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { computeMonthSummaries, computePanchang, localDateOf, weekdayOf, type DaySummary, type RiseSetConvention, type TithiKey } from '@astro-guru/astrology-engine';
+import { addDays, computeMonthSummaries, computePanchang, localDateOf, weekdayOf, type DaySummary, type RiseSetConvention, type TithiKey } from '@astro-guru/astrology-engine';
 import { pakshaDayNumber, type Place } from '@astro-guru/domain';
 import { INTL_TAGS } from '@astro-guru/i18n';
 import { MoonGlyph, type MoonKind } from '@/components/icons';
@@ -76,7 +76,11 @@ export default function CalendarScreen() {
   const tithiText = (d: DaySummary) =>
     d.tithis.map((x, i) => (i > 0 && x.paksha === d.tithis[i - 1]!.paksha ? t(`tithi.${x.key}`) : `${t(`paksha.${x.paksha}`)} ${t(`tithi.${x.key}`)}`)).join(', ');
 
-  const cells: (DaySummary | null)[] = [...Array.from({ length: weekdayOf(month.days[0]!.date) }, () => null), ...month.days];
+  // Laid out by date, so a date the zone's clock skipped (Pacific/Apia 2011-12-30) stays an empty cell.
+  const firstDate = `${month.y}-${String(month.m).padStart(2, '0')}-01`;
+  const byDate = new Map(month.days.map((d) => [d.date, d]));
+  const cells: (DaySummary | null)[] = Array.from({ length: weekdayOf(firstDate) }, () => null);
+  for (let date = firstDate; date.slice(0, 7) === firstDate.slice(0, 7); date = addDays(date, 1)) cells.push(byDate.get(date) ?? null);
   while (cells.length % 7) cells.push(null);
   const observances = month.days.filter((d) => d.tithis.some((x) => MARKED.has(x.key)));
   const open = (date: string) => router.navigate({ pathname: '/', params: { date } });

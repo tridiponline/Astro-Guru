@@ -1,5 +1,5 @@
 import type { GeoLocation } from './riseSet';
-import { assertValidZone, parseCivilDate } from './time';
+import { assertValidZone, localDateExists, parseCivilDate } from './time';
 
 /**
  * IANA zone names only: "Area/Location" (including Etc/…) or "UTC". Runtimes
@@ -42,5 +42,9 @@ export function assertValidPlaceAndDate(input: PlaceAndDate): void {
   assertValidZone(input.timeZone);
   if (!IANA_NAME.test(input.timeZone)) {
     throw new RangeError(`Ambiguous time zone "${input.timeZone}": use an IANA name such as Asia/Kolkata or Europe/London`);
+  }
+  // A date the zone's clock skipped has no day to compute (audit CALC-11); computing it gave the next date's sunrise under this date's weekday.
+  if (!localDateExists(input.date, input.timeZone)) {
+    throw new RangeError(`${input.date} did not happen in ${input.timeZone}: the clock skipped that date`);
   }
 }

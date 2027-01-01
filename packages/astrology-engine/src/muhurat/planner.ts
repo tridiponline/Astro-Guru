@@ -4,7 +4,7 @@ import { brahmaMuhurta, type PeriodKey } from '../panchang/periods';
 import type { ChoghadiyaKey, NakshatraKey, Quality, TithiKey, VaraKey } from '../panchang/tables';
 import type { GeoLocation } from '../riseSet';
 import { MS_PER_DAY } from '../math';
-import { addDays, toLocalIso, utcOffsetStretches } from '../time';
+import { addDays, localDateExists, toLocalIso, utcOffsetStretches } from '../time';
 import { assertValidPlaceAndDate } from '../validate';
 import { contains, intersect, normalize, splitAt, subtract, type Span } from './intervals';
 import { tithiNumbersInGroup } from './tables';
@@ -87,9 +87,10 @@ export interface MuhuratInput {
  * Panchang's warnings: no sunrise; a sunrise but no sunset within 24 h (the
  * midnight sun begins); a sunset but no sunrise within 24 h after it (the
  * polar night begins). Without a next sunrise the day has no complete span
- * to search, and its night periods cannot be checked.
+ * to search, and its night periods cannot be checked. `date-not-in-zone`: the
+ * zone's clock skipped the date (Pacific/Apia 2011-12-30), so it has no day.
  */
-export const MUHURAT_SKIP_REASONS = ['no-sunrise', 'no-sunset-after-sunrise', 'no-next-sunrise', 'weekday-excluded'] as const;
+export const MUHURAT_SKIP_REASONS = ['no-sunrise', 'no-sunset-after-sunrise', 'no-next-sunrise', 'date-not-in-zone', 'weekday-excluded'] as const;
 export type MuhuratSkipReason = (typeof MUHURAT_SKIP_REASONS)[number];
 
 export interface MuhuratResult {
@@ -216,6 +217,10 @@ export function findMuhurat(input: MuhuratInput): MuhuratResult {
 
   for (let i = 0; i < input.days; i++) {
     const date = addDays(input.startDate, i);
+    if (!localDateExists(date, input.timeZone)) {
+      skippedDays.push({ date, reason: 'date-not-in-zone' });
+      continue;
+    }
     const p = panchangFor(date);
     panchangMethod ??= p.method;
     if (!p.sun.sunrise || !p.sun.sunset || !p.sun.nextSunrise) {

@@ -1,6 +1,6 @@
 import { elongation, moonSidereal } from '../lunar';
 import type { GeoLocation, RiseSetConvention } from '../riseSet';
-import { addDays, toLocalIso, weekdayOf } from '../time';
+import { addDays, localDateExists, toLocalIso, weekdayOf } from '../time';
 import { hinduDayBounds } from './dayBoundaries';
 import { NAKSHATRA_KEYS, VARA_KEYS, tithiKey, type NakshatraKey, type TithiKey, type VaraKey } from './tables';
 import { sunriseBoundaryFlags, type SunriseBoundaryFlag } from './udaya';
@@ -56,7 +56,8 @@ export function computeMonthSummaries(year: number, month: number, location: Geo
   const first = `${year}-${String(month).padStart(2, '0')}-01`;
   const out: DaySummary[] = [];
   for (let d = first; d.slice(0, 7) === first.slice(0, 7); d = addDays(d, 1)) {
-    out.push(computeDaySummary(d, location, timeZone, convention));
+    // A date the zone's clock skipped (Pacific/Apia 2011-12-30) has no day and is left out.
+    if (localDateExists(d, timeZone)) out.push(computeDaySummary(d, location, timeZone, convention));
   }
   return out;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeKundli } from '../src/kundli/kundli';
 import { findMuhurat } from '../src/muhurat/planner';
-import { computeDaySummary } from '../src/panchang/daySummary';
+import { computeDaySummary, computeMonthSummaries } from '../src/panchang/daySummary';
 import { computePanchang } from '../src/panchang/panchang';
 import { assertValidPlaceAndDate } from '../src/validate';
 
@@ -39,6 +39,9 @@ const bad: Array<[string, Patch, RegExp]> = [
   ['unknown zone', { timeZone: 'Mars/Olympus' }, /Unknown IANA time zone: Mars\/Olympus/],
   ['abbreviation EST (a fixed offset)', { timeZone: 'EST' }, /Ambiguous time zone "EST"/],
   ['abbreviation IST (India, Israel or Ireland)', { timeZone: 'IST' }, /time zone/],
+  // Computed before, as the next date's sunrise under this date's weekday.
+  ['a date the clock skipped (Apia 2011-12-30)', { date: '2011-12-30', timeZone: 'Pacific/Apia' }, /^2011-12-30 did not happen in Pacific\/Apia: the clock skipped that date$/],
+  ['a date the clock skipped (Kiritimati 1994-12-31)', { date: '1994-12-31', timeZone: 'Pacific/Kiritimati' }, /did not happen in Pacific\/Kiritimati/],
 ];
 
 describe('shared input validation', () => {
@@ -66,5 +69,23 @@ describe('shared input validation', () => {
   it('valid input still computes (Apia, next to the date line)', () => {
     const p = computePanchang({ date: '2026-01-15', location: { latitude: -13.8333, longitude: -171.7667 }, timeZone: 'Pacific/Apia' });
     expect(p.sun.sunrise).toMatch(/^2026-01-15T06:\d\d:\d\d\+13:00$/);
+  });
+
+  it('leaves a date the clock skipped out of month summaries and Muhurat searches, and computes its neighbours (Apia, December 2011)', () => {
+    const apia = { latitude: -13.8333, longitude: -171.7667 };
+    const days = computeMonthSummaries(2011, 12, apia, 'Pacific/Apia');
+    expect(days).toHaveLength(30);
+    expect(days.map((d) => d.date)).not.toContain('2011-12-30');
+    expect(days.find((d) => d.date === '2011-12-29')!.vara).toBe('thursday');
+    expect(days.find((d) => d.date === '2011-12-31')!.vara).toBe('saturday');
+    // The day before ends at the first sunrise of the day after (the clock went from 29 Dec 23:59:59 to 31 Dec 00:00).
+    expect(computePanchang({ date: '2011-12-29', location: apia, timeZone: 'Pacific/Apia' }).sun.nextSunrise).toBe(
+      computePanchang({ date: '2011-12-31', location: apia, timeZone: 'Pacific/Apia' }).sun.sunrise,
+    );
+
+    const r = findMuhurat({ startDate: '2011-12-29', days: 3, location: apia, timeZone: 'Pacific/Apia' });
+    expect(r.skippedDays).toEqual([{ date: '2011-12-30', reason: 'date-not-in-zone' }]);
+    const dates = new Set(r.windows.map((w) => w.date));
+    expect(dates.has('2011-12-29') && dates.has('2011-12-31')).toBe(true);
   });
 });

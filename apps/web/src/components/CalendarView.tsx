@@ -92,10 +92,13 @@ export function CalendarView() {
   const [l0, l1] = month.lunar;
   const lunarText = l0.key === l1.key && l0.adhika === l1.adhika ? lunarName(l0) : t('common.range', { start: lunarName(l0), end: lunarName(l1) });
 
+  // Laid out by date, so a date the zone's clock skipped (Pacific/Apia 2011-12-30) stays an empty cell.
+  const firstDate = `${month.y}-${String(month.m).padStart(2, '0')}-01`;
+  const byDate = new Map(month.days.map((d) => [d.date, d]));
   const weeks: Array<Array<DaySummary | null>> = [];
-  let week: Array<DaySummary | null> = Array.from({ length: weekdayOf(month.days[0]!.date) }, () => null);
-  for (const d of month.days) {
-    week.push(d);
+  let week: Array<DaySummary | null> = Array.from({ length: weekdayOf(firstDate) }, () => null);
+  for (let date = firstDate; date.slice(0, 7) === firstDate.slice(0, 7); date = addDays(date, 1)) {
+    week.push(byDate.get(date) ?? null);
     if (week.length === 7) {
       weeks.push(week);
       week = [];
