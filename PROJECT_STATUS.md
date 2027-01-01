@@ -188,10 +188,10 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
 - **Not yet done:** auth UI, the reminder rule editor and app wiring, native
   readiness. Calculation items still open: CALC-5, CALC-7 and CALC-8
   remainders, CALC-10, CALC-11 remainder, CALC-13, the rounding decision for
-  MISS-1, MISS-2 to MISS-4, TEST-6 and TEST-13. CI ran on GitHub
-  (run 53049318787): every job passed except the visual job, which differs
-  on fonts; bundled fonts and baselines regenerated in the pinned container
-  are the fix in progress. See the backlog.
+  MISS-1, MISS-2 to MISS-4, TEST-6 and TEST-13. CI on GitHub: all 15 jobs
+  passed for a220810 (run 53101010966), including the visual job with the
+  baselines regenerated in the pinned container and the new postgres job.
+  See the backlog.
 
 ## Where things stand
 
