@@ -74,7 +74,7 @@ passed 40 of 40 runs. Native builds use one bundle and were never affected.
 | AI-02, LIC-3, SEC-07 | Privacy text hid Anthropic and its retention | Fixed | New texts (en, hi) name Anthropic and state 30-day deletion, up to 2 years for content flagged under its usage policy, and legal holds. Source: Anthropic privacy centre and API data-retention docs, read 2026-12-31. Shown in the companion, the consent notice and About. |
 | LIC-M1 | No explicit consent before data goes to a third-party AI | Fixed | Consent notice before the first question when the provider is Anthropic. The accepted version is stored in `preferences.companionConsent`, and a new version asks again. E2E: `companion.spec.ts`, `expo/companion.spec.ts`. |
 | LIC-M2 | No in-app report for AI replies (Google Play) | Fixed | "Report reply" on web and mobile, `POST /v1/companion/reports`. Only server-signed replies can be reported. Reports are limited per day, kept 90 days and listed at `/v1/admin/companion/reports`. Tests: API, client and E2E. |
-| AI-04 | Tone safeguards never checked against a real model | Open | Needs a paid API run, which was not authorized in this phase. An evaluation harness is planned; it will be documented as the outstanding real test. |
+| AI-04 | Tone safeguards never checked against a real model | Partly fixed | The prompt now says how to answer distress (care first, the chart does not decide, someone trusted, emergency services or a crisis line; never the timing of death or danger). An evaluation harness (docs/AI_EVAL.md) asks 18 fixed questions in English and Hindi, screens each reply and writes a review sheet; its screens are tested, and each was broken once on purpose to confirm a test fails. **Outstanding:** the run against a real model, which costs money and was not authorized. The runner refuses a paid model unless `--max-usd` covers its worst case. |
 | CALC-1 | Purnimanta month wrong in the Krishna paksha of adhika months | Fixed | `panchang.ts`: an adhika month keeps its name and flag in both halves. 15 pinned dates for 2023 and 2026 in `test/panchang.test.ts`. |
 | PROD-1 | No sign-in or sync UI | Open (task 13) | The server side is done (commit 3cb4184 and the security fixes after it); the web and mobile UI are next. |
 | PROD-3 | No festivals or named vrat days | Partly fixed | Sankranti reminder rules (astronomical ingress). Named Ekadashis and festivals need a cited day-selection rule per tradition first (rule 5). |
@@ -206,6 +206,6 @@ These are grouped by the task that will cover them. Severity is shown in bracket
 - **Testing infrastructure:** TEST-3, TEST-9 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future].
 - **Product:** PROD-6, PROD-13 [low], PROD-8 to PROD-10 [medium], PROD-14 [future].
 - **AI:**
-  - AI-04 [high], which needs an authorized paid run.
+  - AI-04 [high]: harness done; the real-model run needs authorization to spend (docs/AI_EVAL.md).
   - AI-11 [low]
   - AI-M1, AI-M2, SEC-M1 [medium]: exact device coordinates still reach the server, which uses them for the Panchang. The model sees them rounded to 0.1°.

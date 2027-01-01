@@ -144,8 +144,8 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
    sign-in/sync UI; device verification of the mobile app (MOB-06)
 6. ~~Muhurat planner~~ (engine, web, mobile, API)
 7. ~~Kundli~~ (engine, web, mobile; no API endpoint, so birth details stay on the device)
-8. ~~AI companion~~ (package, API, web, mobile); next: evaluate real replies
-   once API credentials are available (AI-02)
+8. ~~AI companion~~ (package, API, web, mobile); evaluation harness done
+   (docs/AI_EVAL.md); next: a real-model run once spending is authorized (AI-02)
 9. ~~End-to-end and visual QA~~ (live API round trips, visual baselines);
    next: CI (QA-03) and on-device runs of the mobile app (MOB-06)
 
@@ -174,7 +174,9 @@ npm run test:e2e -- visual --update-snapshots   # after an intended visual chang
   storage and notifications. Android 12+ exact alarms are not requested.
 - AI companion:
   - No live model call has run: this environment has no Anthropic
-    credentials. The request shape is tested with a stub client. To try it,
+    credentials, and spending was not authorized. The evaluation harness
+    (docs/AI_EVAL.md) is ready for that run and refuses to spend without an
+    explicit `--max-usd` ceiling. The request shape is tested with a stub client. To try it,
     run the API with `COMPANION_PROVIDER=anthropic` and `ant auth login` (or
     `ANTHROPIC_API_KEY`) on the server.
   - The default model, `claude-opus-5-6`, needs 30-day data retention on the
