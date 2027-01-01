@@ -52,6 +52,14 @@ _Last updated: 2027-01-01 (session continuing from `feature/astroguru-foundation
     date and time to within minutes (measured), so the consent notice
     (raised to version 2, so everyone is asked again), the chart note and
     the privacy text now say so plainly (audit AI-M1).
+  - The app's icons are its own (audit LIC-2, MOBILE-04, MISSED-01): one
+    original mark, a sunrise over the horizon with a crescent moon
+    (`packages/design-tokens/brand/mark.svg`), rendered by a committed
+    script into the web favicon, SVG, Apple touch and manifest icons (the
+    web app is now installable), the mobile app icon, Android adaptive and
+    monochrome layers, light and dark splash, and a white Android
+    notification icon. A test fails if a Next.js or Expo template icon
+    returns. Not yet seen on a device.
   - Replies can be reported.
   - ICS escaping is fixed.
   - The two high npm advisories are removed.

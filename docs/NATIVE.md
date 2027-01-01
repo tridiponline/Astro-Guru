@@ -781,9 +781,11 @@ current commit: the test APK predates the settings in section 1.
   birth-place search and the time fields.
 - **MOBILE-02, MOBILE-03:** back navigation from the Companion and About
   screens; stale chart selection.
-- **MOBILE-04:** the template icon and splash (builds only). No notification
-  small icon is set, so Android falls back to the launcher icon, which may
-  not show as intended in the status bar [D15] (open item, Status).
+- **MOBILE-04:** the app icon, Android adaptive icon (check the mark sits
+  inside the launcher's mask), light and dark splash, and the white
+  notification icon in the status bar [D15]. The icons are now the project's
+  own (`packages/design-tokens/brand/mark.svg`); none has been seen on a
+  device yet.
 - **MOBILE-07:** dark mode on Android native surfaces. `expo-system-ui` is
   now installed; the prebuild warning about it has not been re-checked.
 - **MOBILE-12:** date and time entry with the Android keyboard.
@@ -922,11 +924,11 @@ never installed or run on any phone, simulator or emulator.
 
 **Open items**
 
-- **No notification small icon** (MOBILE-04). Without the `expo-notifications`
-  `icon` option, Android uses the launcher icon, which may not show as
-  intended in the status bar [D15]. It needs a new 96×96 white-on-transparent
-  PNG [D15]. `android-icon-monochrome.png` is 432×432 with adaptive-icon
-  padding, so it is not suitable.
+- **Icons not yet seen on a device** (MOBILE-04). The template icons are
+  replaced by the project's own (`packages/design-tokens/brand/mark.svg`),
+  including a 96×96 white-on-transparent notification icon set as the
+  `expo-notifications` `icon` option [D15] and a dark-mode splash image. The
+  release APK in section 7 predates them; rebuild before checking.
 - **`com.google.android.c2dm.permission.RECEIVE`** is still merged in from
   firebase-messaging, which `expo-notifications` depends on. The app uses
   only local notifications, but block it with `android.blockedPermissions`

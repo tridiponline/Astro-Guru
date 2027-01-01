@@ -239,7 +239,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - MISS-2 to MISS-4 (accuracy and vriddhi)
   - TEST-5 [medium]
   - TEST-6, TEST-13 [low]
-- **Task 16, UI/UX:** MOBILE-05, MOBILE-06, PROD-11 [medium]; MOBILE-08, MOBILE-09, MOBILE-10, MOBILE-11 [low]; LIC-2 [medium]; MISSED-01 [low].
+- **Task 16, UI/UX:** MOBILE-05, MOBILE-06, PROD-11 [medium]; MOBILE-08, MOBILE-09, MOBILE-10, MOBILE-11 [low]; LIC-2 [medium] and MISSED-01 [low]: fixed. Every icon is rendered from one original mark (`packages/design-tokens/brand/mark.svg`, register UI-05); a test fails if a template icon returns, and the web app has Apple touch, SVG and manifest icons.
 - **Task 17, notifications and Muhurat:**
   - NOTIF-01 to NOTIF-10 [medium]
   - NOTIF-11 to NOTIF-14 [low]
@@ -251,7 +251,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
 - **Task 18, native readiness:** docs/NATIVE.md gives run and signing steps for every target, checked against the SDK 58 Expo docs. An Android release APK compiled and packaged here (debug-signed, arm64-v8a; never installed or run: no device, no KVM); the iOS project was generated, not built.
   - MOBILE-01 [high]
   - MOBILE-02, MOBILE-03 [medium]
-  - MOBILE-04 [medium]: placeholders remain; no notification small icon.
+  - MOBILE-04 [medium]: fixed in configuration; not yet seen on a device. The app icon, adaptive layers and splash are the project's own, with a dark splash image and a 96 px white notification icon (`expo-notifications` `icon`).
   - MOBILE-07 [low]: fixed (`expo-system-ui` installed; prebuild not re-run).
   - MOBILE-13 [low]: partly fixed. The iOS location strings are accurate and the motion and full-accuracy keys are gone; the Android channel is created at launch (8029e19). Notification taps still open nothing specific.
   - MOBILE-12, MOBILE-14, MOBILE-15 [low]
@@ -264,7 +264,7 @@ These are grouped by the task that will cover them. Severity is shown in bracket
   - ARCH-12, ARCH-M3 [low]
   - PROD-12 [medium]
   - MISS-3 [medium]
-- **Licensing and policy:** LIC-1 [medium]; LIC-5 to LIC-8 [low]; LIC-9 [future]; LIC-M3 [low].
+- **Licensing and policy:** LIC-1 [medium]; LIC-5 to LIC-8 [low]; LIC-9 [future]; LIC-M3 [low]: fixed with LIC-2 (the Expo web favicon is replaced too).
 - **Security headers:** SEC-10 [medium]: fixed (register WEB-10). One gap is deliberate: `script-src` keeps `'unsafe-inline'`, because Next.js streams page data in inline scripts and prerendered pages (cacheComponents) cannot carry per-request nonces; without it every page fails. The policy still confines script files to this origin and all connections to this origin and the API. Nonces would mean rendering every page per request; hashes would mean hashing each build's inline scripts. HSTS is sent without includeSubDomains; an operator can extend it.
 - **Testing infrastructure:** TEST-3, TEST-9 [medium]; TEST-8, TEST-10 to TEST-12 [low]; TEST-15 [future]. Four visual baselines (web `about-light`, `companion-light`, `phone-companion-light`, Expo `companion-light`) predate the "Report reply" button and the Anthropic privacy text from 33d9883 and need a reviewed refresh.
 - **Product:** PROD-6, PROD-13 [low], PROD-8 to PROD-10 [medium], PROD-14 [future].

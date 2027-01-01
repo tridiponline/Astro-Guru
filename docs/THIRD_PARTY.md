@@ -10,3 +10,4 @@
 | ical.js (Mozilla) | Test oracle for ICS export (dev dependency) | MPL-2.0 | Not shipped in the app. |
 | @anthropic-ai/sdk (Anthropic TypeScript SDK) | The companion's Claude provider (`@astro-guru/ai/anthropic`), API server only | Apache-2.0 | Not bundled in the web or mobile apps. |
 | fast-check | Property tests (dev dependency) | MIT | Not shipped in the app. |
+| Astro Guru mark (`packages/design-tokens/brand/mark.svg`) | Every app icon: web favicon, SVG, Apple touch and manifest icons; mobile app icon, Android adaptive and monochrome layers, splash (light and dark), Android notification icon | Original artwork for this project | Drawn from basic shapes for Astro Guru; no third-party logo or template art. The icons are rendered from it by `npm run icons -w @astro-guru/design-tokens` (Chromium via Playwright), and `packages/design-tokens/test/brand-assets.test.ts` fails if a Next.js or Expo template icon returns. |
